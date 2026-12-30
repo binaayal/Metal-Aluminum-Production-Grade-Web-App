@@ -206,6 +206,19 @@ export async function buildApp(): Promise<FastifyInstance> {
       return;
     }
 
+    // Framework errors (malformed or empty JSON, payload too large, ...) carry their
+    // own 4xx status: report them as client errors, not as server failures
+    const { statusCode, code, message } = error as { statusCode?: number; code?: string; message?: string };
+    if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) {
+      reply.code(statusCode).send({
+        error: {
+          code: code || 'BAD_REQUEST',
+          message: message || 'Bad request.',
+        },
+      });
+      return;
+    }
+
     // Log unexpected errors
     request.log.error(error, 'Unhandled error');
     reply.code(500).send({

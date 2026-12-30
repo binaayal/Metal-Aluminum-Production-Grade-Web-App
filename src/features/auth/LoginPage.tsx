@@ -91,6 +91,8 @@ export const LoginPage: React.FC = () => {
             <label className="form-label">Email Address</label>
             <input
               type="email"
+              name="email"
+              autoComplete="username"
               required
               className="form-input"
               value={email}
@@ -103,6 +105,8 @@ export const LoginPage: React.FC = () => {
             <label className="form-label">Password</label>
             <input
               type="password"
+              name="password"
+              autoComplete="current-password"
               required
               className="form-input"
               value={password}

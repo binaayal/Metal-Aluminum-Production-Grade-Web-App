@@ -35,6 +35,23 @@ describe('route protection', () => {
     expect((await client(app)('POST', '/api/auth/logout')).status).toBe(204);
   });
 
+  it('logs out with no request body (as the browser sends it)', async () => {
+    const user = await createUser('viewer');
+    const { cookie } = await login(app, user.email, user.password);
+    const res = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie: cookie! } });
+    expect(res.statusCode).toBe(204);
+    expect((await client(app, cookie)('GET', '/api/auth/me')).status).toBe(401);
+  });
+
+  it('reports malformed or empty JSON as a 400, not a server error', async () => {
+    const empty = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { 'content-type': 'application/json' } });
+    const broken = await app.inject({ method: 'POST', url: '/api/auth/login', headers: { 'content-type': 'application/json' }, payload: '{"email":' });
+    for (const res of [empty, broken]) {
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ error: { code: expect.any(String), message: expect.any(String) } });
+    }
+  });
+
   it('accepts login with a query string', async () => {
     const user = await createUser('viewer');
     const res = await app.inject({ method: 'POST', url: '/api/auth/login?from=bookmark', payload: { email: user.email, password: user.password } });

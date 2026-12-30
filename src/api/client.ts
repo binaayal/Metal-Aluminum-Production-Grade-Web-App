@@ -72,11 +72,12 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    },
-    body: body ? JSON.stringify(body) : undefined,
+    // Only declare a JSON body when there is one: the server rejects an empty body
+    // labelled application/json (this broke logout, which posts nothing)
+    headers: body === undefined
+      ? { 'Accept': 'application/json' }
+      : { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 
   return handleResponse<T>(response);
