@@ -10,9 +10,17 @@ const LoginBodySchema = z.object({
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
   // POST /api/auth/login
-  app.post('/api/auth/login', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/auth/login', { config: { public: true } }, async (request: FastifyRequest, reply: FastifyReply) => {
     const body = LoginBodySchema.parse(request.body);
     const user = await authenticateUser(body.email, body.password);
+
+    // Issue a fresh session ID on login to prevent session fixation, and drop
+    // the previous session from the store so its ID can't be reused
+    const previousSessionId = request.session.sessionId;
+    await request.session.regenerate();
+    await new Promise<void>((resolve, reject) =>
+      request.sessionStore.destroy(previousSessionId, (err) => (err ? reject(err) : resolve()))
+    );
 
     // Set session data
     request.session.userId = user.id;
@@ -26,7 +34,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // POST /api/auth/logout
-  app.post('/api/auth/logout', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/auth/logout', { config: { public: true } }, async (request: FastifyRequest, reply: FastifyReply) => {
     await request.session.destroy();
     return reply.code(204).send();
   });

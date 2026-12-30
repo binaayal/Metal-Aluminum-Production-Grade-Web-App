@@ -43,7 +43,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
   app.patch<{ Params: { id: string } }>('/api/users/:id', async (request, reply) => {
     requireOwner(request);
     const body = UpdateUserBody.parse(request.body);
-    const user = await userService.updateUser(request.params.id, body);
+    const user = await userService.updateUser(request.params.id, body, request.session.userId!);
     return reply.send(user);
   });
 }

@@ -5,6 +5,7 @@ import fastifyCors from '@fastify/cors';
 import pgSimple from 'connect-pg-simple';
 import pg from 'pg';
 import { AppError } from './lib/errors.js';
+import { getUserById } from './modules/auth/service.js';
 import { ZodError } from 'zod';
 
 // Module route registrations
@@ -14,6 +15,13 @@ import { registerProductionRoutes } from './modules/production/routes.js';
 import { registerInventoryRoutes } from './modules/inventory/routes.js';
 import { registerOrderRoutes } from './modules/orders/routes.js';
 import { registerReportRoutes } from './modules/reporting/routes.js';
+
+// Routes opt out of authentication with `config: { public: true }`
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    public?: boolean;
+  }
+}
 
 // Extend Fastify session type
 declare module '@fastify/session' {
@@ -25,7 +33,30 @@ declare module '@fastify/session' {
   }
 }
 
+const SESSION_SECRET_PLACEHOLDER = 'change-this-to-a-long-random-string-in-production';
+
+function readSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error('SESSION_SECRET must be set to a random string of at least 32 characters (e.g. `openssl rand -hex 32`).');
+  }
+  if (process.env.NODE_ENV === 'production' && secret === SESSION_SECRET_PLACEHOLDER) {
+    throw new Error('SESSION_SECRET is still the .env.example placeholder; generate a real secret for production.');
+  }
+  return secret;
+}
+
+// Comma-separated CORS_ORIGINS allow-list. Without one, development allows the Vite
+// dev server and production refuses cross-origin requests (UI is served same-origin).
+function corsOrigins(): string[] | false {
+  const configured = (process.env.CORS_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean);
+  if (configured.length > 0) return configured;
+  return process.env.NODE_ENV === 'production' ? false : ['http://localhost:3000', 'http://127.0.0.1:3000'];
+}
+
 export async function buildApp(): Promise<FastifyInstance> {
+  const sessionSecret = readSessionSecret();
+
   const app = Fastify({
     logger: {
       level: process.env.NODE_ENV === 'development' ? 'info' : 'warn',
@@ -37,9 +68,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   // ── CORS ──────────────────────────────────────────────
   await app.register(fastifyCors, {
-    origin: process.env.NODE_ENV === 'development'
-      ? ['http://localhost:3000', 'http://127.0.0.1:3000']
-      : true,
+    origin: corsOrigins(),
     credentials: true,
   });
 
@@ -55,7 +84,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(fastifySession, {
-    secret: process.env.SESSION_SECRET || 'change-me-in-production-this-is-insecure',
+    secret: sessionSecret,
     store: new PgSession({
       pool: pgPool,
       tableName: 'session',
@@ -73,26 +102,31 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   // ── Auth preHandler hook ──────────────────────────────
-  // Applied to all /api/* routes except /api/auth/login
+  // Default-deny: every route requires a session unless it is marked public.
+  // Decided by the matched route's config, not request.url, so encoded or
+  // variant paths (e.g. /%61pi/...) can't slip past the check.
   app.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {
-    const url = request.url;
-
-    // Skip auth for login/logout endpoints and health check
-    if (url === '/api/auth/login' || url === '/api/auth/logout' || url === '/health') {
+    if (request.routeOptions.config?.public) {
       return;
     }
 
-    // All other /api/* routes require a valid session
-    if (url.startsWith('/api/')) {
-      if (!request.session?.userId) {
-        reply.code(401).send({
-          error: {
-            code: 'UNAUTHORIZED',
-            message: 'Authentication required.',
-          },
-        });
-        return;
+    // Re-check the account on every request so deactivation and role changes
+    // take effect immediately rather than when the 8-hour session expires
+    const user = request.session?.userId ? await getUserById(request.session.userId) : null;
+    if (!user) {
+      if (request.session?.userId) {
+        await request.session.destroy();
       }
+      return reply.code(401).send({
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'Authentication required.',
+        },
+      });
+    }
+
+    if (request.session.userRole !== user.role) {
+      request.session.userRole = user.role;
     }
   });
 
@@ -132,7 +166,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   // ── Health Check ──────────────────────────────────────
-  app.get('/health', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
+  app.get('/health', { config: { public: true } }, async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
 
   // ── Register Module Routes ────────────────────────────
   await registerAuthRoutes(app);

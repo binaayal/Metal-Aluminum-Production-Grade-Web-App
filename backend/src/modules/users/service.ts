@@ -33,11 +33,23 @@ export async function createUser(data: {
 
 export async function updateUser(
   id: string,
-  data: { name?: string; role?: string; active?: boolean }
+  data: { name?: string; role?: string; active?: boolean },
+  actorId: string
 ): Promise<UserResponse> {
   const existing = await repo.findUserById(id);
   if (!existing) {
     throw new NotFoundError('User', id);
+  }
+
+  // Owners can't lock themselves out. Since the actor always remains an active
+  // owner, this also guarantees at least one active owner exists.
+  if (id === actorId) {
+    if (data.active === false) {
+      throw new ValidationError('You cannot deactivate your own account.');
+    }
+    if (data.role !== undefined && data.role !== existing.role) {
+      throw new ValidationError('You cannot change your own role.');
+    }
   }
 
   return repo.updateUser(id, {

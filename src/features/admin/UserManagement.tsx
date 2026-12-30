@@ -6,14 +6,16 @@ import * as usersApi from '../../api/users';
 import { RoleBadge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { ToastMessage } from '../../components/common/Toast';
+import { useAuth } from '../../context/AuthContext';
 
 export const UserManagement: React.FC = () => {
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const queryClient = useQueryClient();
+  const { user: currentUser } = useAuth();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('password123');
+  const [password, setPassword] = useState('');
   const [role, setRole] = useState<'owner' | 'viewer'>('viewer');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -35,7 +37,7 @@ export const UserManagement: React.FC = () => {
       setIsModalOpen(false);
       setName('');
       setEmail('');
-      setPassword('password123');
+      setPassword('');
       setRole('viewer');
       setToast({
         id: Date.now().toString(),
@@ -127,13 +129,18 @@ export const UserManagement: React.FC = () => {
                       )}
                     </td>
                     <td>
-                      <button
-                        onClick={() => handleToggleActive(u.id, u.active)}
-                        className={`btn ${u.active ? 'btn-danger' : 'btn-secondary'}`}
-                        style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
-                      >
-                        {u.active ? 'Deactivate' : 'Reactivate'}
-                      </button>
+                      {u.id === currentUser?.id ? (
+                        // Backend also rejects self-deactivation; owners can't lock themselves out
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>You</span>
+                      ) : (
+                        <button
+                          onClick={() => handleToggleActive(u.id, u.active)}
+                          className={`btn ${u.active ? 'btn-danger' : 'btn-secondary'}`}
+                          style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
+                        >
+                          {u.active ? 'Deactivate' : 'Reactivate'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
