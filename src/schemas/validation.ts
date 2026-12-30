@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const LoginSchema = z.object({
   email: z.string().email('Valid email address is required'),
-  password: z.string().min(6, 'Password must be at least 6 characters')
+  password: z.string().min(1, 'Password is required')
 });
 
 export type LoginInput = z.infer<typeof LoginSchema>;
@@ -103,7 +103,7 @@ export type CreateCustomerInput = z.infer<typeof CreateCustomerSchema>;
 export const CreateUserSchema = z.object({
   name: z.string().min(2, 'Name is required'),
   email: z.string().email('Valid email is required'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
   role: z.enum(['owner', 'viewer'])
 });
 

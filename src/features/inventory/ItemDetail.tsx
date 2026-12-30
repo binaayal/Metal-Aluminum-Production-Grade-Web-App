@@ -46,7 +46,7 @@ export const ItemDetail: React.FC = () => {
   }
 
   const movements = movementsData?.items || [];
-  const isLow = item.currentStock <= item.lowStockThreshold;
+  const isLow = inventoryApi.isLowStock(item);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>

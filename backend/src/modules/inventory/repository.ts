@@ -35,6 +35,14 @@ export async function computeCurrentStock(itemId: string, tx?: TxClient): Promis
 }
 
 /**
+ * Low stock = at or below the reorder threshold. A threshold of 0 turns alerts off,
+ * otherwise every new (empty) item with the default threshold would raise one.
+ */
+export function isLowStock(item: { currentStock: number; lowStockThreshold: number }): boolean {
+  return item.lowStockThreshold > 0 && item.currentStock <= item.lowStockThreshold;
+}
+
+/**
  * Current stock for many items in one grouped query (avoids N+1 aggregates).
  */
 async function computeStockByItem(itemIds: string[]): Promise<Map<string, number>> {
@@ -227,6 +235,7 @@ export async function createMovement(
 
 /**
  * Get items at or below their low stock threshold — used by dashboard (FR-3.3).
+ * Most critical first: lowest stock relative to its threshold.
  */
 export async function findItemsBelowThreshold(
   where: Prisma.InventoryItemWhereInput = {}
@@ -235,5 +244,6 @@ export async function findItemsBelowThreshold(
   const stock = await computeStockByItem(items.map((item) => item.id));
   return items
     .map((item) => toItemResponse(item, stock.get(item.id) || 0))
-    .filter((item) => item.currentStock <= item.lowStockThreshold);
+    .filter(isLowStock)
+    .sort((a, b) => a.currentStock / a.lowStockThreshold - b.currentStock / b.lowStockThreshold);
 }

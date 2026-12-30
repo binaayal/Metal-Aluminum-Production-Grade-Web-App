@@ -4,3 +4,9 @@ node_modules
 .env
 *.env.local
 cookies.txt
+
+# Build output — built in CI and on deploy, never committed
+dist/
+
+# Local scratch scripts and files (kept out of the repo)
+.scratch/

@@ -1,3 +1,4 @@
+import './env.js'; // must stay first: loads .env before other modules read process.env
 import { buildApp } from './app.js';
 
 async function start() {

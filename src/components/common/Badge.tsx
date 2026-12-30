@@ -9,7 +9,7 @@ export const StatusBadge: React.FC<BadgeProps> = ({ status, className = '' }) =>
   const normalized = status.toLowerCase().replace(/\s+/g, '_');
   return (
     <span className={`badge badge-${normalized} ${className}`}>
-      <span className="inline-block w-1.5 h-1.5 rounded-full bg-current opacity-80" />
+      <span className="badge-dot" />
       {status}
     </span>
   );

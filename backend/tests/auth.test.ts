@@ -105,6 +105,13 @@ describe('user management', () => {
     expect(stored).toMatchObject({ active: true, role: 'owner', name: 'Renamed Owner' });
   });
 
+  it('requires new passwords of at least 8 characters', async () => {
+    const owner = await signedIn(app, 'owner');
+    const res = await owner.api('POST', '/api/users', { name: 'Short Pw', email: `short-${Date.now()}@test.local`, password: 'seven77', role: 'viewer' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.fields).toHaveProperty('password');
+  });
+
   it('rejects duplicate emails', async () => {
     const owner = await signedIn(app, 'owner');
     const body = { name: 'Dup User', email: `dup-${Date.now()}@test.local`, password: 'password-1', role: 'viewer' };

@@ -2,11 +2,17 @@ import { apiGet, apiPost, pageParams } from './client';
 import type { InventoryItem, StockMovement } from '../types/domain';
 import type { CreateInventoryItemInput, RecordMovementInput } from '../schemas/validation';
 
+// Mirrors the backend rule: at or below threshold is low; a threshold of 0 turns alerts off
+export function isLowStock(item: Pick<InventoryItem, 'currentStock' | 'lowStockThreshold'>): boolean {
+  return item.lowStockThreshold > 0 && item.currentStock <= item.lowStockThreshold;
+}
+
 export async function getInventoryItems(params?: {
   type?: string;
   belowThreshold?: boolean;
   search?: string;
   page?: number;
+  limit?: number;
 }): Promise<{ items: InventoryItem[]; total: number }> {
   // Don't send 'all' to backend — it only understands valid ItemType enum values
   const typeParam = params?.type && params.type !== 'all' ? params.type : undefined;
@@ -14,7 +20,8 @@ export async function getInventoryItems(params?: {
     type: typeParam,
     belowThreshold: params?.belowThreshold ? 'true' : undefined,
     search: params?.search,
-    ...pageParams(params?.page)
+    ...pageParams(params?.page),
+    ...(params?.limit ? { limit: String(params.limit) } : {})
   });
 }
 

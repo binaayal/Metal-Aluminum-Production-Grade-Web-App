@@ -93,7 +93,7 @@ export const InventoryFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess
             {...register('lowStockThreshold', { valueAsNumber: true })}
           />
           <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
-            When derived stock drops to or below this threshold, a warning alert will trigger on the dashboard (FR-3.3).
+            When derived stock drops to or below this threshold, a warning alert will trigger on the dashboard (FR-3.3). Set 0 to turn alerts off for this item.
           </span>
           {errors.lowStockThreshold && <span className="form-error">{errors.lowStockThreshold.message}</span>}
         </div>

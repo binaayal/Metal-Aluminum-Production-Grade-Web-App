@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Boxes, Plus, Search } from 'lucide-react';
 import * as inventoryApi from '../../api/inventory';
 import { useAuth } from '../../context/AuthContext';
@@ -15,7 +15,9 @@ export const ItemList: React.FC = () => {
   const { isOwner } = useAuth();
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const [typeFilter, setTypeFilter] = useState<string>('all');
-  const [belowThreshold, setBelowThreshold] = useState<boolean>(false);
+  // ?lowStock=1 (dashboard "View all" link) opens the list pre-filtered to low stock
+  const [searchParams] = useSearchParams();
+  const [belowThreshold, setBelowThreshold] = useState<boolean>(searchParams.get('lowStock') === '1');
   const [search, setSearch] = useState<string>('');
   const [page, setPage] = useState(0);
   const queryClient = useQueryClient();
@@ -115,7 +117,7 @@ export const ItemList: React.FC = () => {
               </thead>
               <tbody>
                 {items.map((item) => {
-                  const isLow = item.currentStock <= item.lowStockThreshold;
+                  const isLow = inventoryApi.isLowStock(item);
                   return (
                     <tr key={item.id}>
                       <td style={{ fontWeight: 600 }}>

@@ -65,6 +65,19 @@ describe('item listing', () => {
     expect(res.body.items.every((i: any) => i.name.includes('low'))).toBe(true);
   });
 
+  it('treats a threshold of 0 as alerts off', async () => {
+    const off = await createItem(api, 'raw_material', { name: `${tag} alerts-off`, stock: 0, threshold: 0 });
+    const res = await api('GET', `/api/inventory/items?belowThreshold=true&search=${tag}&limit=200`);
+    expect(res.body.items.map((i: any) => i.id)).not.toContain(off.id);
+  });
+
+  it('lists the most critical low-stock items first', async () => {
+    const res = await api('GET', `/api/inventory/items?belowThreshold=true&search=${tag}&limit=200`);
+    const ratios = res.body.items.map((i: any) => i.currentStock / i.lowStockThreshold);
+    expect(ratios).toEqual([...ratios].sort((a, b) => a - b));
+    expect(res.body.items[0].currentStock).toBe(0);
+  });
+
   it('filters low stock before paginating', async () => {
     const page1 = (await api('GET', `/api/inventory/items?belowThreshold=true&search=${tag}&limit=2&offset=0`)).body;
     const page3 = (await api('GET', `/api/inventory/items?belowThreshold=true&search=${tag}&limit=2&offset=4`)).body;

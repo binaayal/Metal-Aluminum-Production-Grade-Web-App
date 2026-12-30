@@ -1,3 +1,4 @@
+import '../src/env.js'; // load .env before PrismaClient and SEED_* are read
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 

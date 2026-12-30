@@ -16,6 +16,9 @@ import * as inventoryApi from '../../api/inventory';
 import * as reportsApi from '../../api/reports';
 import { StatusBadge } from '../../components/common/Badge';
 
+// Most critical low-stock items shown on the dashboard; the rest are one click away
+const LOW_STOCK_PREVIEW = 10;
+
 export const HomeSummaryView: React.FC = () => {
   // P5 Compliance Query Configuration: Manual Refresh Only
   const { data: jobsData, isLoading: jobsLoading } = useQuery({
@@ -27,7 +30,7 @@ export const HomeSummaryView: React.FC = () => {
 
   const { data: lowStockData, isLoading: lowStockLoading } = useQuery({
     queryKey: ['inventory', 'low-stock'],
-    queryFn: () => inventoryApi.getInventoryItems({ belowThreshold: true }),
+    queryFn: () => inventoryApi.getInventoryItems({ belowThreshold: true, limit: LOW_STOCK_PREVIEW }),
     staleTime: 30_000,
     refetchOnWindowFocus: false
   });
@@ -169,6 +172,11 @@ export const HomeSummaryView: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+              {lowStockCount > lowStockItems.length && (
+                <Link to="/inventory?lowStock=1" className="btn btn-ghost" style={{ fontSize: '0.8125rem', gap: '0.25rem', marginTop: '0.75rem' }}>
+                  View all {lowStockCount} low-stock items <ArrowRight size={14} />
+                </Link>
+              )}
             </div>
           )}
         </div>
