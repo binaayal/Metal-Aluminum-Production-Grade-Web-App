@@ -32,7 +32,7 @@ production: Job (JobStatus: Pending, In Progress, On Hold, Completed, Cancelled;
 inventory: InventoryItem (ItemType: raw_material | finished_good, lowStockThreshold — 0 turns alerts off) and StockMovement (MovementType: receipt, consumption, adjustment, shipment; signed quantity with a CHECK constraint, referenceType, referenceId).
 orders: Customer, Order (OrderStatus: Received, In Production, Ready for Delivery, Fulfilled, Cancelled; version), OrderLineItem (cascade-deleted with order), OrderStatusEvent.
 
-Migrations: 0_init (baseline matching the original db-push schema), stock_movement_sign_checks, status_event_audit_log (creates the event tables and backfills existing rows; pre-log changes have an unknown actor). Fresh databases use `npm run db:deploy`; a database created earlier with db push must be baselined once (README → Getting Started). seed.ts is development sample data; seed-owner.ts is the production bootstrap (first Owner only).
+Migrations: 0_init (baseline matching the original db-push schema), stock_movement_sign_checks, status_event_audit_log (creates the event tables and backfills existing rows; pre-log changes have an unknown actor). Fresh databases use `npm run db:deploy`; a database created earlier with db push must be baselined once (README → Getting Started). The development database metal_aluminum_db was baselined on 2026-12-30 and is at the latest migration. seed.ts is development sample data; seed-owner.ts is the production bootstrap (first Owner only).
 
 Backend Modules & API Endpoints
 
@@ -83,11 +83,10 @@ Verification: 63 backend integration tests and 12 frontend tests run in CI along
 
 Next Steps
 
-1. Baseline the existing development database (one time; it was created with db push): `cd backend && npx prisma migrate resolve --applied 0_init && npm run db:deploy`. Running `prisma migrate dev` on it without this would offer to reset it and delete the data.
-2. Launch on Render (docs/operations.md §1): create the Blueprint from render.yaml after confirming plan names/prices, let the first deploy run migrations, then bootstrap the first Owner with `npm run seed:owner` from the Render Shell.
-3. Decide and record the operational items the requirements assign to people, not code (docs/operations.md §5–6): the off-platform store and scheduler for daily backups with 90-day retention (Render's built-in retention is shorter), the named on-call person, and the external uptime monitor on /health.
-4. Run the first restore drill before real data goes in, then quarterly.
-5. Confirm the placeholder performance target NFR-1.1 (< 2 s dashboard load at 20–100 concurrent viewers) with users and measure it against the deployed system.
+1. Launch on Render (docs/operations.md §1): create the Blueprint from render.yaml after confirming plan names/prices, let the first deploy run migrations, then bootstrap the first Owner with `npm run seed:owner` from the Render Shell.
+2. Decide and record the operational items the requirements assign to people, not code (docs/operations.md §5–6): the off-platform store and scheduler for daily backups with 90-day retention (Render's built-in retention is shorter), the named on-call person, and the external uptime monitor on /health.
+3. Run the first restore drill before real data goes in, then quarterly.
+4. Confirm the placeholder performance target NFR-1.1 (< 2 s dashboard load at 20–100 concurrent viewers) with users and measure it against the deployed system.
 
 Known limitations (accepted, documented)
 
