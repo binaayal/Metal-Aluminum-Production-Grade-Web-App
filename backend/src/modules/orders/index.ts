@@ -1,6 +1,7 @@
 // Orders module — public barrel export
 export {
   listCustomers,
+  getCustomer,
   createCustomer,
   listOrders,
   getOrder,

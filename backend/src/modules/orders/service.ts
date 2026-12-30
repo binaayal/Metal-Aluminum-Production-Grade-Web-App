@@ -8,6 +8,14 @@ export async function listCustomers(search?: string): Promise<CustomerResponse[]
   return repo.findCustomers(search);
 }
 
+export async function getCustomer(id: string): Promise<CustomerResponse> {
+  const customer = await repo.findCustomerById(id);
+  if (!customer) {
+    throw new NotFoundError('Customer', id);
+  }
+  return customer;
+}
+
 export async function createCustomer(data: { name: string; contactInfo?: string }): Promise<CustomerResponse> {
   return repo.createCustomer(data);
 }

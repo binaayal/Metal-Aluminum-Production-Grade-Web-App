@@ -44,6 +44,7 @@ model User {
   rejectedEntries    FinanceEntry[]     @relation("EntryRejectedBy")
   financeAccounts    FinanceAccount[]
   receipts           Receipt[]
+  receiptsAttached   EntryReceipt[]
   supplierBills      SupplierBill[]     @relation("BillCreatedBy")
   voidedBills        SupplierBill[]     @relation("BillVoidedBy")
   budgetsSet         Budget[]
@@ -482,8 +483,8 @@ model Receipt {
   uploadedBy  String   @map("uploaded_by") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  uploader User           @relation(fields: [uploadedBy], references: [id])
-  entries  FinanceEntry[]
+  uploader   User          @relation(fields: [uploadedBy], references: [id])
+  attachment EntryReceipt?
 
   @@map("receipts")
   @@schema("finance")
@@ -536,7 +537,6 @@ model FinanceEntry {
   billId           String?        @map("bill_id") @db.Uuid
   paidBy           String?        @map("paid_by") @db.VarChar(120) // person who handed over the money
   description      String?        @db.Text
-  receiptId        String?        @map("receipt_id") @db.Uuid
   reversalOfId     String?        @unique @map("reversal_of_id") @db.Uuid
   overBudgetReason String?        @map("over_budget_reason") @db.Text
   idempotencyKey   String         @unique @map("idempotency_key") @db.VarChar(64)
@@ -556,12 +556,12 @@ model FinanceEntry {
   subcategory ExpenseSubcategory? @relation(fields: [subcategoryId], references: [id])
   supplier    Supplier?           @relation(fields: [supplierId], references: [id])
   bill        SupplierBill?       @relation(fields: [billId], references: [id])
-  receipt     Receipt?            @relation(fields: [receiptId], references: [id])
   reversalOf  FinanceEntry?       @relation("EntryReversal", fields: [reversalOfId], references: [id])
   reversedBy  FinanceEntry?       @relation("EntryReversal")
   creator     User                @relation("EntryCreatedBy", fields: [createdBy], references: [id])
   approver    User?               @relation("EntryApprovedBy", fields: [approvedBy], references: [id])
   rejecter    User?               @relation("EntryRejectedBy", fields: [rejectedBy], references: [id])
+  receipts    EntryReceipt[]
 
   @@index([businessDate])
   @@index([accountId, status])
@@ -571,5 +571,24 @@ model FinanceEntry {
   @@index([billId])
   @@index([status, createdAt])
   @@map("entries")
+  @@schema("finance")
+}
+
+// Receipt photos attached to an entry. Append-only, so a receipt can be added after
+// an entry is posted without editing the (immutable) money record. Each receipt
+// belongs to at most one entry.
+model EntryReceipt {
+  id         String   @id @default(uuid()) @db.Uuid
+  entryId    String   @map("entry_id") @db.Uuid
+  receiptId  String   @unique @map("receipt_id") @db.Uuid
+  attachedBy String   @map("attached_by") @db.Uuid
+  attachedAt DateTime @default(now()) @map("attached_at") @db.Timestamptz
+
+  entry    FinanceEntry @relation(fields: [entryId], references: [id])
+  receipt  Receipt      @relation(fields: [receiptId], references: [id])
+  attacher User         @relation(fields: [attachedBy], references: [id])
+
+  @@index([entryId])
+  @@map("entry_receipts")
   @@schema("finance")
 }

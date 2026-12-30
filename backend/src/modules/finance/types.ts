@@ -39,7 +39,7 @@ export interface EntryResponse {
   billId: string | null;
   paidBy: string | null;
   description: string | null;
-  receiptId: string | null;
+  receiptIds: string[]; // attached receipt photos, oldest first
   reversalOfId: string | null;
   reversedById: string | null;
   overBudgetReason: string | null;

@@ -89,6 +89,7 @@ const entryInclude = {
   approver: { select: { name: true } },
   rejecter: { select: { name: true } },
   reversedBy: { select: { id: true } },
+  receipts: { select: { receiptId: true }, orderBy: { attachedAt: 'asc' } },
 } satisfies Prisma.FinanceEntryInclude;
 
 type EntryRow = Prisma.FinanceEntryGetPayload<{ include: typeof entryInclude }>;
@@ -117,7 +118,7 @@ function toEntryResponse(e: EntryRow): EntryResponse {
     billId: e.billId,
     paidBy: e.paidBy,
     description: e.description,
-    receiptId: e.receiptId,
+    receiptIds: e.receipts.map((r) => r.receiptId),
     reversalOfId: e.reversalOfId,
     reversedById: e.reversedBy?.id ?? null,
     overBudgetReason: e.overBudgetReason,
@@ -184,4 +185,66 @@ export async function insertEntry(tx: TxClient, data: Prisma.FinanceEntryUncheck
 
 export async function findEntryRaw(id: string, tx: TxClient | typeof prisma = prisma) {
   return tx.financeEntry.findUnique({ where: { id }, include: { reversedBy: { select: { id: true } } } });
+}
+
+/** Lock a pending/posted entry for a decision, so two approvers can't both decide it. */
+export async function lockEntry(tx: TxClient, id: string) {
+  await tx.$queryRaw`SELECT id FROM finance.entries WHERE id = ${id}::uuid FOR UPDATE`;
+  return tx.financeEntry.findUnique({ where: { id } });
+}
+
+export async function decideEntry(
+  tx: TxClient,
+  id: string,
+  data: Pick<Prisma.FinanceEntryUncheckedUpdateInput, 'status' | 'approvedBy' | 'approvedAt' | 'rejectedBy' | 'rejectedAt' | 'rejectionReason' | 'overBudgetReason'>
+): Promise<EntryResponse> {
+  const e = await tx.financeEntry.update({ where: { id }, data, include: entryInclude });
+  return toEntryResponse(e);
+}
+
+// ── Categories and suppliers (lookups) ──────────────────
+
+export async function findCategories(includeInactive: boolean) {
+  return prisma.expenseCategory.findMany({
+    where: includeInactive ? {} : { active: true },
+    include: { subcategories: { where: includeInactive ? {} : { active: true }, orderBy: { name: 'asc' } } },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
+}
+
+export async function findSubcategory(tx: TxClient | typeof prisma, id: string) {
+  return tx.expenseSubcategory.findUnique({ where: { id }, include: { category: true } });
+}
+
+export async function findSupplier(tx: TxClient | typeof prisma, id: string) {
+  return tx.supplier.findUnique({ where: { id } });
+}
+
+// ── Receipts ────────────────────────────────────────────
+
+export async function createReceipt(data: { contentType: string; sizeBytes: number; sha256: string; data: Buffer; uploadedBy: string }) {
+  // Prisma's Bytes type wants a plain ArrayBuffer-backed view
+  const bytes = new Uint8Array(data.data.byteLength);
+  bytes.set(data.data);
+  const r = await prisma.receipt.create({
+    data: { ...data, data: bytes },
+    select: { id: true, contentType: true, sizeBytes: true, createdAt: true },
+  });
+  return { ...r, createdAt: r.createdAt.toISOString() };
+}
+
+export async function findReceipt(id: string) {
+  return prisma.receipt.findUnique({
+    where: { id },
+    include: { attachment: { include: { entry: { select: { createdBy: true } } } } },
+  });
+}
+
+export async function findReceiptsMeta(tx: TxClient, ids: string[]) {
+  return tx.receipt.findMany({ where: { id: { in: ids } }, select: { id: true, uploadedBy: true, attachment: { select: { id: true } } } });
+}
+
+export async function attachReceipts(tx: TxClient, entryId: string, receiptIds: string[], attachedBy: string) {
+  if (receiptIds.length === 0) return;
+  await tx.entryReceipt.createMany({ data: receiptIds.map((receiptId) => ({ entryId, receiptId, attachedBy })) });
 }

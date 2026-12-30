@@ -1,0 +1,129 @@
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useOutletContext } from 'react-router-dom';
+import { CheckCircle2, ClipboardCheck, XCircle } from 'lucide-react';
+import { Modal } from '../../components/common/Modal';
+import { Pagination } from '../../components/common/Pagination';
+import { ToastMessage } from '../../components/common/Toast';
+import { useAuth } from '../../context/AuthContext';
+import { invalidateAfter } from '../../api/invalidation';
+import * as financeApi from '../../api/finance';
+import type { FinanceEntry } from '../../api/finance';
+import { EntryTable } from './EntryTable';
+
+const RejectModal: React.FC<{ entry: FinanceEntry; onClose: () => void; onDone: () => void }> = ({ entry, onClose, onDone }) => {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await financeApi.rejectEntry(entry.id, reason);
+      onDone();
+      onClose();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+  return (
+    <Modal isOpen onClose={onClose} title="Reject expense">
+      {error && <div className="form-error-banner">{error}</div>}
+      <form onSubmit={submit}>
+        <div className="form-group">
+          <label className="form-label" htmlFor="reject-reason">Reason (shown to the submitter)</label>
+          <textarea id="reject-reason" className="form-input" rows={3} required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        <div className="form-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-danger">
+            Reject
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
+export const ApprovalsPage: React.FC = () => {
+  const { user } = useAuth();
+  const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
+  const queryClient = useQueryClient();
+  const [page, setPage] = useState(0);
+  const [rejecting, setRejecting] = useState<FinanceEntry | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['finance', 'entries', 'pending', page],
+    queryFn: () => financeApi.getEntries({ status: 'pending', page }),
+    staleTime: 15_000
+  });
+
+  const refresh = () => invalidateAfter(queryClient, 'finance');
+  const approve = async (entry: FinanceEntry) => {
+    setBusy(entry.id);
+    try {
+      await financeApi.approveEntry(entry.id);
+      refresh();
+      setToast({ id: Date.now().toString(), type: 'success', title: 'Approved', message: 'The expense is now posted.' });
+    } catch (err: any) {
+      refresh();
+      setToast({ id: Date.now().toString(), type: 'error', title: 'Could not approve', message: err.message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // The server refuses it anyway; hide the buttons so finance users aren't offered it
+  const ownEntry = (e: FinanceEntry) => user?.role !== 'owner' && e.createdBy === user?.id;
+
+  return (
+    <div className="page">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">
+            <ClipboardCheck size={24} color="#fbbf24" /> Approvals
+          </h1>
+          <p className="page-subtitle">Expenses waiting for a decision. Nobody but the owner can decide their own entry.</p>
+        </div>
+      </div>
+      <div className="glass-panel" style={{ padding: '1rem' }}>
+        {isLoading ? (
+          <div className="empty-state">Loading...</div>
+        ) : !data || data.items.length === 0 ? (
+          <div className="empty-state">Nothing waiting for approval.</div>
+        ) : (
+          <EntryTable
+            entries={data.items}
+            variant="expense"
+            actions={(e) =>
+              ownEntry(e) ? (
+                <span className="form-hint">Your entry: another approver decides</span>
+              ) : (
+                <span style={{ display: 'inline-flex', gap: '0.25rem' }}>
+                  <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }} disabled={busy === e.id} onClick={() => approve(e)}>
+                    <CheckCircle2 size={14} /> Approve
+                  </button>
+                  <button className="btn btn-danger" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }} disabled={busy === e.id} onClick={() => setRejecting(e)}>
+                    <XCircle size={14} /> Reject
+                  </button>
+                </span>
+              )
+            }
+          />
+        )}
+        <Pagination page={page} total={data?.total || 0} onPageChange={setPage} />
+      </div>
+      {rejecting && (
+        <RejectModal
+          entry={rejecting}
+          onClose={() => setRejecting(null)}
+          onDone={() => {
+            refresh();
+            setToast({ id: Date.now().toString(), type: 'info', title: 'Rejected', message: 'The submitter will see your reason.' });
+          }}
+        />
+      )}
+    </div>
+  );
+};

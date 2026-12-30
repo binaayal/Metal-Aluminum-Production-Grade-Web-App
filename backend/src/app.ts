@@ -4,6 +4,7 @@ import fastifySession from '@fastify/session';
 import fastifyCors from '@fastify/cors';
 import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
+import fastifyMultipart from '@fastify/multipart';
 import pgSimple from 'connect-pg-simple';
 import pg from 'pg';
 import path from 'node:path';
@@ -114,6 +115,12 @@ export async function buildApp(): Promise<FastifyInstance> {
   // Opt-in per route (login). Counters are per instance; with N instances the
   // effective limit is up to N times higher, still ample against brute force.
   await app.register(fastifyRateLimit, { global: false });
+
+  // ── File uploads (receipt photos) ─────────────────────
+  // Parsed only on multipart requests; one file, 5 MB, no stray fields
+  await app.register(fastifyMultipart, {
+    limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0, parts: 1 },
+  });
 
   // ── CORS ──────────────────────────────────────────────
   await app.register(fastifyCors, {

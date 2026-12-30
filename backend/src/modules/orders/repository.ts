@@ -98,6 +98,11 @@ export async function findCustomers(search?: string): Promise<CustomerResponse[]
   return customers.map(toCustomerResponse);
 }
 
+export async function findCustomerById(id: string): Promise<CustomerResponse | null> {
+  const customer = await prisma.customer.findUnique({ where: { id } });
+  return customer ? toCustomerResponse(customer) : null;
+}
+
 export async function createCustomer(data: { name: string; contactInfo?: string }): Promise<CustomerResponse> {
   const customer = await prisma.customer.create({
     data: {

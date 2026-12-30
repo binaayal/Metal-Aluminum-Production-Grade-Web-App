@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet } from 'lucide-react';
+import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../api/permissions';
 import type { Role } from '../types/domain';
@@ -183,6 +183,34 @@ export const DashboardLayout: React.FC = () => {
               <div style={{ padding: '1rem 0.75rem 0.5rem 0.75rem', fontSize: '0.6875rem', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                 Finance
               </div>
+              {can('viewFinance') && (
+                <NavLink
+                  to="/finance/income"
+                  className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
+                >
+                  <ArrowDownCircle size={18} />
+                  <span>Money In</span>
+                </NavLink>
+              )}
+              <NavLink
+                to="/finance/expenses"
+                className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
+              >
+                <ArrowUpCircle size={18} />
+                <span>{user?.role === 'staff' ? 'My Expenses' : 'Money Out'}</span>
+              </NavLink>
+              {can('approveFinance') && (
+                <NavLink
+                  to="/finance/approvals"
+                  className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
+                >
+                  <ClipboardCheck size={18} />
+                  <span>Approvals</span>
+                </NavLink>
+              )}
               {can('viewFinance') && (
                 <NavLink
                   to="/finance/accounts"
