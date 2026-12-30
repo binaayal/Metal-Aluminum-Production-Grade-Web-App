@@ -33,6 +33,26 @@ describe('health check', () => {
   });
 });
 
+describe('malformed ids', () => {
+  it('answers 404, not 500, for ids that are not UUIDs anywhere in the API', async () => {
+    const app = await startApp();
+    const owner = await createUser('owner');
+    const { cookie } = await login(app, owner.email, owner.password);
+    for (const [method, url] of [
+      ['GET', '/api/production/jobs/not-a-uuid'],
+      ['POST', '/api/production/jobs/not-a-uuid/runs'],
+      ['GET', '/api/inventory/items/123'],
+      ['GET', '/api/orders/undefined'],
+      ['POST', '/api/finance/entries/undefined/approve'],
+      ['POST', '/api/finance/bills/xyz/payments'],
+    ] as const) {
+      const res = await app.inject({ method, url, headers: { cookie: cookie! }, payload: method === 'POST' ? { quantityProduced: 1, materialsConsumed: [] } : undefined });
+      expect(res.statusCode, `${method} ${url}`).toBe(404);
+    }
+    await app.close();
+  });
+});
+
 describe('security headers', () => {
   it('sends HSTS, nosniff, and a restrictive CSP', async () => {
     const app = await startApp();

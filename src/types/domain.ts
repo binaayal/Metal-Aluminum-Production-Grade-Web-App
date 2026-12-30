@@ -123,6 +123,7 @@ export interface Order {
   requestedDeliveryDate: string; // ISO date YYYY-MM-DD
   version: number;
   fulfilledAt?: string | null; // null = not fulfilled, or fulfilled before this was recorded
+  price?: number | null; // agreed total in santim; null until set
   createdAt: string;
   updatedAt: string;
   lineItems: OrderLineItem[];

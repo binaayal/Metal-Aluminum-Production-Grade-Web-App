@@ -1,4 +1,5 @@
 import prisma, { Prisma } from '../../lib/prisma.js';
+import { fromDb } from '../../lib/money.js';
 import type { OrderStatus } from '@prisma/client';
 import type { CustomerResponse, OrderResponse } from './types.js';
 
@@ -49,6 +50,7 @@ function toOrderResponse(order: any): OrderResponse {
       : order.requestedDeliveryDate,
     version: order.version,
     fulfilledAt: order.fulfilledAt ? order.fulfilledAt.toISOString() : null,
+    price: order.price === null || order.price === undefined ? null : fromDb(order.price),
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
     lineItems: (order.lineItems || []).map((li: any) => ({
@@ -180,10 +182,12 @@ export async function createOrder(data: {
   createdBy: string;
   requestedDeliveryDate: string;
   lineItems: Array<{ finishedGoodId: string; quantity: number; specNotes?: string }>;
+  price?: number;
 }): Promise<OrderResponse> {
   const order = await prisma.order.create({
     data: {
       customerId: data.customerId,
+      price: data.price === undefined ? null : BigInt(data.price),
       createdBy: data.createdBy,
       status: 'Received',
       requestedDeliveryDate: new Date(data.requestedDeliveryDate),
@@ -209,7 +213,7 @@ export async function createOrder(data: {
  */
 export async function updateOrder(
   id: string,
-  data: { status?: string },
+  data: { status?: string; price?: number | null },
   expectedVersion: number,
   actorId: string
 ): Promise<OrderResponse | null> {
@@ -226,6 +230,7 @@ export async function updateOrder(
       data: {
         version: { increment: 1 },
         ...(newStatus && { status: newStatus }),
+        ...(data.price !== undefined && { price: data.price === null ? null : BigInt(data.price) }),
         // fulfilledAt marks the real moment of fulfillment; leaving Fulfilled clears it
         ...(statusChanged && newStatus === 'Fulfilled' && { fulfilledAt: new Date() }),
         ...(statusChanged && before.status === 'Fulfilled' && { fulfilledAt: null }),

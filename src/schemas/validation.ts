@@ -81,13 +81,15 @@ export const OrderLineItemSchema = z.object({
 export const CreateOrderSchema = z.object({
   customerId: z.string().min(1, 'Select a customer'),
   lineItems: z.array(OrderLineItemSchema).min(1, 'At least one line item is required'),
-  requestedDeliveryDate: z.string().min(1, 'Requested delivery date is required')
+  requestedDeliveryDate: z.string().min(1, 'Requested delivery date is required'),
+  price: z.number().int().positive().optional() // agreed total, santim
 });
 
 export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
 
 export const UpdateOrderSchema = z.object({
   status: z.enum(['Received', 'In Production', 'Ready for Delivery', 'Fulfilled', 'Cancelled']).optional(),
+  price: z.number().int().positive().nullable().optional(),
   version: z.number().int()
 });
 

@@ -16,6 +16,9 @@ import { AccountsPage } from '../features/finance/AccountsPage';
 import { MoneyInPage } from '../features/finance/MoneyInPage';
 import { MoneyOutPage } from '../features/finance/MoneyOutPage';
 import { ApprovalsPage } from '../features/finance/ApprovalsPage';
+import { BudgetsPage } from '../features/finance/BudgetsPage';
+import { BillsPage } from '../features/finance/BillsPage';
+import { OwedPage } from '../features/finance/OwedPage';
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -59,6 +62,30 @@ export const AppRoutes: React.FC = () => {
           element={
             <RequireAuth permission="addExpense">
               <MoneyOutPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="finance/budgets"
+          element={
+            <RequireAuth permission="viewFinance">
+              <BudgetsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="finance/bills"
+          element={
+            <RequireAuth permission="viewFinance">
+              <BillsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="finance/owed"
+          element={
+            <RequireAuth permission="viewFinance">
+              <OwedPage />
             </RequireAuth>
           }
         />

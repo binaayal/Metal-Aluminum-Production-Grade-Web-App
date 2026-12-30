@@ -15,10 +15,14 @@ import { EntryTable } from './EntryTable';
 import { ReceiptPicker } from './ReceiptPicker';
 import { ReverseEntryModal } from './ReverseEntryModal';
 
-export const ExpenseModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ onClose, onDone }) => {
+export const ExpenseModal: React.FC<{ onClose: () => void; onDone: (entry: FinanceEntry) => void }> = ({ onClose, onDone }) => {
   const { user } = useAuth();
   const { data: accounts = [] } = useQuery({ queryKey: ['finance', 'account-options'], queryFn: financeApi.getAccountOptions });
   const { data: categories = [] } = useQuery({ queryKey: ['finance', 'categories'], queryFn: () => financeApi.getCategories() });
+  const { data: suppliers = [] } = useQuery({ queryKey: ['finance', 'suppliers'], queryFn: () => financeApi.getSuppliers() });
+  const [supplierId, setSupplierId] = useState('');
+  const [overBudget, setOverBudget] = useState<string | null>(null); // server's explanation when the owner must give a reason
+  const [overBudgetReason, setOverBudgetReason] = useState('');
   const [accountId, setAccountId] = useState('');
   const [amountText, setAmountText] = useState('');
   const [businessDate, setBusinessDate] = useState(localDate(0));
@@ -41,23 +45,31 @@ export const ExpenseModal: React.FC<{ onClose: () => void; onDone: () => void }>
     if (!accountId) return setError('Choose the account the money came from.');
     if (!categoryId || !subcategoryId) return setError('Choose a category and subcategory.');
     if (category?.requiresDescription && !description.trim()) return setError(`Describe this "${category.name}" expense.`);
+    if (overBudget && overBudgetReason.trim().length < 3) return setError('Write the reason for going over budget.');
     setSubmitting(true);
     setError('');
     try {
-      await financeApi.createExpense({
+      const entry = await financeApi.createExpense({
         amount,
         businessDate,
         accountId,
         categoryId,
         subcategoryId,
+        supplierId: supplierId || undefined,
         paidBy,
         description: description || undefined,
         receiptIds,
+        overBudgetReason: overBudgetReason.trim() || undefined,
         idempotencyKey
       });
-      onDone();
+      onDone(entry);
       onClose();
     } catch (err: any) {
+      if (err.code === 'OVER_BUDGET') {
+        setOverBudget(err.message);
+        setError('');
+        return;
+      }
       setError(err.message || 'Could not record the expense');
     } finally {
       setSubmitting(false);
@@ -130,16 +142,34 @@ export const ExpenseModal: React.FC<{ onClose: () => void; onDone: () => void }>
           </div>
         </div>
         <div className="form-group">
+          <label className="form-label" htmlFor="ex-supplier">Supplier (optional)</label>
+          <select id="ex-supplier" className="form-select" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <option value="">None</option>
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="form-group">
           <label className="form-label" htmlFor="ex-desc">Description {category?.requiresDescription ? '(required)' : '(optional)'}</label>
           <input id="ex-desc" className="form-input" required={category?.requiresDescription} value={description} onChange={(e) => setDescription(e.target.value)} />
         </div>
         <ReceiptPicker receiptIds={receiptIds} onChange={setReceiptIds} />
+        {overBudget && (
+          <div className="form-group warning-box">
+            <p style={{ marginBottom: '0.5rem' }}>{overBudget}</p>
+            <label className="form-label" htmlFor="ex-overbudget">Reason for going over budget</label>
+            <textarea id="ex-overbudget" className="form-input" rows={2} required value={overBudgetReason} onChange={(e) => setOverBudgetReason(e.target.value)} />
+          </div>
+        )}
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
             Cancel
           </button>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Saving...' : isStaff ? 'Submit for approval' : 'Record money out'}
+            {submitting ? 'Saving...' : isStaff ? 'Submit for approval' : overBudget ? 'Post over budget' : 'Record money out'}
           </button>
         </div>
       </form>
@@ -248,7 +278,21 @@ export const MoneyOutPage: React.FC = () => {
         )}
         <Pagination page={page} total={data?.total || 0} onPageChange={setPage} />
       </div>
-      {adding && <ExpenseModal onClose={() => setAdding(false)} onDone={done(isStaff ? 'Expense submitted' : 'Money out recorded')} />}
+      {adding && (
+        <ExpenseModal
+          onClose={() => setAdding(false)}
+          onDone={(entry) => {
+            invalidateAfter(queryClient, 'finance');
+            const toOwner = !isStaff && entry.status === 'pending';
+            setToast({
+              id: Date.now().toString(),
+              type: toOwner ? 'info' : 'success',
+              title: isStaff ? 'Expense submitted' : toOwner ? 'Sent to the owner' : 'Money out recorded',
+              message: toOwner ? 'This is over the category budget, so it waits for the owner to approve.' : 'Saved.'
+            });
+          }}
+        />
+      )}
       {reversing && <ReverseEntryModal entry={reversing} onClose={() => setReversing(null)} onDone={done('Reversal posted')} />}
       {attaching && <AttachReceiptModal entry={attaching} onClose={() => setAttaching(null)} onDone={done('Receipt attached')} />}
     </div>

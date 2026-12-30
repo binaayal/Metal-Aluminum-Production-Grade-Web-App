@@ -1,0 +1,286 @@
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useOutletContext } from 'react-router-dom';
+import { PiggyBank, Plus, Tags } from 'lucide-react';
+import { Modal } from '../../components/common/Modal';
+import { ToastMessage } from '../../components/common/Toast';
+import { useAuth } from '../../context/AuthContext';
+import { invalidateAfter } from '../../api/invalidation';
+import { localDate } from '../../api/dates';
+import { formatSantim, parseETB } from '../../api/money';
+import * as financeApi from '../../api/finance';
+import type { BudgetRow } from '../../api/finance';
+import { Money } from './EntryTable';
+
+const BudgetCell: React.FC<{ row: BudgetRow; canEdit: boolean; onSave: (amount: number) => Promise<void> }> = ({ row, canEdit, onSave }) => {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(row.budget === null ? '' : formatSantim(row.budget));
+  const [error, setError] = useState('');
+  if (!editing) {
+    return (
+      <span style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center' }}>
+        {row.budget === null ? <span className="form-hint">No budget</span> : <Money santim={row.budget} />}
+        {canEdit && (
+          <button className="btn btn-ghost" style={{ fontSize: '0.75rem', padding: '0.125rem 0.375rem' }} onClick={() => setEditing(true)}>
+            {row.budget === null ? 'Set' : 'Change'}
+          </button>
+        )}
+      </span>
+    );
+  }
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = parseETB(text);
+    if (amount === null) return setError('Enter an amount');
+    try {
+      await onSave(amount);
+      setEditing(false);
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+  return (
+    <form onSubmit={save} style={{ display: 'inline-flex', gap: '0.375rem', alignItems: 'center' }}>
+      <input className="form-input" inputMode="decimal" aria-label={`Budget for ${row.categoryName}`} autoFocus value={text} onChange={(e) => setText(e.target.value)} style={{ width: '130px', padding: '0.25rem 0.5rem' }} />
+      <button type="submit" className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}>
+        Save
+      </button>
+      <button type="button" className="btn btn-ghost" style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }} onClick={() => setEditing(false)}>
+        Cancel
+      </button>
+      {error && <span className="form-error">{error}</span>}
+    </form>
+  );
+};
+
+const AddCategoryModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ onClose, onDone }) => {
+  const [name, setName] = useState('');
+  const [subs, setSubs] = useState('');
+  const [requiresDescription, setRequiresDescription] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const subcategories = subs.split(',').map((s) => s.trim()).filter(Boolean);
+    if (subcategories.length === 0) return setError('Add at least one subcategory.');
+    try {
+      await financeApi.createCategory({ name, requiresDescription, subcategories });
+      onDone();
+      onClose();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+  return (
+    <Modal isOpen onClose={onClose} title="Add expense category">
+      {error && <div className="form-error-banner">{error}</div>}
+      <form onSubmit={submit}>
+        <div className="form-group">
+          <label className="form-label" htmlFor="cat-name">Category name</label>
+          <input id="cat-name" className="form-input" required minLength={2} value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="cat-subs">Subcategories (comma-separated)</label>
+          <input id="cat-subs" className="form-input" required placeholder="e.g. boxes, tape, labels" value={subs} onChange={(e) => setSubs(e.target.value)} />
+        </div>
+        <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', fontSize: '0.875rem' }}>
+          <input type="checkbox" checked={requiresDescription} onChange={(e) => setRequiresDescription(e.target.checked)} /> Require a description on every expense
+        </label>
+        <div className="form-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary">
+            Add category
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
+export const BudgetsPage: React.FC = () => {
+  const { can } = useAuth();
+  const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
+  const queryClient = useQueryClient();
+  const [month, setMonth] = useState(localDate(0).slice(0, 7));
+  const [adding, setAdding] = useState(false);
+  const [newSub, setNewSub] = useState<Record<string, string>>({});
+  const isOwner = can('manageFinanceSetup');
+
+  const { data: rows = [], isLoading } = useQuery({ queryKey: ['finance', 'budgets', month], queryFn: () => financeApi.getBudgets(month), staleTime: 30_000 });
+  const { data: categories = [] } = useQuery({ queryKey: ['finance', 'categories', 'all'], queryFn: () => financeApi.getCategories(true), enabled: isOwner });
+
+  const refresh = () => invalidateAfter(queryClient, 'finance');
+  const fail = (err: any) => setToast({ id: Date.now().toString(), type: 'error', title: 'Not saved', message: err.message });
+  const totals = rows.reduce((t, r) => ({ budget: t.budget + (r.budget ?? 0), spent: t.spent + r.spent, committed: t.committed + r.committed }), { budget: 0, spent: 0, committed: 0 });
+
+  return (
+    <div className="page">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">
+            <PiggyBank size={24} color="#fbbf24" /> Budgets &amp; Categories
+          </h1>
+          <p className="page-subtitle">Spent = approved and paid. Committed = approved bills not yet paid. A warning shows at 80%.</p>
+        </div>
+        <div className="page-actions">
+          <input type="month" className="form-input" aria-label="Month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: '170px' }} />
+        </div>
+      </div>
+
+      <div className="glass-panel" style={{ padding: '1rem' }}>
+        {isLoading ? (
+          <div className="empty-state">Loading...</div>
+        ) : (
+          <div className="data-table-container">
+            <table className="data-table responsive-table">
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Budget</th>
+                  <th style={{ textAlign: 'right' }}>Spent</th>
+                  <th style={{ textAlign: 'right' }}>Committed</th>
+                  <th style={{ textAlign: 'right' }}>Remaining</th>
+                  <th>Used</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.categoryId}>
+                    <td data-label="Category" style={{ fontWeight: 600 }}>
+                      {r.categoryName} {!r.active && <span className="badge badge-cancelled">Inactive</span>}
+                    </td>
+                    <td data-label="Budget">
+                      <BudgetCell
+                        row={r}
+                        canEdit={isOwner}
+                        onSave={async (amount) => {
+                          await financeApi.setBudget({ categoryId: r.categoryId, month, amount });
+                          refresh();
+                        }}
+                      />
+                    </td>
+                    <td data-label="Spent" style={{ textAlign: 'right' }}>
+                      <Money santim={r.spent} />
+                    </td>
+                    <td data-label="Committed" style={{ textAlign: 'right' }}>
+                      <Money santim={r.committed} />
+                    </td>
+                    <td data-label="Remaining" style={{ textAlign: 'right' }}>
+                      {r.remaining === null ? <span className="form-hint">—</span> : <Money santim={r.remaining} />}
+                    </td>
+                    <td data-label="Used">
+                      {r.usedRatio !== null && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <div className={`usage-bar ${r.over ? 'over' : r.warning ? 'warning' : ''}`}>
+                            <div style={{ width: `${Math.min(100, Math.round(r.usedRatio * 100))}%` }} />
+                          </div>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>{Math.round(r.usedRatio * 100)}%</span>
+                          {r.over && <span className="badge badge-cancelled">Over</span>}
+                          {r.warning && <span className="badge badge-pending">80%+</span>}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td style={{ fontWeight: 600 }}>Total</td>
+                  <td>
+                    <Money santim={totals.budget} />
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    <Money santim={totals.spent} />
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    <Money santim={totals.committed} />
+                  </td>
+                  <td colSpan={2}></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {isOwner && (
+        <div className="glass-panel" style={{ padding: '1rem' }}>
+          <div className="page-header" style={{ marginBottom: '1rem' }}>
+            <h2 className="section-title" style={{ margin: 0 }}>
+              <Tags size={18} color="#38bdf8" /> Expense categories
+            </h2>
+            <button className="btn btn-secondary" onClick={() => setAdding(true)}>
+              <Plus size={16} /> Add category
+            </button>
+          </div>
+          <p className="form-hint" style={{ marginBottom: '1rem' }}>
+            Categories and subcategories are never deleted once used; deactivate them to hide them from new expenses.
+          </p>
+          <div style={{ display: 'grid', gap: '0.75rem' }}>
+            {categories.map((c) => (
+              <div key={c.id} className="category-card" style={{ opacity: c.active ? 1 : 0.6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <strong>
+                    {c.name} {c.requiresDescription && <span className="form-hint">(description required)</span>}
+                  </strong>
+                  <button
+                    className="btn btn-ghost"
+                    style={{ fontSize: '0.75rem' }}
+                    onClick={() => financeApi.setCategoryActive(c.id, !c.active).then(refresh, fail)}
+                  >
+                    {c.active ? 'Deactivate' : 'Reactivate'}
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.375rem', marginTop: '0.5rem', alignItems: 'center' }}>
+                  {c.subcategories.map((s) => (
+                    <button
+                      key={s.id}
+                      className={`badge ${s.active ? 'badge-completed' : 'badge-cancelled'}`}
+                      style={{ cursor: 'pointer', textTransform: 'none' }}
+                      title={s.active ? 'Click to deactivate' : 'Click to reactivate'}
+                      onClick={() => financeApi.setSubcategoryActive(s.id, !s.active).then(refresh, fail)}
+                    >
+                      {s.name}
+                    </button>
+                  ))}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const name = (newSub[c.id] || '').trim();
+                      if (!name) return;
+                      financeApi.addSubcategory(c.id, name).then(() => {
+                        setNewSub((n) => ({ ...n, [c.id]: '' }));
+                        refresh();
+                      }, fail);
+                    }}
+                    style={{ display: 'inline-flex', gap: '0.25rem' }}
+                  >
+                    <input
+                      className="form-input"
+                      aria-label={`New subcategory for ${c.name}`}
+                      placeholder="+ subcategory"
+                      value={newSub[c.id] || ''}
+                      onChange={(e) => setNewSub((n) => ({ ...n, [c.id]: e.target.value }))}
+                      style={{ width: '140px', padding: '0.125rem 0.5rem', fontSize: '0.8125rem' }}
+                    />
+                  </form>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {adding && (
+        <AddCategoryModal
+          onClose={() => setAdding(false)}
+          onDone={() => {
+            refresh();
+            setToast({ id: Date.now().toString(), type: 'success', title: 'Category added', message: 'It is available on new expenses now.' });
+          }}
+        />
+      )}
+    </div>
+  );
+};

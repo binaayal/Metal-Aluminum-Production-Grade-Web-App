@@ -50,6 +50,7 @@ export async function createOrder(data: {
   createdBy: string;
   requestedDeliveryDate: string;
   lineItems: Array<{ finishedGoodId: string; quantity: number; specNotes?: string }>;
+  price?: number;
 }): Promise<OrderResponse> {
   return repo.createOrder(data);
 }
@@ -60,7 +61,7 @@ export async function createOrder(data: {
  */
 export async function updateOrderStatus(
   orderId: string,
-  data: { status?: string; version: number },
+  data: { status?: string; price?: number | null; version: number },
   actorId: string
 ): Promise<OrderResponse> {
   const existing = await repo.findOrderById(orderId);

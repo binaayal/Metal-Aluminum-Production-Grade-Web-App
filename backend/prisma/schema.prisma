@@ -261,6 +261,9 @@ model Order {
   // Set only when the order actually moves to Fulfilled; null for orders fulfilled
   // before this was tracked (never backfilled from updated_at)
   fulfilledAt           DateTime?   @map("fulfilled_at") @db.Timestamptz
+  // Agreed total price in santim (Phase 1, for customer balances). Set by the owner;
+  // Phase 2 replaces it with per-line prices.
+  price                 BigInt?
   createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz
 

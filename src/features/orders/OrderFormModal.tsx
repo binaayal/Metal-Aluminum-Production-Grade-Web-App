@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
 import * as ordersApi from '../../api/orders';
+import { parseETB } from '../../api/money';
 import * as inventoryApi from '../../api/inventory';
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
 export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) => {
   const queryClient = useQueryClient();
   const [customerId, setCustomerId] = useState<string>('');
+  const [priceText, setPriceText] = useState('');
   const [requestedDeliveryDate, setRequestedDeliveryDate] = useState<string>(
     new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
   );
@@ -87,10 +89,16 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
     setError('');
 
     try {
+      const price = priceText.trim() ? parseETB(priceText) : undefined;
+      if (price === null || price === 0) {
+        setError('Enter the agreed price as an amount, e.g. 45,000.00, or leave it empty.');
+        return;
+      }
       await ordersApi.createOrder({
         customerId,
         lineItems: validLineItems,
-        requestedDeliveryDate
+        requestedDeliveryDate,
+        price
       });
       onSuccess();
       onClose();
@@ -158,6 +166,12 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
               ))}
             </select>
           )}
+        </div>
+
+        <div className="form-group">
+          <label className="form-label" htmlFor="order-price">Agreed price, ETB (optional)</label>
+          <input id="order-price" className="form-input" inputMode="decimal" placeholder="e.g. 45,000.00" value={priceText} onChange={(e) => setPriceText(e.target.value)} />
+          <span className="form-hint">Used to track what the customer still owes. You can set it later on the order.</span>
         </div>
 
         <div className="form-group">

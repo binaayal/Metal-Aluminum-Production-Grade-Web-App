@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck } from 'lucide-react';
+import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck, Truck, Scale, PiggyBank } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../api/permissions';
 import type { Role } from '../types/domain';
@@ -210,6 +210,34 @@ export const DashboardLayout: React.FC = () => {
                   <ClipboardCheck size={18} />
                   <span>Approvals</span>
                 </NavLink>
+              )}
+              {can('viewFinance') && (
+                <>
+                <NavLink
+                  to="/finance/bills"
+                  className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
+                >
+                  <Truck size={18} />
+                  <span>Bills & Suppliers</span>
+                </NavLink>
+                <NavLink
+                  to="/finance/owed"
+                  className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
+                >
+                  <Scale size={18} />
+                  <span>Money Owed</span>
+                </NavLink>
+                <NavLink
+                  to="/finance/budgets"
+                  className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
+                >
+                  <PiggyBank size={18} />
+                  <span>Budgets</span>
+                </NavLink>
+                </>
               )}
               {can('viewFinance') && (
                 <NavLink

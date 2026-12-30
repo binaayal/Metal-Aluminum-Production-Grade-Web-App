@@ -214,6 +214,15 @@ export async function buildApp(): Promise<FastifyInstance> {
       return;
     }
 
+    // A malformed UUID in the URL can't match any record: report 404, not a server error
+    // (Prisma P2023 from typed queries; Postgres 22P02 from raw ones)
+    const prismaCode = (error as { code?: string }).code;
+    const dbCode = (error as { meta?: { code?: string } }).meta?.code;
+    if (prismaCode === 'P2023' || (prismaCode === 'P2010' && dbCode === '22P02' && /uuid/i.test(String((error as Error).message)))) {
+      reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Record not found.' } });
+      return;
+    }
+
     // Framework errors (malformed or empty JSON, payload too large, ...) carry their
     // own 4xx status: report them as client errors, not as server failures
     const { statusCode, code, message } = error as { statusCode?: number; code?: string; message?: string };

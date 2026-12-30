@@ -248,3 +248,206 @@ export async function attachReceipts(tx: TxClient, entryId: string, receiptIds: 
   if (receiptIds.length === 0) return;
   await tx.entryReceipt.createMany({ data: receiptIds.map((receiptId) => ({ entryId, receiptId, attachedBy })) });
 }
+
+// ── Budgets (§1.4a) ─────────────────────────────────────
+
+/** [first day of month, first day of next month) for a YYYY-MM-DD date. */
+export function monthRange(date: Date): { start: Date; next: Date } {
+  const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+  const next = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+  return { start, next };
+}
+
+/**
+ * Per category for one month: spent = posted expenses (reversals net them out),
+ * committed = unpaid remainder of open (non-voided) bills dated that month.
+ */
+export async function spendingForMonth(client: TxClient | typeof prisma, start: Date, next: Date, categoryId?: string) {
+  const byCategory = categoryId ? Prisma.sql`AND category_id = ${categoryId}::uuid` : Prisma.empty;
+  const byBillCategory = categoryId ? Prisma.sql`AND b.category_id = ${categoryId}::uuid` : Prisma.empty;
+  const [spent, committed] = await Promise.all([
+    client.$queryRaw<Array<{ category_id: string; total: bigint }>>`
+      SELECT category_id, SUM(amount) AS total
+      FROM finance.entries
+      WHERE kind = 'expense' AND status = 'posted' AND business_date >= ${start} AND business_date < ${next} ${byCategory}
+      GROUP BY category_id`,
+    client.$queryRaw<Array<{ category_id: string; total: bigint }>>`
+      SELECT b.category_id, SUM(GREATEST(b.amount - COALESCE(p.paid, 0), 0)) AS total
+      FROM finance.supplier_bills b
+      LEFT JOIN (
+        SELECT bill_id, SUM(amount) AS paid FROM finance.entries
+        WHERE status = 'posted' AND bill_id IS NOT NULL GROUP BY bill_id
+      ) p ON p.bill_id = b.id
+      WHERE b.voided_at IS NULL AND b.bill_date >= ${start} AND b.bill_date < ${next} ${byBillCategory}
+      GROUP BY b.category_id`,
+  ]);
+  return {
+    spent: new Map(spent.map((r) => [r.category_id, fromDb(r.total)])),
+    committed: new Map(committed.map((r) => [r.category_id, fromDb(r.total)])),
+  };
+}
+
+export async function findBudgets(client: TxClient | typeof prisma, month: Date, categoryId?: string) {
+  return client.budget.findMany({ where: { month, ...(categoryId && { categoryId }) } });
+}
+
+export async function upsertBudget(data: { categoryId: string; month: Date; amount: number; setBy: string }) {
+  return prisma.budget.upsert({
+    where: { categoryId_month: { categoryId: data.categoryId, month: data.month } },
+    create: { ...data, amount: BigInt(data.amount) },
+    update: { amount: BigInt(data.amount), setBy: data.setBy },
+  });
+}
+
+/** Serialize concurrent postings against one category-month, so two can't both fit under the budget. */
+export async function lockCategoryMonth(tx: TxClient, categoryId: string, monthStart: Date) {
+  const lockKey = `${categoryId}:${monthStart.toISOString().slice(0, 7)}`;
+  // $executeRaw: the lock function returns void, which $queryRaw can't deserialize
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+}
+
+// ── Category management ─────────────────────────────────
+
+export async function createCategory(data: { name: string; requiresDescription: boolean; subcategories: string[] }) {
+  const max = await prisma.expenseCategory.aggregate({ _max: { sortOrder: true } });
+  return prisma.expenseCategory.create({
+    data: {
+      name: data.name,
+      requiresDescription: data.requiresDescription,
+      sortOrder: (max._max.sortOrder ?? 0) + 1,
+      subcategories: { create: data.subcategories.map((name) => ({ name })) },
+    },
+  });
+}
+
+export async function createSubcategory(categoryId: string, name: string) {
+  return prisma.expenseSubcategory.create({ data: { categoryId, name } });
+}
+
+export async function setCategoryActive(id: string, active: boolean) {
+  return prisma.expenseCategory.update({ where: { id }, data: { active } });
+}
+
+export async function setSubcategoryActive(id: string, active: boolean) {
+  return prisma.expenseSubcategory.update({ where: { id }, data: { active } });
+}
+
+// ── Suppliers ───────────────────────────────────────────
+
+export const findSuppliers = (includeInactive: boolean) =>
+  prisma.supplier.findMany({ where: includeInactive ? {} : { active: true }, orderBy: { name: 'asc' } });
+
+export const createSupplier = (data: { name: string; contactInfo?: string | null }) => prisma.supplier.create({ data });
+
+export const updateSupplier = (id: string, data: { active?: boolean; contactInfo?: string | null }) => prisma.supplier.update({ where: { id }, data });
+
+// ── Supplier bills (§1.5) ───────────────────────────────
+
+const billInclude = {
+  supplier: { select: { name: true } },
+  category: { select: { name: true } },
+  subcategory: { select: { name: true } },
+  creator: { select: { name: true } },
+} satisfies Prisma.SupplierBillInclude;
+
+type BillRow = Prisma.SupplierBillGetPayload<{ include: typeof billInclude }>;
+
+/** Paid so far per bill: posted payment entries, with reversals netting out. */
+export async function paidByBill(client: TxClient | typeof prisma, billIds?: string[]): Promise<Map<string, number>> {
+  const rows = await client.financeEntry.groupBy({
+    by: ['billId'],
+    where: { status: 'posted', billId: billIds ? { in: billIds } : { not: null } },
+    _sum: { amount: true },
+  });
+  return new Map(rows.map((r) => [r.billId!, fromDb(r._sum.amount)]));
+}
+
+export function toBillResponse(b: BillRow, paid: number, today: string) {
+  const amount = fromDb(b.amount);
+  const remaining = Math.max(amount - paid, 0);
+  const dueDate = fromDbDate(b.dueDate);
+  const status = b.voidedAt ? 'voided' : remaining === 0 ? 'paid' : dueDate < today ? 'overdue' : 'open';
+  return {
+    id: b.id,
+    supplierId: b.supplierId,
+    supplierName: b.supplier.name,
+    categoryId: b.categoryId,
+    categoryName: b.category.name,
+    subcategoryId: b.subcategoryId,
+    subcategoryName: b.subcategory.name,
+    amount,
+    paid,
+    remaining,
+    billDate: fromDbDate(b.billDate),
+    dueDate,
+    reference: b.reference,
+    description: b.description,
+    recurringBillId: b.recurringBillId,
+    periodMonth: b.periodMonth ? fromDbDate(b.periodMonth).slice(0, 7) : null,
+    status: status as 'open' | 'paid' | 'overdue' | 'voided',
+    voidedAt: b.voidedAt?.toISOString() ?? null,
+    voidReason: b.voidReason,
+    createdBy: b.createdBy,
+    createdByName: b.creator.name,
+    createdAt: b.createdAt.toISOString(),
+  };
+}
+
+export async function findBills(where: Prisma.SupplierBillWhereInput, today: string) {
+  const bills = await prisma.supplierBill.findMany({ where, include: billInclude, orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }] });
+  const paid = await paidByBill(prisma, bills.map((b) => b.id));
+  return bills.map((b) => toBillResponse(b, paid.get(b.id) ?? 0, today));
+}
+
+export async function findBill(client: TxClient | typeof prisma, id: string, today: string) {
+  const b = await client.supplierBill.findUnique({ where: { id }, include: billInclude });
+  if (!b) return null;
+  return toBillResponse(b, (await paidByBill(client, [id])).get(id) ?? 0, today);
+}
+
+export const findBillByKey = (idempotencyKey: string) => prisma.supplierBill.findUnique({ where: { idempotencyKey }, select: { id: true, createdBy: true } });
+
+export async function lockBill(tx: TxClient, id: string) {
+  await tx.$queryRaw`SELECT id FROM finance.supplier_bills WHERE id = ${id}::uuid FOR UPDATE`;
+}
+
+export const insertBill = (tx: TxClient, data: Prisma.SupplierBillUncheckedCreateInput) => tx.supplierBill.create({ data });
+
+export const voidBill = (tx: TxClient, id: string, data: { voidedBy: string; voidReason: string }) =>
+  tx.supplierBill.update({ where: { id }, data: { ...data, voidedAt: new Date() } });
+
+// ── Recurring bills ─────────────────────────────────────
+
+export const findRecurringBills = (includeInactive: boolean) =>
+  prisma.recurringBill.findMany({
+    where: includeInactive ? {} : { active: true },
+    include: {
+      supplier: { select: { name: true } },
+      category: { select: { name: true } },
+      subcategory: { select: { name: true } },
+      bills: { select: { periodMonth: true } },
+    },
+    orderBy: { name: 'asc' },
+  });
+
+export const createRecurringBill = (data: Prisma.RecurringBillUncheckedCreateInput) => prisma.recurringBill.create({ data });
+export const setRecurringActive = (id: string, active: boolean) => prisma.recurringBill.update({ where: { id }, data: { active } });
+export const findRecurringBill = (client: TxClient | typeof prisma, id: string) => client.recurringBill.findUnique({ where: { id } });
+
+// ── What is owed (§1.5) ─────────────────────────────────
+// A read across the orders schema, like the reporting module: no writes, no joins
+// from the orders side.
+
+export async function customerBalances() {
+  return prisma.$queryRaw<Array<{
+    order_id: string; customer_id: string; customer_name: string; status: string;
+    requested_delivery_date: Date; price: bigint | null; paid: bigint;
+  }>>`
+    SELECT o.id AS order_id, c.id AS customer_id, c.name AS customer_name, o.status::text AS status,
+           o.requested_delivery_date, o.price,
+           COALESCE((SELECT SUM(e.amount) FROM finance.entries e
+                     WHERE e.order_id = o.id AND e.kind = 'income' AND e.status = 'posted'), 0) AS paid
+    FROM orders.orders o
+    JOIN orders.customers c ON c.id = o.customer_id
+    ORDER BY c.name, o.requested_delivery_date`;
+}

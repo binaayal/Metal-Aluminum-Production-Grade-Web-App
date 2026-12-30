@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { requirePermission } from '../../lib/permissions.js';
+import { santimAmount } from '../../lib/money.js';
 import { parsePagination } from '../../lib/pagination.js';
 import * as orderService from './service.js';
 
@@ -17,10 +18,12 @@ const CreateOrderBody = z.object({
     specNotes: z.string().optional(),
   })).min(1),
   requestedDeliveryDate: z.string().min(1),
+  price: santimAmount.optional(), // agreed total, santim
 });
 
 const UpdateOrderBody = z.object({
   status: z.enum(['Received', 'In Production', 'Ready for Delivery', 'Fulfilled', 'Cancelled']).optional(),
+  price: santimAmount.nullable().optional(),
   version: z.number().int(),
 });
 

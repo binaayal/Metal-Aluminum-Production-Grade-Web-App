@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle, Clock, Hammer, ShoppingBag, Truck } from 'lucide-react';
 import * as ordersApi from '../../api/orders';
+import { formatETB, formatSantim, parseETB } from '../../api/money';
 import * as productionApi from '../../api/production';
 import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
@@ -18,6 +19,8 @@ export const OrderDetail: React.FC = () => {
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
 
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [editingPrice, setEditingPrice] = useState(false);
+  const [priceText, setPriceText] = useState('');
   const queryClient = useQueryClient();
 
   const { data: order, isLoading } = useQuery({
@@ -36,6 +39,25 @@ export const OrderDetail: React.FC = () => {
     refetchOnWindowFocus: false
   });
   const linkedJobs = jobsData?.items || [];
+
+  const savePrice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!order) return;
+    const price = priceText.trim() ? parseETB(priceText) : null;
+    if (price === 0 || (priceText.trim() && price === null)) {
+      setToast({ id: Date.now().toString(), type: 'error', title: 'Invalid price', message: 'Enter an amount like 45,000.00, or leave it empty to clear it.' });
+      return;
+    }
+    try {
+      await ordersApi.updateOrder(order.id, { price, version: order.version });
+      setEditingPrice(false);
+      invalidateAfter(queryClient, 'order');
+      invalidateAfter(queryClient, 'finance');
+    } catch (err: any) {
+      setToast({ id: Date.now().toString(), type: 'error', title: 'Price not saved', message: err.message });
+      if (err.statusCode === 409) invalidateAfter(queryClient, 'order');
+    }
+  };
 
   const handleStatusChange = async (newStatus: OrderStatus) => {
     if (!order) return;
@@ -106,6 +128,32 @@ export const OrderDetail: React.FC = () => {
               <div>
                 <span style={{ color: 'var(--text-dim)' }}>Requested Delivery: </span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{order.requestedDeliveryDate}</span>
+              </div>
+              <div>
+                <span style={{ color: 'var(--text-dim)' }}>Agreed price: </span>
+                {editingPrice ? (
+                  <form onSubmit={savePrice} style={{ display: 'inline-flex', gap: '0.375rem' }}>
+                    <input className="form-input" aria-label="Agreed price" inputMode="decimal" autoFocus value={priceText} onChange={(e) => setPriceText(e.target.value)} style={{ width: '130px', padding: '0.125rem 0.5rem' }} />
+                    <button type="submit" className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.125rem 0.5rem' }}>Save</button>
+                    <button type="button" className="btn btn-ghost" style={{ fontSize: '0.75rem', padding: '0.125rem 0.5rem' }} onClick={() => setEditingPrice(false)}>Cancel</button>
+                  </form>
+                ) : (
+                  <>
+                    <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{order.price == null ? 'not set' : formatETB(order.price)}</span>
+                    {isOwner && (
+                      <button
+                        className="btn btn-ghost"
+                        style={{ fontSize: '0.75rem', padding: '0.125rem 0.375rem' }}
+                        onClick={() => {
+                          setPriceText(order.price == null ? '' : formatSantim(order.price));
+                          setEditingPrice(true);
+                        }}
+                      >
+                        {order.price == null ? 'Set' : 'Change'}
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
               {order.status === 'Fulfilled' && (
                 <div>

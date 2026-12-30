@@ -504,3 +504,51 @@ input, select, textarea {
   gap: 0.75rem;
   margin-top: 1.5rem;
 }
+
+.warning-box {
+  padding: 0.75rem;
+  border-radius: var(--radius-md);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+  font-size: 0.8125rem;
+}
+
+.usage-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  min-width: 80px;
+}
+
+.usage-bar > div {
+  height: 100%;
+  background: #38bdf8;
+}
+
+.usage-bar.warning > div {
+  background: #fbbf24;
+}
+
+.usage-bar.over > div {
+  background: #f87171;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.tabs button {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.category-card {
+  padding: 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: rgba(15, 23, 42, 0.4);
+}

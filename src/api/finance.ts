@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost, pageParams } from './client';
+import { apiGet, apiPatch, apiPost, apiPut, pageParams } from './client';
 
 // All amounts are integer santim (see ./money.ts for formatting and parsing).
 
@@ -55,6 +55,7 @@ export interface FinanceEntry {
   rejectedAt: string | null;
   rejectionReason: string | null;
   replayed?: boolean;
+  budgetImpact?: BudgetImpact;
 }
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
@@ -135,6 +136,7 @@ export const createExpense = (input: {
   paidBy: string;
   description?: string;
   receiptIds?: string[];
+  overBudgetReason?: string;
   idempotencyKey: string;
 }) => apiPost<FinanceEntry>('/api/finance/expenses', input);
 
@@ -153,3 +155,142 @@ export async function uploadReceipt(file: File): Promise<{ id: string; contentTy
   if (!response.ok) throw new Error(data?.error?.message || `Upload failed (${response.status})`);
   return data;
 }
+
+// ── Budgets and categories (§1.4a) ──────────────────────
+
+export interface BudgetRow {
+  categoryId: string;
+  categoryName: string;
+  active: boolean;
+  month: string;
+  budget: number | null;
+  spent: number;
+  committed: number;
+  remaining: number | null;
+  usedRatio: number | null;
+  warning: boolean;
+  over: boolean;
+}
+
+export interface BudgetImpact {
+  budget: number | null;
+  spent: number;
+  committed: number;
+  amount: number;
+  projected: number;
+  exceeds: boolean;
+}
+
+export const getBudgets = (month: string) => apiGet<BudgetRow[]>('/api/finance/budgets', { month });
+export const setBudget = (input: { categoryId: string; month: string; amount: number }) => apiPut<BudgetRow>('/api/finance/budgets', input);
+export const createCategory = (input: { name: string; requiresDescription: boolean; subcategories: string[] }) =>
+  apiPost<ExpenseCategory[]>('/api/finance/categories', input);
+export const addSubcategory = (categoryId: string, name: string) => apiPost<ExpenseCategory[]>(`/api/finance/categories/${categoryId}/subcategories`, { name });
+export const setCategoryActive = (id: string, active: boolean) => apiPatch<ExpenseCategory[]>(`/api/finance/categories/${id}`, { active });
+export const setSubcategoryActive = (id: string, active: boolean) => apiPatch<ExpenseCategory[]>(`/api/finance/subcategories/${id}`, { active });
+export const approveEntryWithReason = (id: string, overBudgetReason?: string) =>
+  apiPost<FinanceEntry>(`/api/finance/entries/${id}/approve`, overBudgetReason ? { overBudgetReason } : {});
+
+// ── Suppliers, bills, recurring bills (§1.5) ────────────
+
+export interface Supplier {
+  id: string;
+  name: string;
+  contactInfo: string | null;
+  active: boolean;
+}
+
+export type BillStatus = 'open' | 'overdue' | 'paid' | 'voided';
+export interface SupplierBill {
+  id: string;
+  supplierId: string;
+  supplierName: string;
+  categoryId: string;
+  categoryName: string;
+  subcategoryId: string;
+  subcategoryName: string;
+  amount: number;
+  paid: number;
+  remaining: number;
+  billDate: string;
+  dueDate: string;
+  reference: string | null;
+  description: string | null;
+  recurringBillId: string | null;
+  periodMonth: string | null;
+  status: BillStatus;
+  voidReason: string | null;
+  createdByName: string;
+}
+
+export interface RecurringBill {
+  id: string;
+  name: string;
+  supplierId: string;
+  supplierName: string;
+  categoryId: string;
+  categoryName: string;
+  subcategoryId: string;
+  subcategoryName: string;
+  dueDay: number;
+  startMonth: string;
+  active: boolean;
+}
+
+export type DueItem =
+  | { kind: 'bill'; overdue: boolean; dueDate: string; bill: SupplierBill }
+  | {
+      kind: 'expected';
+      overdue: boolean;
+      dueDate: string;
+      recurring: { id: string; name: string; supplierId: string; supplierName: string; categoryId: string; subcategoryId: string; periodMonth: string };
+    };
+
+export const getSuppliers = (all = false) => apiGet<Supplier[]>('/api/finance/suppliers', { all: all ? 'true' : undefined });
+export const createSupplier = (input: { name: string; contactInfo?: string }) => apiPost<Supplier>('/api/finance/suppliers', input);
+export const updateSupplier = (id: string, input: { active?: boolean }) => apiPatch<Supplier>(`/api/finance/suppliers/${id}`, input);
+
+export const getBills = (params: { status?: BillStatus | 'unpaid'; supplierId?: string } = {}) =>
+  apiGet<SupplierBill[]>('/api/finance/bills', { status: params.status, supplierId: params.supplierId });
+export const getDueBills = () => apiGet<{ today: string; overdue: DueItem[]; dueSoon: DueItem[] }>('/api/finance/bills/due');
+export const createBill = (input: {
+  supplierId: string;
+  categoryId: string;
+  subcategoryId: string;
+  amount: number;
+  billDate: string;
+  dueDate: string;
+  reference?: string;
+  description?: string;
+  recurringBillId?: string;
+  periodMonth?: string;
+  idempotencyKey: string;
+}) => apiPost<SupplierBill>('/api/finance/bills', input);
+export const voidBill = (id: string, reason: string) => apiPost<SupplierBill>(`/api/finance/bills/${id}/void`, { reason });
+export const payBill = (
+  id: string,
+  input: { amount: number; businessDate: string; accountId: string; paidBy: string; description?: string; receiptIds?: string[]; idempotencyKey: string }
+) => apiPost<FinanceEntry>(`/api/finance/bills/${id}/payments`, input);
+
+export const getRecurringBills = (all = false) => apiGet<RecurringBill[]>('/api/finance/recurring-bills', { all: all ? 'true' : undefined });
+export const createRecurringBill = (input: { name: string; supplierId: string; categoryId: string; subcategoryId: string; dueDay: number; startMonth: string }) =>
+  apiPost<RecurringBill[]>('/api/finance/recurring-bills', input);
+export const setRecurringActive = (id: string, active: boolean) => apiPatch<RecurringBill[]>(`/api/finance/recurring-bills/${id}`, { active });
+
+// ── What is owed ────────────────────────────────────────
+
+export interface CustomerBalance {
+  customerId: string;
+  customerName: string;
+  outstanding: number;
+  orders: Array<{ orderId: string; status: string; requestedDeliveryDate: string; price: number | null; paid: number; outstanding: number }>;
+}
+export interface SupplierBalance {
+  supplierId: string;
+  supplierName: string;
+  outstanding: number;
+  overdue: number;
+  bills: number;
+}
+export const getCustomerBalances = () => apiGet<{ totalOutstanding: number; customers: CustomerBalance[] }>('/api/finance/owed/customers');
+export const getSupplierBalances = () => apiGet<{ totalOutstanding: number; suppliers: SupplierBalance[] }>('/api/finance/owed/suppliers');

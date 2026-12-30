@@ -8,6 +8,7 @@ import { ToastMessage } from '../../components/common/Toast';
 import { useAuth } from '../../context/AuthContext';
 import { invalidateAfter } from '../../api/invalidation';
 import * as financeApi from '../../api/finance';
+import { formatETB } from '../../api/money';
 import type { FinanceEntry } from '../../api/finance';
 import { EntryTable } from './EntryTable';
 
@@ -45,12 +46,52 @@ const RejectModal: React.FC<{ entry: FinanceEntry; onClose: () => void; onDone: 
   );
 };
 
+const OverBudgetApproveModal: React.FC<{ entry: FinanceEntry; onClose: () => void; onDone: () => void }> = ({ entry, onClose, onDone }) => {
+  const [reason, setReason] = useState(entry.overBudgetReason ?? '');
+  const [error, setError] = useState('');
+  const impact = entry.budgetImpact!;
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await financeApi.approveEntryWithReason(entry.id, reason);
+      onDone();
+      onClose();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+  return (
+    <Modal isOpen onClose={onClose} title="Approve over-budget expense">
+      <div className="warning-box" style={{ marginBottom: '1rem' }}>
+        Budget {formatETB(impact.budget ?? 0)} · already spent {formatETB(impact.spent)} · committed {formatETB(impact.committed)} · this expense{' '}
+        {formatETB(impact.amount)} → {formatETB(impact.projected)}
+      </div>
+      {error && <div className="form-error-banner">{error}</div>}
+      <form onSubmit={submit}>
+        <div className="form-group">
+          <label className="form-label" htmlFor="ob-reason">Written reason (kept with the expense)</label>
+          <textarea id="ob-reason" className="form-input" rows={3} required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        <div className="form-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary">
+            Approve over budget
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
 export const ApprovalsPage: React.FC = () => {
   const { user } = useAuth();
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(0);
   const [rejecting, setRejecting] = useState<FinanceEntry | null>(null);
+  const [approvingOver, setApprovingOver] = useState<FinanceEntry | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -100,10 +141,24 @@ export const ApprovalsPage: React.FC = () => {
               ownEntry(e) ? (
                 <span className="form-hint">Your entry: another approver decides</span>
               ) : (
-                <span style={{ display: 'inline-flex', gap: '0.25rem' }}>
-                  <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }} disabled={busy === e.id} onClick={() => approve(e)}>
-                    <CheckCircle2 size={14} /> Approve
-                  </button>
+                <span style={{ display: 'inline-flex', gap: '0.25rem', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
+                  {e.budgetImpact?.exceeds && (
+                    <span className="badge badge-cancelled" title={`Would reach ${formatETB(e.budgetImpact.projected)} of ${formatETB(e.budgetImpact.budget ?? 0)}`}>
+                      Over budget
+                    </span>
+                  )}
+                  {e.budgetImpact?.exceeds && user?.role !== 'owner' ? (
+                    <span className="form-hint">Owner approval needed</span>
+                  ) : (
+                    <button
+                      className="btn btn-primary"
+                      style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}
+                      disabled={busy === e.id}
+                      onClick={() => (e.budgetImpact?.exceeds ? setApprovingOver(e) : approve(e))}
+                    >
+                      <CheckCircle2 size={14} /> Approve
+                    </button>
+                  )}
                   <button className="btn btn-danger" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }} disabled={busy === e.id} onClick={() => setRejecting(e)}>
                     <XCircle size={14} /> Reject
                   </button>
@@ -114,6 +169,16 @@ export const ApprovalsPage: React.FC = () => {
         )}
         <Pagination page={page} total={data?.total || 0} onPageChange={setPage} />
       </div>
+      {approvingOver && (
+        <OverBudgetApproveModal
+          entry={approvingOver}
+          onClose={() => setApprovingOver(null)}
+          onDone={() => {
+            refresh();
+            setToast({ id: Date.now().toString(), type: 'success', title: 'Approved over budget', message: 'Your reason is kept with the expense.' });
+          }}
+        />
+      )}
       {rejecting && (
         <RejectModal
           entry={rejecting}

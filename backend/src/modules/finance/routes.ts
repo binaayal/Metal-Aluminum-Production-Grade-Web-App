@@ -1,10 +1,18 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requirePermission, type Role } from '../../lib/permissions.js';
+import { NotFoundError } from '../../lib/errors.js';
 import { parsePagination } from '../../lib/pagination.js';
 import { businessDate, idempotencyKey, santimAmount, santimSigned } from '../../lib/money.js';
 import * as finance from './service.js';
 import type { Created } from './types.js';
+
+/** Route ids must be UUIDs; anything else can't exist, so it's a 404 rather than a database error. */
+const idOf = (request: FastifyRequest): string => {
+  const parsed = z.string().uuid().safeParse((request.params as { id?: string }).id);
+  if (!parsed.success) throw new NotFoundError('Record');
+  return parsed.data;
+};
 
 const actorOf = (request: FastifyRequest): finance.Actor => ({ id: request.session.userId!, role: request.session.userRole as Role });
 
@@ -62,7 +70,57 @@ const ExpenseBody = z.object({
   paidBy: z.string().trim().min(2, 'Who paid?').max(120),
   description: z.string().max(1000).optional(),
   receiptIds,
+  overBudgetReason: z.string().max(1000).optional(),
   idempotencyKey,
+});
+
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a YYYY-MM month');
+const ApproveBody = z.object({ overBudgetReason: z.string().max(1000).optional() });
+const BudgetBody = z.object({ categoryId: z.string().uuid(), month, amount: santimSigned.refine((n) => n >= 0, 'Budget cannot be negative') });
+const CategoryBody = z.object({
+  name: z.string().trim().min(2).max(120),
+  requiresDescription: z.boolean().default(false),
+  subcategories: z.array(z.string().trim().min(2).max(120)).min(1).max(30),
+});
+const NameBody = z.object({ name: z.string().trim().min(2).max(120) });
+const ActiveBody = z.object({ active: z.boolean() });
+
+const SupplierBody = z.object({ name: z.string().trim().min(2).max(200), contactInfo: z.string().max(1000).optional() });
+const SupplierUpdateBody = z.object({ active: z.boolean().optional(), contactInfo: z.string().max(1000).optional() });
+const BillBody = z.object({
+  supplierId: z.string().uuid(),
+  categoryId: z.string().uuid(),
+  subcategoryId: z.string().uuid(),
+  amount: santimAmount,
+  billDate: businessDate,
+  dueDate: businessDate,
+  reference: z.string().max(120).optional(),
+  description: z.string().max(1000).optional(),
+  recurringBillId: z.string().uuid().optional(),
+  periodMonth: month.optional(),
+  idempotencyKey,
+});
+const VoidBody = z.object({ reason: z.string().trim().min(3, 'Explain why the bill is void').max(1000) });
+const PaymentBody = z.object({
+  amount: santimAmount,
+  businessDate,
+  accountId: z.string().uuid(),
+  paidBy: z.string().trim().min(2).max(120),
+  description: z.string().max(1000).optional(),
+  receiptIds,
+  idempotencyKey,
+});
+const RecurringBody = z.object({
+  name: z.string().trim().min(2).max(200),
+  supplierId: z.string().uuid(),
+  categoryId: z.string().uuid(),
+  subcategoryId: z.string().uuid(),
+  dueDay: z.number().int().min(1).max(28),
+  startMonth: month,
+});
+const BillsQuery = z.object({
+  status: z.enum(['open', 'overdue', 'paid', 'voided', 'unpaid']).optional(),
+  supplierId: z.string().uuid().optional(),
 });
 
 const RejectBody = z.object({ reason: z.string().trim().min(3, 'Explain why it is rejected').max(1000) });
@@ -97,7 +155,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
 
   app.patch<{ Params: { id: string } }>('/api/finance/accounts/:id', async (request) => {
     requirePermission(request, 'addMoney');
-    return finance.updateAccount(request.params.id, UpdateAccountBody.parse(request.body));
+    return finance.updateAccount(idOf(request), UpdateAccountBody.parse(request.body));
   });
 
   // ── Entries ──
@@ -109,27 +167,27 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
 
   app.get<{ Params: { id: string } }>('/api/finance/entries/:id', async (request) => {
     requirePermission(request, 'addExpense');
-    return finance.getEntry(request.params.id, actorOf(request));
+    return finance.getEntry(idOf(request), actorOf(request));
   });
 
   app.post<{ Params: { id: string } }>('/api/finance/entries/:id/reverse', async (request, reply) => {
     requirePermission(request, 'approveFinance');
-    return sendCreated(reply, await finance.reverseEntry(request.params.id, ReverseBody.parse(request.body), actorOf(request)));
+    return sendCreated(reply, await finance.reverseEntry(idOf(request), ReverseBody.parse(request.body), actorOf(request)));
   });
 
   app.post<{ Params: { id: string } }>('/api/finance/entries/:id/approve', async (request) => {
     requirePermission(request, 'approveFinance');
-    return finance.approveEntry(request.params.id, actorOf(request));
+    return finance.approveEntry(idOf(request), actorOf(request), ApproveBody.parse(request.body ?? {}).overBudgetReason);
   });
 
   app.post<{ Params: { id: string } }>('/api/finance/entries/:id/reject', async (request) => {
     requirePermission(request, 'approveFinance');
-    return finance.rejectEntry(request.params.id, RejectBody.parse(request.body).reason, actorOf(request));
+    return finance.rejectEntry(idOf(request), RejectBody.parse(request.body).reason, actorOf(request));
   });
 
   app.post<{ Params: { id: string } }>('/api/finance/entries/:id/receipts', async (request) => {
     requirePermission(request, 'addExpense');
-    return finance.attachReceiptsToEntry(request.params.id, AttachBody.parse(request.body).receiptIds, actorOf(request));
+    return finance.attachReceiptsToEntry(idOf(request), AttachBody.parse(request.body).receiptIds, actorOf(request));
   });
 
   // ── Income and expenses ──
@@ -154,12 +212,12 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
 
   app.get<{ Params: { id: string } }>('/api/finance/receipts/:id', async (request, reply) => {
     requirePermission(request, 'addExpense');
-    const { contentType, data } = await finance.getReceiptFile(request.params.id, actorOf(request));
+    const { contentType, data } = await finance.getReceiptFile(idOf(request), actorOf(request));
     // Photos display inline; PDFs download (no in-browser document viewer under our CSP)
     const disposition = contentType === 'application/pdf' ? 'attachment' : 'inline';
     return reply
       .header('Content-Type', contentType)
-      .header('Content-Disposition', `${disposition}; filename="receipt-${request.params.id}${contentType === 'application/pdf' ? '.pdf' : ''}"`)
+      .header('Content-Disposition', `${disposition}; filename="receipt-${idOf(request)}${contentType === 'application/pdf' ? '.pdf' : ''}"`)
       .header('Cache-Control', 'private, no-store')
       .send(data);
   });
@@ -168,6 +226,107 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
   app.get<{ Querystring: { all?: string } }>('/api/finance/categories', async (request) => {
     requirePermission(request, 'addExpense');
     return finance.listCategories(request.query.all === 'true');
+  });
+
+  // ── Budgets (§1.4a) ──
+  app.get<{ Querystring: { month?: string } }>('/api/finance/budgets', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return finance.listBudgets(month.parse(request.query.month));
+  });
+
+  app.put('/api/finance/budgets', async (request) => {
+    requirePermission(request, 'manageFinanceSetup');
+    return finance.setBudget(BudgetBody.parse(request.body), actorOf(request));
+  });
+
+  // ── Category management (owner) ──
+  app.post('/api/finance/categories', async (request, reply) => {
+    requirePermission(request, 'manageFinanceSetup');
+    return reply.code(201).send(await finance.createCategory(CategoryBody.parse(request.body)));
+  });
+
+  app.post<{ Params: { id: string } }>('/api/finance/categories/:id/subcategories', async (request, reply) => {
+    requirePermission(request, 'manageFinanceSetup');
+    return reply.code(201).send(await finance.addSubcategory(idOf(request), NameBody.parse(request.body).name));
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/finance/categories/:id', async (request) => {
+    requirePermission(request, 'manageFinanceSetup');
+    return finance.setCategoryActive(idOf(request), ActiveBody.parse(request.body).active);
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/finance/subcategories/:id', async (request) => {
+    requirePermission(request, 'manageFinanceSetup');
+    return finance.setSubcategoryActive(idOf(request), ActiveBody.parse(request.body).active);
+  });
+
+  // ── Suppliers ──
+  app.get<{ Querystring: { all?: string } }>('/api/finance/suppliers', async (request) => {
+    requirePermission(request, 'addExpense'); // staff pick a supplier on expenses
+    return finance.listSuppliers(request.query.all === 'true');
+  });
+
+  app.post('/api/finance/suppliers', async (request, reply) => {
+    requirePermission(request, 'addMoney');
+    return reply.code(201).send(await finance.createSupplier(SupplierBody.parse(request.body)));
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/finance/suppliers/:id', async (request) => {
+    requirePermission(request, 'addMoney');
+    return finance.updateSupplier(idOf(request), SupplierUpdateBody.parse(request.body));
+  });
+
+  // ── Supplier bills (§1.5) ──
+  app.get('/api/finance/bills', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return finance.listBills(BillsQuery.parse(request.query));
+  });
+
+  app.get('/api/finance/bills/due', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return finance.dueBills();
+  });
+
+  app.post('/api/finance/bills', async (request, reply) => {
+    requirePermission(request, 'addMoney');
+    return sendCreated(reply, await finance.createBill(BillBody.parse(request.body), actorOf(request)));
+  });
+
+  app.post<{ Params: { id: string } }>('/api/finance/bills/:id/void', async (request) => {
+    requirePermission(request, 'addMoney');
+    return finance.voidBill(idOf(request), VoidBody.parse(request.body).reason, actorOf(request));
+  });
+
+  app.post<{ Params: { id: string } }>('/api/finance/bills/:id/payments', async (request, reply) => {
+    requirePermission(request, 'addMoney');
+    return sendCreated(reply, await finance.payBill(idOf(request), PaymentBody.parse(request.body), actorOf(request)));
+  });
+
+  // ── Recurring bills ──
+  app.get<{ Querystring: { all?: string } }>('/api/finance/recurring-bills', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return finance.listRecurringBills(request.query.all === 'true');
+  });
+
+  app.post('/api/finance/recurring-bills', async (request, reply) => {
+    requirePermission(request, 'addMoney');
+    return reply.code(201).send(await finance.createRecurringBill(RecurringBody.parse(request.body), actorOf(request)));
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/finance/recurring-bills/:id', async (request) => {
+    requirePermission(request, 'addMoney');
+    return finance.setRecurringActive(idOf(request), ActiveBody.parse(request.body).active);
+  });
+
+  // ── What is owed (§1.5) ──
+  app.get('/api/finance/owed/customers', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return finance.customerBalances();
+  });
+
+  app.get('/api/finance/owed/suppliers', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return finance.supplierBalances();
   });
 
   // ── Transfers ──
