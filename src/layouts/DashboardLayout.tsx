@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck, Truck, Scale, PiggyBank } from 'lucide-react';
+import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck, Truck, Scale, PiggyBank, FileSpreadsheet } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../api/permissions';
 import type { Role } from '../types/domain';
@@ -228,6 +228,14 @@ export const DashboardLayout: React.FC = () => {
                 >
                   <Scale size={18} />
                   <span>Money Owed</span>
+                </NavLink>
+                <NavLink
+                  to="/finance/reports"
+                  className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
+                >
+                  <FileSpreadsheet size={18} />
+                  <span>Finance Reports</span>
                 </NavLink>
                 <NavLink
                   to="/finance/budgets"

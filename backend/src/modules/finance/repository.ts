@@ -451,3 +451,138 @@ export async function customerBalances() {
     JOIN orders.customers c ON c.id = o.customer_id
     ORDER BY c.name, o.requested_delivery_date`;
 }
+
+// ── Reports (§1.6, §1.7) ────────────────────────────────
+// Dates are business dates (YYYY-MM-DD). "Created after a period" compares created_at
+// with midnight Africa/Addis_Ababa (UTC+3, no DST) at the start of the next day.
+
+const addisMidnight = (day: string) => new Date(`${day}T00:00:00+03:00`);
+const asDate = (day: string) => new Date(`${day}T00:00:00Z`);
+
+/** Per account: opening balance (once opened) + effect of posted entries dated on or before `day`. */
+export async function balancesAsOf(day: string): Promise<Map<string, number>> {
+  const rows = await prisma.$queryRaw<Array<{ id: string; balance: bigint }>>`
+    SELECT a.id,
+           (CASE WHEN a.opening_date <= ${asDate(day)} THEN a.opening_balance ELSE 0 END)
+           + COALESCE(SUM(
+               CASE
+                 WHEN e.kind = 'income'   AND e.account_id    = a.id THEN  e.amount
+                 WHEN e.kind = 'expense'  AND e.account_id    = a.id THEN -e.amount
+                 WHEN e.kind = 'transfer' AND e.account_id    = a.id THEN -e.amount
+                 WHEN e.kind = 'transfer' AND e.to_account_id = a.id THEN  e.amount
+               END), 0) AS balance
+    FROM finance.accounts a
+    LEFT JOIN finance.entries e
+      ON e.status = 'posted' AND e.business_date <= ${asDate(day)} AND (e.account_id = a.id OR e.to_account_id = a.id)
+    GROUP BY a.id`;
+  return new Map(rows.map((r) => [r.id, fromDb(r.balance)]));
+}
+
+/** Per account, posted flows dated within [from, to]. Transfers are kept apart from in/out. */
+export async function flowsBetween(from: string, to: string) {
+  const rows = await prisma.$queryRaw<Array<{ id: string; money_in: bigint; money_out: bigint; transfers_in: bigint; transfers_out: bigint }>>`
+    SELECT a.id,
+           COALESCE(SUM(CASE WHEN e.kind = 'income'   AND e.account_id    = a.id THEN e.amount END), 0) AS money_in,
+           COALESCE(SUM(CASE WHEN e.kind = 'expense'  AND e.account_id    = a.id THEN e.amount END), 0) AS money_out,
+           COALESCE(SUM(CASE WHEN e.kind = 'transfer' AND e.to_account_id = a.id THEN e.amount END), 0) AS transfers_in,
+           COALESCE(SUM(CASE WHEN e.kind = 'transfer' AND e.account_id    = a.id THEN e.amount END), 0) AS transfers_out
+    FROM finance.accounts a
+    LEFT JOIN finance.entries e
+      ON e.status = 'posted' AND e.business_date BETWEEN ${asDate(from)} AND ${asDate(to)}
+     AND (e.account_id = a.id OR e.to_account_id = a.id)
+    GROUP BY a.id`;
+  return new Map(
+    rows.map((r) => [r.id, { moneyIn: fromDb(r.money_in), moneyOut: fromDb(r.money_out), transfersIn: fromDb(r.transfers_in), transfersOut: fromDb(r.transfers_out) }])
+  );
+}
+
+/** Posted spending per category and subcategory within [from, to] (reversals net out). */
+export async function spendingBySubcategory(from: string, to: string) {
+  const rows = await prisma.$queryRaw<Array<{ category_id: string; category: string; subcategory_id: string; subcategory: string; total: bigint }>>`
+    SELECT c.id AS category_id, c.name AS category, s.id AS subcategory_id, s.name AS subcategory, SUM(e.amount) AS total
+    FROM finance.entries e
+    JOIN finance.expense_categories c ON c.id = e.category_id
+    JOIN finance.expense_subcategories s ON s.id = e.subcategory_id
+    WHERE e.kind = 'expense' AND e.status = 'posted' AND e.business_date BETWEEN ${asDate(from)} AND ${asDate(to)}
+    GROUP BY c.id, c.name, c.sort_order, s.id, s.name
+    HAVING SUM(e.amount) <> 0 -- fully reversed spending isn't spending
+    ORDER BY c.sort_order, c.name, s.name`;
+  return rows.map((r) => ({ categoryId: r.category_id, category: r.category, subcategoryId: r.subcategory_id, subcategory: r.subcategory, total: fromDb(r.total) }));
+}
+
+/** Money in / money out per month within [from, to], cash basis. */
+export async function monthlyTotals(from: string, to: string) {
+  const rows = await prisma.$queryRaw<Array<{ month: Date; money_in: bigint; money_out: bigint }>>`
+    SELECT date_trunc('month', e.business_date)::date AS month,
+           COALESCE(SUM(CASE WHEN e.kind = 'income'  THEN e.amount END), 0) AS money_in,
+           COALESCE(SUM(CASE WHEN e.kind = 'expense' THEN e.amount END), 0) AS money_out
+    FROM finance.entries e
+    WHERE e.status = 'posted' AND e.kind <> 'transfer' AND e.business_date BETWEEN ${asDate(from)} AND ${asDate(to)}
+    GROUP BY 1 ORDER BY 1`;
+  return rows.map((r) => ({ month: fromDbDate(r.month).slice(0, 7), moneyIn: fromDb(r.money_in), moneyOut: fromDb(r.money_out) }));
+}
+
+/** Posted entries dated within [from, to] but created after `to` ended: late entries and reversals. */
+export async function lateEntries(from: string, to: string, nextDay: string) {
+  const rows = await prisma.financeEntry.findMany({
+    where: { status: 'posted', businessDate: { gte: asDate(from), lte: asDate(to) }, createdAt: { gte: addisMidnight(nextDay) } },
+    include: entryInclude,
+    orderBy: { createdAt: 'asc' },
+  });
+  return rows.map(toEntryResponse);
+}
+
+/** Posted entries created within [from, to] but dated before `from`: they revised an earlier period. */
+export async function entriesChangingEarlierPeriods(from: string, nextDay: string) {
+  const rows = await prisma.financeEntry.findMany({
+    where: { status: 'posted', businessDate: { lt: asDate(from) }, createdAt: { gte: addisMidnight(from), lt: addisMidnight(nextDay) } },
+    include: entryInclude,
+    orderBy: { businessDate: 'asc' },
+  });
+  return rows.map(toEntryResponse);
+}
+
+/** Months within [from, to] that contain an entry created after that month ended. */
+export async function revisedMonths(from: string, to: string): Promise<Set<string>> {
+  const rows = await prisma.$queryRaw<Array<{ month: Date }>>`
+    SELECT DISTINCT date_trunc('month', e.business_date)::date AS month
+    FROM finance.entries e
+    WHERE e.status = 'posted' AND e.business_date BETWEEN ${asDate(from)} AND ${asDate(to)}
+      AND e.created_at >= ((date_trunc('month', e.business_date) + interval '1 month')::date::timestamp AT TIME ZONE 'Africa/Addis_Ababa')`;
+  return new Set(rows.map((r) => fromDbDate(r.month).slice(0, 7)));
+}
+
+/** Posted original expenses dated within [from, to] that have no receipt attached. */
+export async function expensesWithoutReceipt(from: string, to: string) {
+  const rows = await prisma.financeEntry.findMany({
+    where: {
+      kind: 'expense',
+      status: 'posted',
+      reversalOfId: null,
+      reversedBy: null,
+      businessDate: { gte: asDate(from), lte: asDate(to) },
+      receipts: { none: {} },
+    },
+    include: entryInclude,
+    orderBy: { businessDate: 'asc' },
+  });
+  return rows.map(toEntryResponse);
+}
+
+export async function overBudgetExpenses(from: string, to: string) {
+  const rows = await prisma.financeEntry.findMany({
+    where: { kind: 'expense', status: 'posted', overBudgetReason: { not: null }, businessDate: { gte: asDate(from), lte: asDate(to) } },
+    include: entryInclude,
+    orderBy: { businessDate: 'asc' },
+  });
+  return rows.map(toEntryResponse);
+}
+
+export async function transfersBetween(from: string, to: string) {
+  const rows = await prisma.financeEntry.findMany({
+    where: { kind: 'transfer', status: 'posted', businessDate: { gte: asDate(from), lte: asDate(to) } },
+    include: entryInclude,
+    orderBy: { businessDate: 'asc' },
+  });
+  return rows.map(toEntryResponse);
+}

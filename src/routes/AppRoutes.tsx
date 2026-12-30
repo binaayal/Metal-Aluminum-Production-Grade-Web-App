@@ -19,6 +19,7 @@ import { ApprovalsPage } from '../features/finance/ApprovalsPage';
 import { BudgetsPage } from '../features/finance/BudgetsPage';
 import { BillsPage } from '../features/finance/BillsPage';
 import { OwedPage } from '../features/finance/OwedPage';
+import { FinanceReportsPage } from '../features/finance/FinanceReportsPage';
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -86,6 +87,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <RequireAuth permission="viewFinance">
               <OwedPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="finance/reports"
+          element={
+            <RequireAuth permission="viewFinance">
+              <FinanceReportsPage />
             </RequireAuth>
           }
         />

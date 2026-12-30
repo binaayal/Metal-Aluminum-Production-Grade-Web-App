@@ -294,3 +294,51 @@ export interface SupplierBalance {
 }
 export const getCustomerBalances = () => apiGet<{ totalOutstanding: number; customers: CustomerBalance[] }>('/api/finance/owed/customers');
 export const getSupplierBalances = () => apiGet<{ totalOutstanding: number; suppliers: SupplierBalance[] }>('/api/finance/owed/suppliers');
+
+// ── Reports (§1.6, §1.7) ────────────────────────────────
+
+export interface AccountStatementRow {
+  accountId: string;
+  name: string;
+  opening: number;
+  openedInPeriod: number;
+  moneyIn: number;
+  moneyOut: number;
+  transfersIn: number;
+  transfersOut: number;
+  closing: number;
+  balanced: boolean;
+}
+
+export interface WeeklyReport {
+  weekStart: string;
+  weekEnd: string;
+  asOf: string;
+  timezone: string;
+  revised: boolean;
+  accounts: AccountStatementRow[];
+  transfers: FinanceEntry[];
+  spending: Array<{ category: string; subcategory: string; thisWeek: number; previousWeek: number; change: number }>;
+  spendingTotals: { thisWeek: number; previousWeek: number };
+  budgets: { month: string; rows: BudgetRow[]; overBudgetItems: FinanceEntry[] };
+  bills: { today: string; overdue: DueItem[]; dueSoon: DueItem[] };
+  customerBalances: { totalOutstanding: number; customers: CustomerBalance[] };
+  pendingApprovals: FinanceEntry[];
+  missingReceipts: FinanceEntry[];
+  revisions: { lateEntries: FinanceEntry[]; changedEarlier: FinanceEntry[] };
+}
+
+export interface MonthlyReport {
+  basis: 'cash';
+  year: number;
+  months: Array<{ month: string; moneyIn: number; moneyOut: number; profit: number; revised: boolean }>;
+  yearTotals: { moneyIn: number; moneyOut: number; profit: number };
+  selectedMonth: string;
+  spendingByCategory: Array<{ category: string; total: number; subcategories: Array<{ subcategory: string; total: number }> }>;
+  accounts: AccountStatementRow[];
+}
+
+export const getWeeklyReport = (week?: string) => apiGet<WeeklyReport>('/api/finance/reports/weekly', { week });
+export const getMonthlyReport = (year: number, month?: string) => apiGet<MonthlyReport>('/api/finance/reports/monthly', { year: String(year), month });
+export const weeklyReportCsvUrl = (week: string) => `/api/finance/reports/weekly?week=${week}&format=csv`;
+export const monthlyReportCsvUrl = (year: number, month?: string) => `/api/finance/reports/monthly?year=${year}${month ? `&month=${month}` : ''}&format=csv`;

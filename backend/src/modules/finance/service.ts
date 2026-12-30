@@ -2,7 +2,7 @@ import prisma, { Prisma } from '../../lib/prisma.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { can, type Role } from '../../lib/permissions.js';
 import { toDbDate } from '../../lib/money.js';
-import { addDays, businessDay, nextMonthStart, withDay } from '../../lib/dates.js';
+import { addDays, businessDay, monthStart, nextMonthStart, weekStart, withDay } from '../../lib/dates.js';
 import { createHash } from 'node:crypto';
 import * as orders from '../orders/index.js'; // cross-module reads through the barrel
 import * as repo from './repository.js';
@@ -755,8 +755,8 @@ const occurrenceDueDate = (periodMonth: string, dueDay: number) => withDay(nextM
  * Bills overdue and due in the next `days` days (§1.4a recurring, §1.7): entered bills
  * still unpaid, plus scheduled bills that haven't been entered yet ("expected").
  */
-export async function dueBills(days = 7) {
-  const today = businessDay();
+export async function dueBills(days = 7, asOf = businessDay()) {
+  const today = asOf;
   const horizon = addDays(today, days);
   const [unpaid, schedules] = await Promise.all([listBills({ status: 'unpaid' }), repo.findRecurringBills(false)]);
   const entered = unpaid
@@ -826,4 +826,223 @@ export async function supplierBalances() {
   }
   const suppliers = [...bySupplier.values()].sort((a, b) => b.outstanding - a.outstanding);
   return { totalOutstanding: suppliers.reduce((s, x) => s + x.outstanding, 0), suppliers };
+}
+
+// ── Reports (§1.6 monthly cash basis, §1.7 weekly) ──────
+
+/** Accounts with their flows in [from, to]; closing always equals opening + opened + in − out ± transfers. */
+async function accountStatement(from: string, to: string) {
+  const [accounts, opening, closing, flows] = await Promise.all([
+    prisma.financeAccount.findMany({ orderBy: { name: 'asc' } }),
+    repo.balancesAsOf(addDays(from, -1)),
+    repo.balancesAsOf(to),
+    repo.flowsBetween(from, to),
+  ]);
+  return accounts
+    .map((a) => {
+      const f = flows.get(a.id) ?? { moneyIn: 0, moneyOut: 0, transfersIn: 0, transfersOut: 0 };
+      const openingDate = a.openingDate.toISOString().slice(0, 10);
+      // An account opened during the period brings its opening balance in as its own line
+      const openedInPeriod = openingDate >= from && openingDate <= to ? Number(a.openingBalance) : 0;
+      const open = opening.get(a.id) ?? 0;
+      const close = closing.get(a.id) ?? 0;
+      return {
+        accountId: a.id,
+        name: a.name,
+        type: a.type,
+        active: a.active,
+        opening: open,
+        openedInPeriod,
+        ...f,
+        closing: close,
+        balanced: open + openedInPeriod + f.moneyIn - f.moneyOut + f.transfersIn - f.transfersOut === close,
+      };
+    })
+    .filter((r) => r.active || r.opening !== 0 || r.closing !== 0 || r.moneyIn || r.moneyOut || r.transfersIn || r.transfersOut);
+}
+
+export async function weeklyReport(anyDay?: string) {
+  const today = businessDay();
+  const from = weekStart(anyDay ?? today);
+  const to = addDays(from, 6);
+  const nextDay = addDays(from, 7);
+  const prevFrom = addDays(from, -7);
+  const asOf = to < today ? to : today; // bills and balances "as of" for past weeks
+  // Month to date as of that day (a week spanning two months uses the month it is "as of")
+  const month = monthStart(asOf);
+  const monthEnd = addDays(nextMonthStart(asOf), -1);
+
+  const [accounts, transfers, spendingNow, spendingPrev, budgets, overBudget, due, owed, pending, missingReceipts, lateEntries, changedEarlier] =
+    await Promise.all([
+      accountStatement(from, to),
+      repo.transfersBetween(from, to),
+      repo.spendingBySubcategory(from, to),
+      repo.spendingBySubcategory(prevFrom, addDays(from, -1)),
+      listBudgets(month.slice(0, 7)),
+      repo.overBudgetExpenses(month, monthEnd),
+      dueBills(7, asOf),
+      customerBalances(),
+      repo.findEntries({ status: 'pending', limit: 200, offset: 0 }),
+      repo.expensesWithoutReceipt(from, to),
+      repo.lateEntries(from, to, nextDay),
+      repo.entriesChangingEarlierPeriods(from, nextDay),
+    ]);
+
+  // Spending by subcategory, this week against last week
+  const keys = new Map<string, { category: string; subcategory: string; thisWeek: number; previousWeek: number }>();
+  for (const r of spendingNow) keys.set(r.subcategoryId, { category: r.category, subcategory: r.subcategory, thisWeek: r.total, previousWeek: 0 });
+  for (const r of spendingPrev) {
+    const k = keys.get(r.subcategoryId) ?? { category: r.category, subcategory: r.subcategory, thisWeek: 0, previousWeek: 0 };
+    k.previousWeek = r.total;
+    keys.set(r.subcategoryId, k);
+  }
+  const spending = [...keys.values()]
+    .map((k) => ({ ...k, change: k.thisWeek - k.previousWeek }))
+    .sort((a, b) => a.category.localeCompare(b.category) || a.subcategory.localeCompare(b.subcategory));
+
+  return {
+    weekStart: from,
+    weekEnd: to,
+    asOf,
+    timezone: 'Africa/Addis_Ababa',
+    revised: lateEntries.length > 0, // something dated this week was entered after it ended
+    accounts,
+    transfers,
+    spending,
+    spendingTotals: { thisWeek: spending.reduce((s, r) => s + r.thisWeek, 0), previousWeek: spending.reduce((s, r) => s + r.previousWeek, 0) },
+    budgets: { month: month.slice(0, 7), rows: budgets, overBudgetItems: overBudget },
+    bills: due,
+    customerBalances: owed,
+    pendingApprovals: pending.items,
+    missingReceipts,
+    revisions: { lateEntries, changedEarlier },
+  };
+}
+
+export async function monthlyReport(year: number, selectedMonth?: string) {
+  const today = businessDay();
+  const from = `${year}-01-01`;
+  const to = `${year}-12-31`;
+  const month = selectedMonth ?? (today.startsWith(String(year)) ? today.slice(0, 7) : `${year}-12`);
+  const mFrom = `${month}-01`;
+  const mTo = addDays(nextMonthStart(mFrom), -1);
+  const [totals, revised, spending, accounts] = await Promise.all([
+    repo.monthlyTotals(from, to),
+    repo.revisedMonths(from, to),
+    repo.spendingBySubcategory(mFrom, mTo),
+    accountStatement(mFrom, mTo < today ? mTo : today),
+  ]);
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const m = `${year}-${String(i + 1).padStart(2, '0')}`;
+    const t = totals.find((x) => x.month === m) ?? { moneyIn: 0, moneyOut: 0 };
+    return { month: m, moneyIn: t.moneyIn, moneyOut: t.moneyOut, profit: t.moneyIn - t.moneyOut, revised: revised.has(m) };
+  });
+  const byCategory = new Map<string, { category: string; total: number; subcategories: Array<{ subcategory: string; total: number }> }>();
+  for (const r of spending) {
+    const c = byCategory.get(r.categoryId) ?? { category: r.category, total: 0, subcategories: [] };
+    c.total += r.total;
+    c.subcategories.push({ subcategory: r.subcategory, total: r.total });
+    byCategory.set(r.categoryId, c);
+  }
+  return {
+    basis: 'cash' as const, // money received minus money paid; transfers excluded
+    year,
+    months,
+    yearTotals: months.reduce((t, m) => ({ moneyIn: t.moneyIn + m.moneyIn, moneyOut: t.moneyOut + m.moneyOut, profit: t.profit + m.profit }), { moneyIn: 0, moneyOut: 0, profit: 0 }),
+    selectedMonth: month,
+    spendingByCategory: [...byCategory.values()],
+    accounts,
+  };
+}
+
+// ── CSV export ──────────────────────────────────────────
+
+/** santim → "1234.56" (plain decimal, no grouping), by integer arithmetic. */
+const etb = (santim: number) => `${santim < 0 ? '-' : ''}${Math.floor(Math.abs(santim) / 100)}.${String(Math.abs(santim) % 100).padStart(2, '0')}`;
+
+function toCsv(rows: Array<Array<string | number | null | undefined>>): string {
+  const cell = (v: string | number | null | undefined) => {
+    const text = v === null || v === undefined ? '' : String(v);
+    // Quote when needed; prefix formula-looking text so spreadsheets don't execute it
+    const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
+    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+export function weeklyReportCsv(r: Awaited<ReturnType<typeof weeklyReport>>): string {
+  const rows: Array<Array<string | number | null>> = [
+    [`Weekly finance report ${r.weekStart} to ${r.weekEnd} (Monday-Sunday, ${r.timezone})${r.revised ? ' - REVISED' : ''}`],
+    ['Amounts in ETB'],
+    [],
+    ['Accounts'],
+    ['Account', 'Opening', 'Opened this week', 'Money in', 'Money out', 'Transfers in', 'Transfers out', 'Closing'],
+    ...r.accounts.map((a) => [a.name, etb(a.opening), etb(a.openedInPeriod), etb(a.moneyIn), etb(a.moneyOut), etb(a.transfersIn), etb(a.transfersOut), etb(a.closing)]),
+    [],
+    ['Transfers'],
+    ['Date', 'From', 'To', 'Amount', 'Note'],
+    ...r.transfers.map((t) => [t.businessDate, t.accountName, t.toAccountName, etb(t.amount), t.description]),
+    [],
+    ['Spending by category'],
+    ['Category', 'Subcategory', 'This week', 'Previous week', 'Change'],
+    ...r.spending.map((s) => [s.category, s.subcategory, etb(s.thisWeek), etb(s.previousWeek), etb(s.change)]),
+    ['Total', '', etb(r.spendingTotals.thisWeek), etb(r.spendingTotals.previousWeek), etb(r.spendingTotals.thisWeek - r.spendingTotals.previousWeek)],
+    [],
+    [`Budgets, month to date (${r.budgets.month})`],
+    ['Category', 'Budget', 'Spent', 'Committed', 'Remaining', 'Status'],
+    ...r.budgets.rows.map((b) => [b.categoryName, b.budget === null ? '' : etb(b.budget), etb(b.spent), etb(b.committed), b.remaining === null ? '' : etb(b.remaining), b.over ? 'OVER' : b.warning ? '80%+' : '']),
+    [],
+    ['Over-budget expenses'],
+    ['Date', 'Category', 'Amount', 'Reason'],
+    ...r.budgets.overBudgetItems.map((e) => [e.businessDate, `${e.categoryName} / ${e.subcategoryName}`, etb(e.amount), e.overBudgetReason]),
+    [],
+    [`Bills overdue and due in the next 7 days (as of ${r.asOf})`],
+    ['Due', 'Supplier', 'What', 'Amount left', 'Status'],
+    ...[...r.bills.overdue, ...r.bills.dueSoon].map((d) =>
+      d.kind === 'bill'
+        ? [d.dueDate, d.bill.supplierName, `${d.bill.categoryName} / ${d.bill.subcategoryName}`, etb(d.bill.remaining), d.overdue ? 'OVERDUE' : 'due soon']
+        : [d.dueDate, d.recurring.supplierName, `${d.recurring.name} (${d.recurring.periodMonth})`, '', d.overdue ? 'OVERDUE - not entered' : 'due soon - not entered']
+    ),
+    [],
+    ['Customer balances outstanding'],
+    ['Customer', 'Outstanding'],
+    ...r.customerBalances.customers.map((c) => [c.customerName, etb(c.outstanding)]),
+    ['Total', etb(r.customerBalances.totalOutstanding)],
+    [],
+    ['Expenses pending approval'],
+    ['Date', 'Category', 'Amount', 'Submitted by'],
+    ...r.pendingApprovals.map((e) => [e.businessDate, `${e.categoryName} / ${e.subcategoryName}`, etb(e.amount), e.createdByName]),
+    [],
+    ['Approved expenses with no receipt'],
+    ['Date', 'Category', 'Amount', 'Recorded by'],
+    ...r.missingReceipts.map((e) => [e.businessDate, `${e.categoryName} / ${e.subcategoryName}`, etb(e.amount), e.createdByName]),
+    [],
+    ['Revisions: entered after this week ended (this week is revised)'],
+    ['Dated', 'Entered', 'Kind', 'Amount', 'Note'],
+    ...r.revisions.lateEntries.map((e) => [e.businessDate, e.createdAt, e.reversalOfId ? 'reversal' : `late ${e.kind}`, etb(e.amount), e.description]),
+    [],
+    ['Entered this week but dated in an earlier week (those weeks are revised)'],
+    ['Dated', 'Entered', 'Kind', 'Amount', 'Note'],
+    ...r.revisions.changedEarlier.map((e) => [e.businessDate, e.createdAt, e.reversalOfId ? 'reversal' : `late ${e.kind}`, etb(e.amount), e.description]),
+  ];
+  return toCsv(rows);
+}
+
+export function monthlyReportCsv(r: Awaited<ReturnType<typeof monthlyReport>>): string {
+  return toCsv([
+    [`Monthly profit ${r.year} - CASH BASIS (money received minus money paid; transfers excluded)`],
+    ['Amounts in ETB'],
+    [],
+    ['Month', 'Money in', 'Money out', 'Profit (cash basis)', 'Revised'],
+    ...r.months.map((m) => [m.month, etb(m.moneyIn), etb(m.moneyOut), etb(m.profit), m.revised ? 'yes' : '']),
+    ['Year', etb(r.yearTotals.moneyIn), etb(r.yearTotals.moneyOut), etb(r.yearTotals.profit), ''],
+    [],
+    [`Spending by category, ${r.selectedMonth}`],
+    ['Category', 'Subcategory', 'Spent'],
+    ...r.spendingByCategory.flatMap((c) => [[c.category, '', etb(c.total)], ...c.subcategories.map((s) => ['', s.subcategory, etb(s.total)])]),
+    [],
+    [`Account balances, ${r.selectedMonth}`],
+    ['Account', 'Opening', 'Money in', 'Money out', 'Transfers in', 'Transfers out', 'Closing'],
+    ...r.accounts.map((a) => [a.name, etb(a.opening + a.openedInPeriod), etb(a.moneyIn), etb(a.moneyOut), etb(a.transfersIn), etb(a.transfersOut), etb(a.closing)]),
+  ]);
 }

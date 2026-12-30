@@ -329,6 +329,31 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     return finance.supplierBalances();
   });
 
+  // ── Reports (§1.6, §1.7) ──
+  const ReportQuery = z.object({ format: z.enum(['json', 'csv']).default('json') });
+  const sendReport = (reply: FastifyReply, format: string, filename: string, data: unknown, csv: () => string) =>
+    format === 'csv'
+      ? reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${filename}"`).send(csv())
+      : reply.send(data);
+
+  app.get<{ Querystring: { week?: string; format?: string } }>('/api/finance/reports/weekly', async (request, reply) => {
+    requirePermission(request, 'viewFinance');
+    const { format } = ReportQuery.parse(request.query);
+    const week = request.query.week ? businessDate.parse(request.query.week) : undefined;
+    const report = await finance.weeklyReport(week);
+    return sendReport(reply, format, `weekly-report-${report.weekStart}.csv`, report, () => finance.weeklyReportCsv(report));
+  });
+
+  app.get<{ Querystring: { year?: string; month?: string; format?: string } }>('/api/finance/reports/monthly', async (request, reply) => {
+    requirePermission(request, 'viewFinance');
+    const { format } = ReportQuery.parse(request.query);
+    const year = z.coerce.number().int().min(2000).max(2100).parse(request.query.year ?? new Date().getUTCFullYear());
+    const selected = request.query.month ? month.parse(request.query.month) : undefined;
+    if (selected && !selected.startsWith(String(year))) throw new NotFoundError('Month in that year');
+    const report = await finance.monthlyReport(year, selected);
+    return sendReport(reply, format, `monthly-profit-${year}.csv`, report, () => finance.monthlyReportCsv(report));
+  });
+
   // ── Transfers ──
   app.post('/api/finance/transfers', async (request, reply) => {
     requirePermission(request, 'addMoney');
