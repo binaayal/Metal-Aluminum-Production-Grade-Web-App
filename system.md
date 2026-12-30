@@ -32,7 +32,7 @@ production: Job (JobStatus: Pending, In Progress, On Hold, Completed, Cancelled;
 inventory: InventoryItem (ItemType: raw_material | finished_good, lowStockThreshold — 0 turns alerts off) and StockMovement (MovementType: receipt, consumption, adjustment, shipment; signed quantity with a CHECK constraint, referenceType, referenceId).
 orders: Customer, Order (OrderStatus: Received, In Production, Ready for Delivery, Fulfilled, Cancelled; version), OrderLineItem (cascade-deleted with order), OrderStatusEvent.
 
-Migrations: 0_init (baseline matching the original db-push schema), stock_movement_sign_checks, status_event_audit_log (creates the event tables and backfills existing rows; pre-log changes have an unknown actor). Fresh databases use `npm run db:deploy`; a database created earlier with db push must be baselined once (README → Getting Started). The development database metal_aluminum_db was baselined on 2026-12-30 and is at the latest migration. seed.ts is development sample data; seed-owner.ts is the production bootstrap (first Owner only).
+Migrations: 0_init (baseline matching the original db-push schema), stock_movement_sign_checks, status_event_audit_log (creates the event tables and backfills existing rows; pre-log changes have an unknown actor). Fresh databases use `npm run db:deploy`; a database created earlier with db push must be baselined once (README → Getting Started). The development database metal_aluminum_db was baselined on 2026-12-30 and is at the latest migration; its data was rebuilt the same day (see Incident). seed.ts is development sample data; seed-owner.ts is the production bootstrap (first Owner only).
 
 Backend Modules & API Endpoints
 
@@ -79,7 +79,7 @@ Status — first-review issues (all resolved)
 | Requirements gaps | onTimeRate used updated_at (FR-6.3); no order/job status audit log (NFR-2.3); no linked jobs on order detail (FR-4.3); no due/overdue orders on dashboard (FR-5.1); report filters/grouping/custom range not in UI (FR-6.1, FR-6.4); no list date filters (FR-5.2); no On Hold frequency (FR-6.1) | e05afd6 |
 | Deployment readiness | UI not servable in production; /health didn't check the DB; no graceful shutdown; no security headers or login rate limiting; client IPs lost behind the proxy; no production owner bootstrap; no deploy config, runbook, or production smoke test | b3520a2 |
 
-Verification: 63 backend integration tests and 12 frontend tests run in CI along with a production smoke test (build → migrate fresh DB → seed:owner → NODE_ENV=production → health, UI/assets, headers, auth, proxied login). The status-log migration was rehearsed on a copy of the development data.
+Verification: 63 backend integration tests and 12 frontend tests run in CI along with a production smoke test (build → migrate fresh DB → seed:owner → NODE_ENV=production → health, UI/assets, headers, auth, proxied login). The status-log migration was rehearsed on a copy of the development database (which by then held only test fixtures — see Incident below).
 
 Next Steps
 
@@ -87,6 +87,10 @@ Next Steps
 2. Decide and record the operational items the requirements assign to people, not code (docs/operations.md §5–6): the off-platform store and scheduler for daily backups with 90-day retention (Render's built-in retention is shorter), the named on-call person, and the external uptime monitor on /health.
 3. Run the first restore drill before real data goes in, then quarterly.
 4. Confirm the placeholder performance target NFR-1.1 (< 2 s dashboard load at 20–100 concurrent viewers) with users and measure it against the deployed system.
+
+Incident — 2026-12-30, development data loss
+
+Running `vitest run` from the project root (before its config was limited to src/) also executed backend/tests without backend/vitest.config.ts, so the test-database redirect didn't apply and the suite's TRUNCATE ran against metal_aluminum_db. No backup or WAL archive existed. The database was rebuilt from `npm run db:seed` (owner@metalworks.com / owner123456, viewer@metalworks.com / viewer123456, sample data) plus the 8 user-created items and 2 jobs at their last known values (movements noted "Restored after data loss on 2026-12-30"; restore script in .scratch/). Lost for good: movement history, the original orders and customers, and non-seed user accounts. Fixes: resetDatabase() now refuses any database whose name doesn't end in "_test" regardless of how tests are launched, and the seed records status history. Lesson for production: backups (docs/operations.md §5) before real data.
 
 Known limitations (accepted, documented)
 

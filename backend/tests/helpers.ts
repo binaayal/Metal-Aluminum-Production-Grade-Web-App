@@ -15,8 +15,19 @@ export async function startApp(): Promise<FastifyInstance> {
   return app;
 }
 
-/** Empty every application table (keeps the migration history). */
+/**
+ * Empty every application table (keeps the migration history).
+ *
+ * Refuses unless connected to a database whose name ends in "_test". The config
+ * guard in tests/setup only applies when Vitest runs with backend/vitest.config.ts;
+ * running these files any other way (e.g. a root-level `vitest run`) would otherwise
+ * reach whatever DATABASE_URL Prisma finds in .env and wipe it.
+ */
 export async function resetDatabase(): Promise<void> {
+  const [{ db }] = await prisma.$queryRaw<Array<{ db: string }>>`SELECT current_database() AS db`;
+  if (!db.endsWith('_test')) {
+    throw new Error(`Refusing to wipe database "${db}": tests may only reset a database whose name ends in "_test".`);
+  }
   await prisma.$executeRawUnsafe(`
     TRUNCATE
       orders.order_line_items, orders.orders, orders.customers,

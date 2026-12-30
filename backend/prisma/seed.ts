@@ -210,6 +210,31 @@ async function main() {
       console.log(`✓ Jobs already exist (${jobCount}), skipping.`);
     }
 
+    // ── Status history ──────────────────────────────────
+    // Give seeded rows the audit trail the app writes (NFR-2.3): a creation event,
+    // then one for the current status if it isn't the initial one.
+    const unloggedOrders = await prisma.order.findMany({ where: { statusEvents: { none: {} } } });
+    for (const order of unloggedOrders) {
+      await prisma.orderStatusEvent.create({ data: { orderId: order.id, toStatus: 'Received', changedBy: order.createdBy, changedAt: order.createdAt } });
+      if (order.status !== 'Received') {
+        await prisma.orderStatusEvent.create({
+          data: { orderId: order.id, fromStatus: 'Received', toStatus: order.status, changedBy: order.createdBy, changedAt: new Date(order.createdAt.getTime() + 1) },
+        });
+      }
+    }
+    const unloggedJobs = await prisma.job.findMany({ where: { statusEvents: { none: {} } } });
+    for (const job of unloggedJobs) {
+      await prisma.jobStatusEvent.create({ data: { jobId: job.id, toStatus: 'Pending', changedBy: job.createdBy, changedAt: job.createdAt } });
+      if (job.status !== 'Pending') {
+        await prisma.jobStatusEvent.create({
+          data: { jobId: job.id, fromStatus: 'Pending', toStatus: job.status, changedBy: job.createdBy, changedAt: new Date(job.createdAt.getTime() + 1) },
+        });
+      }
+    }
+    if (unloggedOrders.length + unloggedJobs.length > 0) {
+      console.log(`✓ Recorded status history for ${unloggedOrders.length} orders and ${unloggedJobs.length} jobs`);
+    }
+
     console.log('\n🏭 Database seeded successfully!\n');
   } finally {
     await prisma.$disconnect();
