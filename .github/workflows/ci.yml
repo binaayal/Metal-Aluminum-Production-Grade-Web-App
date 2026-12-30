@@ -97,8 +97,13 @@ jobs:
         run: scripts/smoke-test.sh
       - name: Back up the database and prove the backup restores
         run: |
-          # pg_dump must be at least the server's version (16)
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
+          # pg_dump must be at least the server's version (16); add PostgreSQL's own apt
+          # repository only if the runner's preinstalled client is older
+          if ! pg_dump --version 2>/dev/null | grep -qE ' (1[6-9]|[2-9][0-9])\.'; then
+            sudo apt-get install -y -qq postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y -qq postgresql-client-16
+          fi
           pg_dump --version
           BACKUP_DIR=/tmp/backups scripts/backup-db.sh
           BACKUP_DIR=/tmp/backups scripts/restore-check.sh
