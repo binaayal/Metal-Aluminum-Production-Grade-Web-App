@@ -2,9 +2,14 @@ import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import fastifyCookie from '@fastify/cookie';
 import fastifySession from '@fastify/session';
 import fastifyCors from '@fastify/cors';
+import fastifyHelmet from '@fastify/helmet';
+import fastifyRateLimit from '@fastify/rate-limit';
 import pgSimple from 'connect-pg-simple';
 import pg from 'pg';
+import path from 'node:path';
 import { AppError } from './lib/errors.js';
+import prisma from './lib/prisma.js';
+import { registerFrontend } from './frontend.js';
 import { getUserById } from './modules/auth/service.js';
 import { ZodError } from 'zod';
 
@@ -54,17 +59,60 @@ function corsOrigins(): string[] | false {
   return process.env.NODE_ENV === 'production' ? false : ['http://localhost:3000', 'http://127.0.0.1:3000'];
 }
 
+// Behind a TLS-terminating load balancer (Render), trust X-Forwarded-* so request.ip
+// is the real client (login rate limiting and logs would otherwise see only the
+// balancer's address) and request.protocol reports https. TRUST_PROXY=true, or a hop count.
+function trustProxy(): boolean | number {
+  const value = process.env.TRUST_PROXY;
+  if (!value || value === 'false') return false;
+  if (value === 'true') return true;
+  const hops = Number(value);
+  if (!Number.isInteger(hops) || hops < 0) {
+    throw new Error(`TRUST_PROXY must be "true", "false", or a hop count, got "${value}".`);
+  }
+  return hops;
+}
+
+// The built UI is served in production, or wherever STATIC_DIR points
+function staticDir(): string | null {
+  if (process.env.STATIC_DIR) return path.resolve(process.env.STATIC_DIR);
+  return process.env.NODE_ENV === 'production' ? path.resolve(process.cwd(), '..', 'dist') : null;
+}
+
 export async function buildApp(): Promise<FastifyInstance> {
   const sessionSecret = readSessionSecret();
 
   const app = Fastify({
+    trustProxy: trustProxy(),
     logger: {
-      level: process.env.NODE_ENV === 'development' ? 'info' : 'warn',
+      level: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'test' ? 'warn' : 'info'),
       transport: process.env.NODE_ENV === 'development'
         ? { target: 'pino-pretty', options: { colorize: true } }
         : undefined,
     },
   });
+
+  // ── Security headers ──────────────────────────────────
+  // HSTS, nosniff, frame-ancestors etc. CSP allows only this origin plus Google Fonts
+  // (index.html); React sets inline styles via the DOM, which CSP permits.
+  await app.register(fastifyHelmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        imgSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+  });
+
+  // ── Rate limiting ─────────────────────────────────────
+  // Opt-in per route (login). Counters are per instance; with N instances the
+  // effective limit is up to N times higher, still ample against brute force.
+  await app.register(fastifyRateLimit, { global: false });
 
   // ── CORS ──────────────────────────────────────────────
   await app.register(fastifyCors, {
@@ -169,7 +217,17 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   // ── Health Check ──────────────────────────────────────
-  app.get('/health', { config: { public: true } }, async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
+  // Liveness + readiness for the load balancer: 503 when the database is unreachable,
+  // so a broken instance is taken out of rotation and restarted (NFR-3.1)
+  app.get('/health', { config: { public: true } }, async (request, reply) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      return { status: 'ok', database: 'ok', timestamp: new Date().toISOString() };
+    } catch (err) {
+      request.log.error(err, 'Health check: database unreachable');
+      return reply.code(503).send({ status: 'error', database: 'unreachable', timestamp: new Date().toISOString() });
+    }
+  });
 
   // ── Register Module Routes ────────────────────────────
   await registerAuthRoutes(app);
@@ -178,6 +236,12 @@ export async function buildApp(): Promise<FastifyInstance> {
   await registerInventoryRoutes(app);
   await registerOrderRoutes(app);
   await registerReportRoutes(app);
+
+  // ── Frontend (production build) ───────────────────────
+  const frontendRoot = staticDir();
+  if (frontendRoot && !(await registerFrontend(app, frontendRoot))) {
+    app.log.warn({ frontendRoot }, 'No frontend build found; serving the API only');
+  }
 
   return app;
 }

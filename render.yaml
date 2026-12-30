@@ -1,0 +1,47 @@
+# Render Blueprint — architecture-design-v1.0.md §4 (Deployment Topology)
+#
+# One web service (API + built UI on the same origin) running 2+ instances behind
+# Render's load balancer, plus managed Postgres. See docs/operations.md for the
+# first deploy, the one-time owner bootstrap, backups, and monitoring.
+#
+# Plan names and prices change: confirm `plan` values against Render's current
+# pricing before applying. Multiple instances require a paid instance type.
+
+services:
+  - type: web
+    name: metal-aluminum
+    runtime: node
+    plan: standard
+    numInstances: 2 # NFR-3.1: no single-instance deployment can meet 99.9%
+    healthCheckPath: /health # 503 when the database is unreachable
+    # Dev dependencies (tsc, vite, prisma CLI) are needed to build, even though
+    # NODE_ENV=production is set for the service
+    buildCommand: >-
+      npm ci --include=dev && npm run build &&
+      cd backend && npm ci --include=dev && npx prisma generate && npm run build
+    # Runs once per deploy, before any instance switches over. Migrations are
+    # forward-only, so keep them backward-compatible with the running release.
+    preDeployCommand: cd backend && npx prisma migrate deploy
+    startCommand: cd backend && npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY # Render terminates TLS at its proxy
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: metal-aluminum-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true # random, never committed
+      - key: LOG_LEVEL
+        value: info
+
+databases:
+  - name: metal-aluminum-db
+    plan: basic-1gb # choose a plan with automated backups/PITR; see docs/operations.md
+    databaseName: metal_aluminum
+    postgresMajorVersion: "16"
+    ipAllowList: [] # private network only: reachable from the web service, not the internet

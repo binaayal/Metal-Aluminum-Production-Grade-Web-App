@@ -19,6 +19,7 @@ A production-grade, full-stack business dashboard for a single-facility metal & 
 - [Roles & Permissions](#roles--permissions)
 - [API Overview](#api-overview)
 - [Testing](#testing)
+- [Deployment](#deployment)
 - [Design Documents](#design-documents)
 - [License](#license)
 
@@ -57,7 +58,7 @@ Key design decisions:
 | **Forms**           | React Hook Form + Zod validation                                       |
 | **Charts**          | [Recharts](https://recharts.org/) v2                                   |
 | **Icons**           | [Lucide React](https://lucide.dev/)                                    |
-| **Deployment**      | Render (managed PaaS)                                                  |
+| **Deployment**      | Render (managed PaaS) — see [Deployment](#deployment)                  |
 
 ---
 
@@ -124,7 +125,10 @@ POST /api/production/jobs/:id/runs (Owner logs a production run)
 │   ├── vitest.config.ts            # Backend test configuration
 │   └── package.json
 │
-├── .github/workflows/ci.yml        # CI: typecheck, build, and tests on every push/PR
+├── .github/workflows/ci.yml        # CI: typecheck, tests, and a production smoke test on every push/PR
+├── render.yaml                     # Render Blueprint (web service ×2 + managed Postgres)
+├── docs/operations.md              # Runbook: deploy, owner bootstrap, backups, monitoring
+├── scripts/smoke-test.sh           # End-to-end check of a production build
 │
 ├── src/                            # React frontend (Vite)
 │   ├── main.tsx                    # App entry point
@@ -247,7 +251,8 @@ It also adds sample inventory items with stock, customers, orders, and productio
 | `npm run db:migrate`| Create a new migration from schema changes (dev only) |
 | `npm run db:deploy` | Apply pending migrations (use for fresh DBs and production) |
 | `npm run db:push`   | Push schema without a migration file (prototyping only) |
-| `npm run db:seed`   | Seed Owner/Viewer accounts and sample data |
+| `npm run db:seed`   | Seed Owner/Viewer accounts and sample data (**development only**) |
+| `npm run seed:owner`| Create the first Owner only, from `SEED_OWNER_*` env (production bootstrap) |
 | `npm run db:studio` | Open Prisma Studio (GUI database browser) |
 | `npm test`          | Run integration tests against the test database |
 | `npm run typecheck` | Type-check `src/` and `tests/`           |
@@ -267,6 +272,9 @@ All backend environment variables are defined in `backend/.env`. See `backend/.e
 | `SEED_OWNER_PASSWORD`  | Password for the initial Owner account       | `owner123456`                                              |
 | `PORT`                 | Backend server port                          | `4000`                                                     |
 | `NODE_ENV`             | Environment mode                             | `development`                                              |
+| `TRUST_PROXY`          | Trust `X-Forwarded-*` from a load balancer (`true` or a hop count); set `true` on Render | `false` |
+| `LOG_LEVEL`            | Pino log level                               | `info` (`warn` under tests)                                |
+| `STATIC_DIR`           | Directory of the built UI to serve           | `../dist` when `NODE_ENV=production`, otherwise not served |
 | `TEST_DATABASE_URL`    | Database for `npm test` — **wiped on every run**, name must end in `_test` | `DATABASE_URL` with `_test` appended to the database name |
 
 > **⚠️ Security:** Never commit `.env` files. Change `SESSION_SECRET` and seed credentials before deploying.
@@ -386,7 +394,20 @@ The backend suite needs a running PostgreSQL. Before each run it creates the tes
 
 Coverage includes route protection (including percent-encoded path bypass attempts), session handling, deactivation and role changes, the negative-stock guard under concurrent requests, production-run rollback and version bumps, deadlock-free concurrent runs, pagination and search, and dashboard summary counts.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs typechecks, builds, and both suites on every push to `main` and every pull request, using a Postgres 16 service container.
+GitHub Actions (`.github/workflows/ci.yml`) runs typechecks, builds, and both suites on every push to `main` and every pull request, using a Postgres 16 service container. A third job builds and starts the app exactly as `render.yaml` does — fresh database, `migrate deploy`, `seed:owner`, `NODE_ENV=production` — and runs `scripts/smoke-test.sh` against it: health check, UI and asset serving, security headers, auth, and a login through a simulated TLS proxy.
+
+---
+
+## Deployment
+
+Production runs on **Render** as one web service that serves both the API and the built UI from the same origin (no CORS), with 2+ instances behind Render's load balancer and managed PostgreSQL — see [`render.yaml`](render.yaml).
+
+- **Build:** frontend `vite build` → `dist/`, backend `tsc` → `backend/dist/`. Build output is not committed.
+- **Release:** `prisma migrate deploy` runs once per deploy, before instances switch over.
+- **Run:** `node dist/server.js` with `NODE_ENV=production` and `TRUST_PROXY=true`; `/health` checks the database; `SIGTERM` drains and exits cleanly.
+- **Hardening:** HSTS + strict CSP + other Helmet headers, Secure/HttpOnly/SameSite session cookies, login rate limiting, deny-by-default routing.
+
+First deploy, the one-time Owner bootstrap (`npm run seed:owner`), rollback rules for migrations, backups with 90-day retention, restore drills, and monitoring are covered in the **[operations runbook](docs/operations.md)**.
 
 ---
 
@@ -401,6 +422,8 @@ Detailed specifications and architectural decisions are captured in the followin
 | [`module-interfaces.md`](module-interfaces.md)            | Cross-module interface contracts                      |
 | [`dashboard_erd.html`](dashboard_erd.html)                | Entity-Relationship Diagram                          |
 | [`full-stack-design-v1.0.md`](full-stack-design-v1.0.md)  | Full-stack design document                           |
+| [`docs/operations.md`](docs/operations.md)                | Operations runbook (deploy, backups, monitoring)     |
+| [`system.md`](system.md)                                  | Current system overview and status                   |
 
 ---
 

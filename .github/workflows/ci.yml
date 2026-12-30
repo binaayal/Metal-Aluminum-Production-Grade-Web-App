@@ -52,3 +52,46 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  # Build and run the app exactly as render.yaml does, then exercise it end to end
+  smoke:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: metal_aluminum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/metal_aluminum?schema=public
+      SESSION_SECRET: ci-smoke-session-secret-at-least-32-characters
+      SMOKE_EMAIL: owner@smoke.test
+      SMOKE_PASSWORD: Smoke-Test-Password-2026
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+      - name: Build (render.yaml buildCommand)
+        run: |
+          npm ci --include=dev && npm run build
+          cd backend && npm ci --include=dev && npx prisma generate && npm run build
+      - name: Migrate (render.yaml preDeployCommand)
+        run: cd backend && npx prisma migrate deploy
+      - name: Bootstrap first owner
+        run: cd backend && SEED_OWNER_EMAIL="$SMOKE_EMAIL" SEED_OWNER_PASSWORD="$SMOKE_PASSWORD" npm run seed:owner
+      - name: Smoke test the production server
+        run: scripts/smoke-test.sh

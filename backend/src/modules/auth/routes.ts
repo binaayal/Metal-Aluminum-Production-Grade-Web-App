@@ -1,5 +1,6 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { AppError } from '../../lib/errors.js';
 import { authenticateUser, getUserById } from './service.js';
 
 const LoginBodySchema = z.object({
@@ -10,7 +11,24 @@ const LoginBodySchema = z.object({
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
   // POST /api/auth/login
-  app.post('/api/auth/login', { config: { public: true } }, async (request: FastifyRequest, reply: FastifyReply) => {
+  // Brute-force protection: 10 attempts per 15 minutes per client IP + email.
+  // Keyed on both so one office NAT doesn't lock out everyone at shift change.
+  app.post('/api/auth/login', {
+    config: {
+      public: true,
+      rateLimit: {
+        max: 10,
+        timeWindow: '15 minutes',
+        hook: 'preHandler', // after body parsing, so the key can include the email
+        keyGenerator: (request: FastifyRequest) => {
+          const email = (request.body as { email?: unknown } | undefined)?.email;
+          return `${request.ip}|${typeof email === 'string' ? email.toLowerCase() : ''}`;
+        },
+        errorResponseBuilder: (_request: FastifyRequest, context: { after: string }) =>
+          new AppError('RATE_LIMITED', `Too many login attempts. Try again in ${context.after}.`, 429),
+      },
+    },
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
     const body = LoginBodySchema.parse(request.body);
     const user = await authenticateUser(body.email, body.password);
 
