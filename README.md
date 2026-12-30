@@ -18,6 +18,7 @@ A production-grade, full-stack business dashboard for a single-facility metal & 
 - [Module Boundaries](#module-boundaries)
 - [Roles & Permissions](#roles--permissions)
 - [API Overview](#api-overview)
+- [Testing](#testing)
 - [Design Documents](#design-documents)
 - [License](#license)
 
@@ -81,17 +82,18 @@ modules/<module>/
 POST /api/production/jobs/:id/runs (Owner logs a production run)
 
   routes.ts (production)
-    → validates request body (Fastify schema)
+    → validates request body (Zod)
     → calls ProductionService.logProductionRun(...)
 
   service.ts (production)
     → opens Prisma $transaction
-    → INSERT production_run
-    → INSERT production_run_materials (bulk)
-    → for each material: InventoryService.recordMovement(...)
+    → locks the job row; rejects Completed/Cancelled jobs
+    → INSERT production_run + production_run_materials
+    → for each material (in itemId order): InventoryService.recordMovement(...)
+        → locks the item row; rejects the run if stock would go below zero
     → if quantityProduced > 0: InventoryService.recordMovement(..., 'receipt')
-    → UPDATE jobs (status/updated_at)
-    → commit or rollback
+    → if Pending: UPDATE jobs SET status = 'In Progress', version = version + 1
+    → commit, or roll back everything on any error
 ```
 
 ---
@@ -103,7 +105,9 @@ POST /api/production/jobs/:id/runs (Owner logs a production run)
 ├── backend/                        # Fastify API server
 │   ├── prisma/
 │   │   ├── schema.prisma           # Database schema (4 Postgres schemas)
-│   │   └── seed.ts                 # Initial Owner account seeder
+│   │   ├── migrations/             # Versioned SQL migrations (0_init = baseline)
+│   │   └── seed.ts                 # Owner + Viewer accounts and sample data
+│   ├── tests/                      # Vitest integration tests (run against a _test DB)
 │   ├── src/
 │   │   ├── app.ts                  # Fastify app setup (plugins, routes)
 │   │   ├── server.ts               # Server entry point
@@ -117,7 +121,10 @@ POST /api/production/jobs/:id/runs (Owner logs a production run)
 │   │       └── users/              # User management (Owner-only)
 │   ├── docker-compose.yml          # Local PostgreSQL container
 │   ├── .env.example                # Environment variable template
+│   ├── vitest.config.ts            # Backend test configuration
 │   └── package.json
+│
+├── .github/workflows/ci.yml        # CI: typecheck, build, and tests on every push/PR
 │
 ├── src/                            # React frontend (Vite)
 │   ├── main.tsx                    # App entry point
@@ -151,7 +158,7 @@ POST /api/production/jobs/:id/runs (Owner logs a production run)
 
 ## Prerequisites
 
-- **Node.js** ≥ 18
+- **Node.js** ≥ 20.12 (22 recommended; CI uses 22)
 - **npm** ≥ 9
 - **Docker** & **Docker Compose** (for local PostgreSQL)
 
@@ -179,12 +186,22 @@ This starts a PostgreSQL 16 instance on `localhost:5432`.
 
 ```bash
 # Still in backend/
-cp .env.example .env            # Edit .env if needed
+cp .env.example .env            # Then set SESSION_SECRET (see below)
 npm install
-npx prisma migrate dev          # Apply migrations & generate client
-npm run db:seed                 # Create the initial Owner account
+npm run db:deploy               # Apply all migrations to a fresh database
+npm run db:seed                 # Create Owner + Viewer accounts and sample data
 npm run dev                     # Start backend on http://localhost:4000
 ```
+
+Generate a session secret with `openssl rand -hex 32`. The server refuses to start without one of at least 32 characters.
+
+> **Already have a database created with `db:push`?** It has the tables but no migration history, so `prisma migrate dev` would see drift and offer to **reset it (deleting all data)**. Baseline it once instead:
+>
+> ```bash
+> npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script  # should print "This is an empty migration."
+> npx prisma migrate resolve --applied 0_init   # record the baseline as already applied
+> npm run db:deploy                              # apply the migrations that come after it
+> ```
 
 ### 4. Set up the frontend
 
@@ -198,12 +215,14 @@ The Vite dev server proxies all `/api` requests to `http://localhost:4000`.
 
 ### 5. Log in
 
-Use the seed credentials from your `.env` file (defaults below):
+The seed script creates two accounts (the Owner's can be set in `.env`):
 
-| Field    | Default Value         |
-| -------- | --------------------- |
-| Email    | `owner@metalworks.com` |
-| Password | `owner123456`          |
+| Role   | Email                   | Password       |
+| ------ | ----------------------- | -------------- |
+| Owner  | `owner@metalworks.com`  | `owner123456`  |
+| Viewer | `viewer@metalworks.com` | `viewer123456` |
+
+It also adds sample inventory items with stock, customers, orders, and production jobs. Change these passwords before using the app with real data.
 
 ---
 
@@ -216,6 +235,7 @@ Use the seed credentials from your `.env` file (defaults below):
 | `npm run dev`   | Start Vite dev server on port 3000   |
 | `npm run build` | Type-check & build for production    |
 | `npm run preview` | Preview production build locally   |
+| `npm test`      | Run frontend unit tests (Vitest)     |
 
 ### Backend (`backend/`)
 
@@ -224,10 +244,13 @@ Use the seed credentials from your `.env` file (defaults below):
 | `npm run dev`       | Start Fastify with hot-reload (tsx watch) |
 | `npm run build`     | Compile TypeScript to `dist/`            |
 | `npm start`         | Run compiled production server           |
-| `npm run db:migrate`| Run Prisma migrations                    |
-| `npm run db:push`   | Push schema changes (no migration file)  |
-| `npm run db:seed`   | Seed the initial Owner account           |
+| `npm run db:migrate`| Create a new migration from schema changes (dev only) |
+| `npm run db:deploy` | Apply pending migrations (use for fresh DBs and production) |
+| `npm run db:push`   | Push schema without a migration file (prototyping only) |
+| `npm run db:seed`   | Seed Owner/Viewer accounts and sample data |
 | `npm run db:studio` | Open Prisma Studio (GUI database browser) |
+| `npm test`          | Run integration tests against the test database |
+| `npm run typecheck` | Type-check `src/` and `tests/`           |
 
 ---
 
@@ -238,11 +261,13 @@ All backend environment variables are defined in `backend/.env`. See `backend/.e
 | Variable               | Description                                  | Default                                                    |
 | ---------------------- | -------------------------------------------- | ---------------------------------------------------------- |
 | `DATABASE_URL`         | PostgreSQL connection string                 | `postgresql://postgres:postgres@localhost:5432/metal_aluminum_db?schema=public` |
-| `SESSION_SECRET`       | Secret for signing session cookies           | *(must be changed in production)*                          |
+| `SESSION_SECRET`       | Secret for signing session cookies — **required**, ≥ 32 chars; the `.env.example` placeholder is rejected when `NODE_ENV=production` | — |
+| `CORS_ORIGINS`         | Comma-separated origins allowed to call the API with cookies | Dev: `http://localhost:3000`; production: none (same-origin only) |
 | `SEED_OWNER_EMAIL`     | Email for the initial Owner account          | `owner@metalworks.com`                                     |
 | `SEED_OWNER_PASSWORD`  | Password for the initial Owner account       | `owner123456`                                              |
 | `PORT`                 | Backend server port                          | `4000`                                                     |
 | `NODE_ENV`             | Environment mode                             | `development`                                              |
+| `TEST_DATABASE_URL`    | Database for `npm test` — **wiped on every run**, name must end in `_test` | `DATABASE_URL` with `_test` appended to the database name |
 
 > **⚠️ Security:** Never commit `.env` files. Change `SESSION_SECRET` and seed credentials before deploying.
 
@@ -262,7 +287,9 @@ The application uses **PostgreSQL with four schemas** to enforce module boundari
 Key design choices:
 
 - **Optimistic concurrency control** via `version` columns on `jobs` and `orders`.
-- **Append-only inventory** — `stock_movements` is an immutable audit trail; current stock = `SUM(movements)`.
+- **Append-only inventory** — `stock_movements` is an immutable audit trail; current stock = `SUM(movements)`, and it can never go below zero (checked under a row lock).
+- **Sign rules enforced by the database** — a `CHECK` constraint requires receipts > 0, consumption/shipments < 0, adjustments ≠ 0.
+- **Versioned migrations** — schema changes go through `prisma/migrations/`; `0_init` is the baseline matching the original `db push` schema.
 - **Soft-referenced cross-module FKs** — e.g., `jobs.order_id → orders.id` for display, not for automatic status propagation.
 
 ---
@@ -298,35 +325,67 @@ Full interface contracts are documented in [`module-interfaces.md`](module-inter
 | **Viewer** | ❌          | ✅   | ❌           |
 
 - Authorization is enforced **server-side** — write endpoints reject Viewer sessions.
+- Every route requires a session unless explicitly marked public (login, logout, `/health`).
+- The account is re-checked on every request, so deactivation and role changes take effect immediately.
 - The first Owner account is created via the seed script, not a public registration form.
-- Owners manage all user accounts (create, deactivate) through the admin UI.
+- Owners manage all user accounts (create, deactivate) through the admin UI, but cannot deactivate or change the role of their own account.
 
 ---
 
 ## API Overview
 
-All API routes are prefixed with `/api`. The backend runs on port `4000` by default; the Vite dev server proxies `/api` requests automatically.
+All API routes are prefixed with `/api`. The backend runs on port `4000` by default; the Vite dev server proxies `/api` requests automatically. "Session" means any logged-in user (Owner or Viewer).
 
-| Method | Endpoint                              | Module     | Auth   |
-| ------ | ------------------------------------- | ---------- | ------ |
-| POST   | `/api/auth/login`                     | Auth       | Public |
-| POST   | `/api/auth/logout`                    | Auth       | Any    |
-| GET    | `/api/auth/me`                        | Auth       | Any    |
-| GET    | `/api/production/jobs`                | Production | Any    |
-| POST   | `/api/production/jobs`                | Production | Owner  |
-| PATCH  | `/api/production/jobs/:id`            | Production | Owner  |
-| POST   | `/api/production/jobs/:id/runs`       | Production | Owner  |
-| GET    | `/api/inventory/items`                | Inventory  | Any    |
-| POST   | `/api/inventory/items`                | Inventory  | Owner  |
-| POST   | `/api/inventory/movements`            | Inventory  | Owner  |
-| GET    | `/api/orders`                         | Orders     | Any    |
-| POST   | `/api/orders`                         | Orders     | Owner  |
-| PATCH  | `/api/orders/:id`                     | Orders     | Owner  |
-| GET    | `/api/reporting/production-trends`    | Reporting  | Any    |
-| GET    | `/api/reporting/inventory-trends`     | Reporting  | Any    |
-| GET    | `/api/reporting/order-trends`         | Reporting  | Any    |
-| GET    | `/api/users`                          | Users      | Owner  |
-| POST   | `/api/users`                          | Users      | Owner  |
+| Method | Endpoint                              | Module     | Auth    |
+| ------ | ------------------------------------- | ---------- | ------- |
+| GET    | `/health`                             | —          | Public  |
+| POST   | `/api/auth/login`                     | Auth       | Public  |
+| POST   | `/api/auth/logout`                    | Auth       | Public  |
+| GET    | `/api/auth/me`                        | Auth       | Session |
+| GET    | `/api/production/jobs`                | Production | Session |
+| POST   | `/api/production/jobs`                | Production | Owner   |
+| GET    | `/api/production/jobs/:id`            | Production | Session |
+| PATCH  | `/api/production/jobs/:id`            | Production | Owner   |
+| POST   | `/api/production/jobs/:id/runs`       | Production | Owner   |
+| GET    | `/api/inventory/items`                | Inventory  | Session |
+| POST   | `/api/inventory/items`                | Inventory  | Owner   |
+| GET    | `/api/inventory/items/:id`            | Inventory  | Session |
+| GET    | `/api/inventory/items/:id/movements`  | Inventory  | Session |
+| POST   | `/api/inventory/movements`            | Inventory  | Owner   |
+| GET    | `/api/orders/customers`               | Orders     | Session |
+| POST   | `/api/orders/customers`               | Orders     | Owner   |
+| GET    | `/api/orders`                         | Orders     | Session |
+| POST   | `/api/orders`                         | Orders     | Owner   |
+| GET    | `/api/orders/:id`                     | Orders     | Session |
+| PATCH  | `/api/orders/:id`                     | Orders     | Owner   |
+| GET    | `/api/reports/summary`                | Reporting  | Session |
+| GET    | `/api/reports/production`             | Reporting  | Session |
+| GET    | `/api/reports/inventory`              | Reporting  | Session |
+| GET    | `/api/reports/orders`                 | Reporting  | Session |
+| GET    | `/api/users`                          | Users      | Owner   |
+| POST   | `/api/users`                          | Users      | Owner   |
+| PATCH  | `/api/users/:id`                      | Users      | Owner   |
+
+**List endpoints** (`jobs`, `items`, `orders`) accept `limit` (default 50, max 200) and `offset`, return `{ items, total }`, and take a case-insensitive `search` parameter: jobs match description, customer, or finished good; items match name; orders match customer name.
+
+**Report endpoints** accept `from`, `to` (default: last 30 days), and `groupBy` (`day` | `week` | `month`), plus `filterBy` (finished good ID) for production, `itemId` for inventory, and `customerId` for orders. `/api/reports/summary` returns the dashboard KPI counts across all records.
+
+Errors use one envelope: `{ "error": { "code", "message", "fields"? } }`. Updates to jobs and orders require the current `version` and return `409 CONFLICT` if someone else changed the record first.
+
+---
+
+## Testing
+
+```bash
+cd backend && npm test   # integration tests: real Postgres, full HTTP stack via app.inject()
+npm test                 # (project root) frontend unit tests
+```
+
+The backend suite needs a running PostgreSQL. Before each run it creates the test database if missing and rebuilds it from `prisma/migrations` — so every run also proves the migrations apply cleanly. **That database is wiped each time**: it defaults to your `DATABASE_URL` with `_test` appended (e.g. `metal_aluminum_db_test`), can be overridden with `TEST_DATABASE_URL`, and the suite refuses to run against any database whose name doesn't end in `_test`.
+
+Coverage includes route protection (including percent-encoded path bypass attempts), session handling, deactivation and role changes, the negative-stock guard under concurrent requests, production-run rollback and version bumps, deadlock-free concurrent runs, pagination and search, and dashboard summary counts.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs typechecks, builds, and both suites on every push to `main` and every pull request, using a Postgres 16 service container.
 
 ---
 

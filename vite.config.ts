@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -14,5 +15,9 @@ export default defineConfig({
         secure: false,
       },
     },
+  },
+  test: {
+    // Backend tests live in backend/ and run there against a database
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 });

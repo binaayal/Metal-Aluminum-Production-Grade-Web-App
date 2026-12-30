@@ -82,6 +82,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   const pgPool = new pg.Pool({
     connectionString: process.env.DATABASE_URL,
   });
+  app.addHook('onClose', async () => {
+    await pgPool.end();
+  });
 
   await app.register(fastifySession, {
     secret: sessionSecret,
