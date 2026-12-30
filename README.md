@@ -18,6 +18,7 @@ A production-grade, full-stack business dashboard for a single-facility metal & 
 - [Module Boundaries](#module-boundaries)
 - [Roles & Permissions](#roles--permissions)
 - [API Overview](#api-overview)
+- [Finance (Phase 1)](#finance-phase-1)
 - [Testing](#testing)
 - [Deployment](#deployment)
 - [Design Documents](#design-documents)
@@ -27,12 +28,9 @@ A production-grade, full-stack business dashboard for a single-facility metal & 
 
 ## Overview
 
-This application is a **CRUD dashboard with RBAC** — not a real-time system. It serves 20–100 users split into two roles:
+This application is a **CRUD dashboard with RBAC** — not a real-time system. It serves 20–100 users in four roles (see [Roles & Permissions](#roles--permissions)): **Owner**, **Finance**, **Staff** and **Viewer**.
 
-| Role       | Access                                                             |
-| ---------- | ------------------------------------------------------------------ |
-| **Owner**  | Full read/write across all modules (Production, Inventory, Orders) |
-| **Viewer** | Read-only access to all dashboard views                            |
+It covers operations (production jobs, inventory, customer orders, trends) and, since Phase 1, **finance** in Ethiopian birr: cash/bank/mobile-money accounts, money in and out, approvals, budgets, supplier bills, what is owed, and weekly/monthly reports.
 
 Key design decisions:
 
@@ -40,6 +38,7 @@ Key design decisions:
 - **No live push** — viewers see updates on manual page refresh (standard HTTP request/response).
 - **Modular monolith** — three bounded contexts (Production, Inventory, Orders) deployed as one application with enforced module boundaries.
 - **Append-only inventory** — stock levels are derived from the sum of `StockMovement` records, never directly edited.
+- **Money you can trust** — amounts are integer santim (`BIGINT`), posted records are immutable (enforced by database triggers) and corrected only by linked reversals, every submission is retry-safe, and balances are computed, never stored.
 
 ---
 
@@ -129,6 +128,8 @@ POST /api/production/jobs/:id/runs (Owner logs a production run)
 ├── render.yaml                     # Render Blueprint (web service ×2 + managed Postgres)
 ├── docs/operations.md              # Runbook: deploy, owner bootstrap, backups, monitoring
 ├── scripts/smoke-test.sh           # End-to-end check of a production build
+├── scripts/backup-db.sh            # Daily backup (incl. receipt photos), checksum, 90-day retention
+├── scripts/restore-check.sh        # Restores a backup into a scratch DB and verifies it
 │
 ├── src/                            # React frontend (Vite)
 │   ├── main.tsx                    # App entry point
@@ -328,16 +329,37 @@ Full interface contracts are documented in [`module-interfaces.md`](module-inter
 
 ## Roles & Permissions
 
-| Role       | Create/Edit | View | Manage Users |
-| ---------- | :---------: | :--: | :----------: |
-| **Owner**  | ✅          | ✅   | ✅           |
-| **Viewer** | ❌          | ✅   | ❌           |
+| Action | Owner | Finance | Staff | Viewer |
+| --- | :---: | :---: | :---: | :---: |
+| Manage users | ✅ | ❌ | ❌ | ❌ |
+| Manage orders, jobs, customers, catalog | ✅ | ❌ | ❌ | ❌ |
+| Log production runs and stock movements | ✅ | ❌ | ✅ | ❌ |
+| Read operations screens | ✅ | ✅ | ✅ | ✅ |
+| See finance data and reports | ✅ | ✅ | own submissions only | ❌ |
+| Add income, payments, transfers, bills | ✅ | ✅ | ❌ | ❌ |
+| Add expenses | ✅ | ✅ | ✅ (pending approval) | ❌ |
+| Approve, reject or reverse | ✅ | ✅ (never their own entry) | ❌ | ❌ |
+| Categories and budgets | ✅ | ❌ | ❌ | ❌ |
+| Approve over-budget spending | ✅ (written reason) | ❌ | ❌ | ❌ |
 
-- Authorization is enforced **server-side** — write endpoints reject Viewer sessions.
-- Every route requires a session unless explicitly marked public (login, logout, `/health`).
-- The account is re-checked on every request, so deactivation and role changes take effect immediately.
-- The first Owner account is created via the seed script, not a public registration form.
-- Owners manage all user accounts (create, deactivate) through the admin UI, but cannot deactivate or change the role of their own account.
+- One permission matrix (`backend/src/lib/permissions.ts`) is enforced **server-side** on every route; the UI mirrors it (`src/api/permissions.ts`) only to decide what to show.
+- Every route requires a session unless explicitly marked public (login, logout, `/health`, the built UI).
+- The account is re-checked on every request, so deactivation and role changes take effect immediately; deactivating a user also deletes their sessions.
+- The first Owner is created with `npm run seed:owner`, not a public registration form. Owners cannot deactivate or change the role of their own account.
+
+---
+
+## Finance (Phase 1)
+
+| Area | What it does |
+| --- | --- |
+| **Accounts** | Cash, bank and mobile money with an opening balance and date; balances are computed. Transfers move money between accounts and are neither income nor expense. |
+| **Money in / out** | Income (customer, order, payment method, receiving account) and expenses (one category + subcategory, supplier, paid by, paying account), each with receipt photos. Staff expenses wait for approval and affect nothing until approved. |
+| **Corrections** | Posted entries are never edited or deleted (database triggers). A reversal copies the entry with the amount negated on the **original business date**, so that period is corrected and marked *revised*. |
+| **Expense control** | Owner-managed categories (deactivated, never deleted), monthly budgets with spent / committed / remaining and an 80% warning. Over-budget spending needs the owner and a written reason. |
+| **Bills and owed** | Supplier bills (paying one creates exactly one expense, so purchases are counted once), recurring bills listed when due and entered by a person, customer balances (order price − payments) and supplier balances. |
+| **Reports** | Weekly report (Monday–Sunday, Africa/Addis_Ababa) and monthly profit on a **cash basis**, on screen and as CSV. |
+| **Receipts** | JPEG/PNG/WebP/PDF up to 5 MB, identified by content, stored in Postgres (shared by all instances, included in backups), served only to authorized users. |
 
 ---
 
@@ -371,6 +393,15 @@ All API routes are prefixed with `/api`. The backend runs on port `4000` by defa
 | GET    | `/api/reports/production`             | Reporting  | Session |
 | GET    | `/api/reports/inventory`              | Reporting  | Session |
 | GET    | `/api/reports/orders`                 | Reporting  | Session |
+| GET/POST/PATCH | `/api/finance/accounts[/:id]`, `GET /api/finance/accounts/options` | Finance | Finance viewers / money adders |
+| POST   | `/api/finance/income`, `/expenses`, `/transfers`  | Finance    | Owner, Finance (expenses: also Staff) |
+| GET    | `/api/finance/entries[/:id]`          | Finance    | Owner, Finance; Staff see their own |
+| POST   | `/api/finance/entries/:id/approve`, `/reject`, `/reverse`, `/receipts` | Finance | Owner, Finance (not their own) |
+| POST/GET | `/api/finance/receipts[/:id]`        | Finance    | Uploader, entry author, Owner, Finance |
+| GET/PUT | `/api/finance/budgets`, `/api/finance/categories` (+ management) | Finance | Owner manages; Finance reads |
+| GET/POST | `/api/finance/suppliers`, `/bills`, `/bills/due`, `/bills/:id/payments`, `/bills/:id/void`, `/recurring-bills` | Finance | Owner, Finance |
+| GET    | `/api/finance/owed/customers`, `/owed/suppliers` | Finance | Owner, Finance |
+| GET    | `/api/finance/reports/weekly`, `/reports/monthly` (`?format=csv`) | Finance | Owner, Finance |
 | GET    | `/api/users`                          | Users      | Owner   |
 | POST   | `/api/users`                          | Users      | Owner   |
 | PATCH  | `/api/users/:id`                      | Users      | Owner   |
@@ -394,7 +425,7 @@ The backend suite needs a running PostgreSQL. Before each run it creates the tes
 
 Coverage includes route protection (including percent-encoded path bypass attempts), session handling, deactivation and role changes, the negative-stock guard under concurrent requests, production-run rollback and version bumps, deadlock-free concurrent runs, pagination and search, and dashboard summary counts.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs typechecks, builds, and both suites on every push to `main` and every pull request, using a Postgres 16 service container. A third job builds and starts the app exactly as `render.yaml` does — fresh database, `migrate deploy`, `seed:owner`, `NODE_ENV=production` — and runs `scripts/smoke-test.sh` against it: health check, UI and asset serving, security headers, auth, and a login through a simulated TLS proxy.
+GitHub Actions (`.github/workflows/ci.yml`) runs typechecks, builds, and both suites on every push to `main` and every pull request, using a Postgres 16 service container. A third job builds and starts the app exactly as `render.yaml` does — fresh database, `migrate deploy`, `seed:owner`, `NODE_ENV=production` — and runs `scripts/smoke-test.sh` against it: health check, UI and asset serving, security headers, auth, and a login through a simulated TLS proxy. It then backs up that database with `scripts/backup-db.sh` and proves the backup restores with `scripts/restore-check.sh`.
 
 ---
 

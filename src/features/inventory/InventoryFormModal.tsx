@@ -63,7 +63,7 @@ export const InventoryFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess
           {errors.name && <span className="form-error">{errors.name.message}</span>}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+        <div className="form-row">
           <div className="form-group">
             <label className="form-label">Item Type Category</label>
             <select className="form-select" {...register('itemType')}>

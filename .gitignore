@@ -10,3 +10,6 @@ dist/
 
 # Local scratch scripts and files (kept out of the repo)
 .scratch/
+
+# Local database backups (scripts/backup-db.sh default)
+backups/

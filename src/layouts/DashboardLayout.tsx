@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck, Truck, Scale, PiggyBank, FileSpreadsheet } from 'lucide-react';
+import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck, Truck, Scale, PiggyBank, FileSpreadsheet, Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../api/permissions';
 import type { Role } from '../types/domain';
@@ -17,6 +17,7 @@ import { Toast, ToastMessage } from '../components/common/Toast';
 
 export const DashboardLayout: React.FC = () => {
   const { user, isOwner, can, logout } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -37,6 +38,10 @@ export const DashboardLayout: React.FC = () => {
     }, 300);
   };
 
+  // Close the phone drawer whenever the route changes
+  const location = useLocation();
+  useEffect(() => setMenuOpen(false), [location.pathname]);
+
   const handleLogout = async () => {
     await logout();
     navigate('/login');
@@ -46,6 +51,7 @@ export const DashboardLayout: React.FC = () => {
     <div style={{ display: 'flex', minHeight: '100vh', flexDirection: 'column' }}>
       {/* Top Header */}
       <header
+        className="app-header"
         style={{
           height: '64px',
           backgroundColor: 'rgba(15, 23, 42, 0.9)',
@@ -60,8 +66,18 @@ export const DashboardLayout: React.FC = () => {
           zIndex: 50
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+          <button
+            className="btn btn-ghost menu-toggle"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+            style={{ padding: '0.375rem' }}
+          >
+            {menuOpen ? <X size={22} /> : <Menu size={22} />}
+          </button>
           <div
+            className="brand-logo"
             style={{
               width: '36px',
               height: '36px',
@@ -75,11 +91,11 @@ export const DashboardLayout: React.FC = () => {
           >
             <Factory size={22} fontWeight="bold" />
           </div>
-          <div>
+          <div className="brand-text">
             <div style={{ fontWeight: 700, fontSize: '1rem', letterSpacing: '-0.01em', color: 'var(--text-main)' }}>
               METAL & ALUMINUM WORKS
             </div>
-            <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <div className="hide-on-phone" style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               Facility Operations System v1.0
             </div>
           </div>
@@ -96,14 +112,14 @@ export const DashboardLayout: React.FC = () => {
             style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8125rem' }}
           >
             <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
-            <span>{isRefreshing ? 'Refreshing...' : 'Refresh Data'}</span>
+            <span className="hide-on-phone">{isRefreshing ? 'Refreshing...' : 'Refresh Data'}</span>
           </button>
 
 
 
           {/* User Profile */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', borderLeft: '1px solid var(--border-color)', paddingLeft: '1rem' }}>
-            <div style={{ textAlign: 'right' }}>
+          <div className="user-block" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', borderLeft: '1px solid var(--border-color)', paddingLeft: '1rem' }}>
+            <div className="hide-on-phone" style={{ textAlign: 'right' }}>
               <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-main)' }}>{user?.name || 'User'}</div>
               <RoleBadge role={user?.role || 'viewer'} />
             </div>
@@ -117,17 +133,9 @@ export const DashboardLayout: React.FC = () => {
       {/* Main Body Layout with Sidebar */}
       <div style={{ display: 'flex', flex: 1 }}>
         {/* Sidebar */}
-        <aside
-          style={{
-            width: '240px',
-            backgroundColor: 'rgba(15, 23, 42, 0.7)',
-            borderRight: '1px solid var(--border-color)',
-            padding: '1.25rem 0.75rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.375rem'
-          }}
-        >
+        {/* On phones the sidebar is a drawer; the backdrop closes it */}
+        {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} />}
+        <aside className={`sidebar ${menuOpen ? 'open' : ''}`} aria-label="Main navigation">
           <div style={{ padding: '0 0.75rem 0.5rem 0.75rem', fontSize: '0.6875rem', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
             Modules
           </div>
@@ -288,7 +296,7 @@ export const DashboardLayout: React.FC = () => {
         </aside>
 
         {/* Content Area */}
-        <main style={{ flex: 1, padding: '2rem', overflowY: 'auto' }}>
+        <main className="app-main">
           <Outlet context={{ setToast }} />
         </main>
       </div>

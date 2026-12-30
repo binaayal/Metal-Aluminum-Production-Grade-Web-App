@@ -75,12 +75,13 @@ Review the generated SQL (add backfills or `CHECK` constraints by hand if needed
 Render's managed Postgres backups / point-in-time recovery cover recent history only; check your plan's retention window — it is shorter than 90 days on current plans. To meet the requirement, keep **both**:
 
 1. **Render's built-in backups/PITR** — fast recovery from recent mistakes (bad deploy, accidental edits).
-2. **An independent daily logical backup with 90-day retention**, stored outside Render (e.g. an S3-compatible bucket with a 90-day lifecycle rule). Run it from a scheduled job that has `pg_dump` 16 and the external connection string:
+2. **An independent daily logical backup with 90-day retention**, kept outside Render. `scripts/backup-db.sh` does the backup part: a full `pg_dump` (every schema, **including receipt photos**, which live in `finance.receipts`), a read-back check, a SHA-256 checksum, and deletion of its own backups older than `RETENTION_DAYS` (default 90):
 
    ```bash
-   pg_dump --format=custom --no-owner "$DATABASE_URL" > "metal-aluminum-$(date -u +%Y-%m-%d).dump"
-   # then upload the file to your bucket; the lifecycle rule expires objects after 90 days
+   DATABASE_URL="<external connection string>" BACKUP_DIR=/var/backups/metal RETENTION_DAYS=90 scripts/backup-db.sh
    ```
+
+   Run it daily from a scheduler that has `pg_dump` 16 (a small always-on machine with cron, or a Render Cron Job built with the Postgres 16 client), then copy the new file to off-platform storage (for example an S3-compatible bucket with a 90-day lifecycle rule). Cron example: `30 2 * * * cd /opt/metal && DATABASE_URL=... BACKUP_DIR=/var/backups/metal scripts/backup-db.sh || <alert>`.
 
    Which scheduler and bucket to use is an account decision — record it here once chosen:
    - Backup job: `<where it runs>`
@@ -89,10 +90,20 @@ Render's managed Postgres backups / point-in-time recovery cover recent history 
 
 ### Restore procedure
 
+**Check a backup** (safe at any time — it restores into a throwaway database and drops it):
+
 ```bash
-createdb metal_aluminum_restore                      # or create a new Render database
-pg_restore --no-owner --dbname="$RESTORE_URL" metal-aluminum-YYYY-MM-DD.dump
-DATABASE_URL="$RESTORE_URL" npx prisma migrate status # must report the schema up to date
+DATABASE_URL="<live connection string>" DUMP=/path/to/metal-aluminum-<timestamp>.dump scripts/restore-check.sh
+```
+
+It verifies the checksum, restores into a scratch database, confirms the schema is at the latest migration, compares row counts with the live database, and re-hashes every receipt photo. CI runs this on every push.
+
+**Actually restore** after data loss:
+
+```bash
+createdb metal_aluminum_restore                       # or create a new Render database
+pg_restore --no-owner --dbname="$RESTORE_URL" metal-aluminum-<timestamp>.dump
+DATABASE_URL="$RESTORE_URL" npx prisma migrate status  # must report the schema up to date
 ```
 
 Then either point the service's `DATABASE_URL` at the restored database, or copy the needed rows back.
@@ -103,7 +114,8 @@ Every quarter, restore the latest dump into a scratch database and check:
 
 - [ ] `prisma migrate status` reports no pending or failed migrations
 - [ ] row counts for `orders.orders`, `production.jobs`, `inventory.stock_movements` match production at backup time (±activity since)
-- [ ] the app starts against it and an Owner can log in (`scripts/smoke-test.sh` with `DATABASE_URL` pointed at it)
+- [ ] `scripts/restore-check.sh` passes against the latest off-platform copy (checksum, migrations, row counts, receipt photos)
+- [ ] the app starts against a restored copy and an Owner can log in (`scripts/smoke-test.sh` with `DATABASE_URL` pointed at it)
 - [ ] record the date, who ran it, and the time it took here: `<log>`
 
 ---

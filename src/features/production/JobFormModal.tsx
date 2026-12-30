@@ -85,7 +85,7 @@ export const JobFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) =>
           {errors.description && <span className="form-error">{errors.description.message}</span>}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+        <div className="form-row">
           <div className="form-group">
             <label className="form-label">Target Quantity (Units)</label>
             <input

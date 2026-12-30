@@ -95,3 +95,10 @@ jobs:
         run: cd backend && SEED_OWNER_EMAIL="$SMOKE_EMAIL" SEED_OWNER_PASSWORD="$SMOKE_PASSWORD" npm run seed:owner
       - name: Smoke test the production server
         run: scripts/smoke-test.sh
+      - name: Back up the database and prove the backup restores
+        run: |
+          # pg_dump must be at least the server's version (16)
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
+          pg_dump --version
+          BACKUP_DIR=/tmp/backups scripts/backup-db.sh
+          BACKUP_DIR=/tmp/backups scripts/restore-check.sh

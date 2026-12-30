@@ -82,7 +82,7 @@ export const MovementFormModal: React.FC<Props> = ({ defaultItemId, isOpen, onCl
           </select>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+        <div className="form-row">
           <div className="form-group">
             <label className="form-label">Movement Type Action</label>
             <select
