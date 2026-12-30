@@ -66,7 +66,7 @@ export async function findAllItems(params: {
   // Filter by belowThreshold if requested
   if (params.belowThreshold) {
     const filtered = itemsWithStock.filter(
-      (item) => item.currentStock < item.lowStockThreshold
+      (item) => item.currentStock <= item.lowStockThreshold
     );
     return { items: filtered, total: filtered.length };
   }
@@ -194,7 +194,7 @@ export async function createMovement(
 }
 
 /**
- * Get items below their low stock threshold — used by dashboard (FR-3.3).
+ * Get items at or below their low stock threshold — used by dashboard (FR-3.3).
  */
 export async function findItemsBelowThreshold(): Promise<InventoryItemResponse[]> {
   const allItems = await prisma.inventoryItem.findMany();
@@ -202,7 +202,7 @@ export async function findItemsBelowThreshold(): Promise<InventoryItemResponse[]
 
   for (const item of allItems) {
     const stock = await computeCurrentStock(item.id);
-    if (stock < Number(item.lowStockThreshold)) {
+    if (stock <= Number(item.lowStockThreshold)) {
       results.push(toItemResponse(item, stock));
     }
   }

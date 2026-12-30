@@ -50,7 +50,12 @@ export const JobFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) =>
     setSubmitting(true);
     setServerError('');
     try {
-      await productionApi.createJob(data);
+      // Unselected <select> options submit "" — backend expects a UUID or null
+      await productionApi.createJob({
+        ...data,
+        orderId: data.orderId || null,
+        finishedGoodId: data.finishedGoodId || null
+      });
       onSuccess();
       onClose();
     } catch (err: any) {

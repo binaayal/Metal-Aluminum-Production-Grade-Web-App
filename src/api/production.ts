@@ -5,9 +5,19 @@ import type { CreateJobInput, LogProductionRunInput, UpdateJobInput } from '../s
 export async function getJobs(params?: { status?: string; search?: string }): Promise<{ items: Job[]; total: number }> {
   // Don't send 'all' to backend — it only understands valid JobStatus enum values
   const statusParam = params?.status && params.status !== 'all' ? params.status : undefined;
-  return apiGet<{ items: Job[]; total: number }>('/api/production/jobs', {
+  const result = await apiGet<{ items: Job[]; total: number }>('/api/production/jobs', {
     status: statusParam,
   });
+  // Client-side search filter
+  const term = params?.search?.trim().toLowerCase();
+  if (term) {
+    const filtered = result.items.filter(job =>
+      [job.description, job.customerName, job.finishedGoodName]
+        .some(field => (field || '').toLowerCase().includes(term))
+    );
+    return { items: filtered, total: filtered.length };
+  }
+  return result;
 }
 
 export async function getJob(id: string): Promise<Job> {

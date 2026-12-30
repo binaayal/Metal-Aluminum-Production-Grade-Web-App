@@ -47,6 +47,9 @@ export const HomeSummaryView: React.FC = () => {
   const pendingJobs = jobs.filter((j) => j.status === 'Pending');
   const onHoldJobs = jobs.filter((j) => j.status === 'On Hold');
   const activeOrders = orders.filter((o) => o.status !== 'Fulfilled' && o.status !== 'Cancelled');
+  const fulfilledOrders = orders.filter((o) => o.status === 'Fulfilled');
+  const nonCancelledCount = orders.filter((o) => o.status !== 'Cancelled').length;
+  const fulfillmentRate = nonCancelledCount > 0 ? (fulfilledOrders.length / nonCancelledCount) * 100 : null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
@@ -113,10 +116,10 @@ export const HomeSummaryView: React.FC = () => {
             </div>
           </div>
           <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.5rem' }}>
-            94.5%
+            {ordersLoading ? '...' : fulfillmentRate === null ? '—' : `${fulfillmentRate.toFixed(1)}%`}
           </div>
-          <div style={{ fontSize: '0.75rem', color: '#34d399', marginTop: '0.25rem' }}>
-            +2.1% from last month
+          <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
+            {fulfilledOrders.length} of {nonCancelledCount} orders fulfilled
           </div>
         </div>
       </div>

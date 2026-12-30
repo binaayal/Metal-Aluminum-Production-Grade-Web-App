@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bar,
-  BarChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
   Line,
   LineChart,
@@ -96,7 +96,7 @@ export const ReportsPage: React.FC = () => {
 
         <div style={{ width: '100%', height: 320 }}>
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={prodSeries}>
+            <ComposedChart data={prodSeries}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.1)" />
               <XAxis dataKey="period" stroke="#94a3b8" fontSize={12} />
               <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} />
@@ -106,7 +106,7 @@ export const ReportsPage: React.FC = () => {
               <Bar yAxisId="left" dataKey="unitsProduced" name="Units Produced" fill="#38bdf8" radius={[4, 4, 0, 0]} />
               <Bar yAxisId="left" dataKey="jobsCompleted" name="Jobs Completed" fill="#818cf8" radius={[4, 4, 0, 0]} />
               <Line yAxisId="right" type="monotone" dataKey="avgCompletionDays" name="Avg Completion Days" stroke="#34d399" strokeWidth={2} />
-            </BarChart>
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
       </div>
@@ -155,16 +155,16 @@ export const ReportsPage: React.FC = () => {
 
         <div style={{ width: '100%', height: 320 }}>
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={orderSeries}>
+            <ComposedChart data={orderSeries}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.1)" />
               <XAxis dataKey="period" stroke="#94a3b8" fontSize={12} />
               <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} />
-              <YAxis yAxisId="right" orientation="right" domain={[70, 100]} stroke="#fbbf24" fontSize={12} unit="%" />
+              <YAxis yAxisId="right" orientation="right" domain={[0, 100]} stroke="#fbbf24" fontSize={12} unit="%" />
               <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px', color: '#fff' }} />
               <Legend />
               <Bar yAxisId="left" dataKey="orderCount" name="Order Volume" fill="#818cf8" radius={[4, 4, 0, 0]} />
               <Line yAxisId="right" type="monotone" dataKey="onTimeRate" name="On-Time Delivery Rate %" stroke="#fbbf24" strokeWidth={3} />
-            </LineChart>
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
       </div>
