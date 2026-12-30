@@ -6,7 +6,9 @@
 #   DATABASE_URL=postgresql://... [DUMP=path/to.dump | BACKUP_DIR=dir] scripts/restore-check.sh
 #
 # DATABASE_URL is the live database: it is only read (row counts), never modified.
+# PG_RESTORE may point at a pg_restore matching the server's major version.
 set -euo pipefail
+PG_RESTORE="${PG_RESTORE:-pg_restore}"
 
 : "${DATABASE_URL:?Set DATABASE_URL}"
 source_url="${DATABASE_URL%%\?*}"
@@ -24,7 +26,7 @@ psql -q "$server/postgres" -c "CREATE DATABASE $scratch TEMPLATE template0" >/de
 trap 'psql -q "$server/postgres" -c "DROP DATABASE IF EXISTS $scratch" >/dev/null' EXIT
 restored="$server/$scratch"
 
-pg_restore --no-owner --exit-on-error --dbname="$restored" "$DUMP"
+$PG_RESTORE --no-owner --exit-on-error --dbname="$restored" "$DUMP"
 echo "ok   restored $(basename "$DUMP") into a scratch database"
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
