@@ -7,7 +7,8 @@ const affectedKeys = {
   productionRun: [['jobs'], ['job'], ['inventory'], ['inventory-item'], ['stock-movements'], ['reports']],
   inventoryItem: [['inventory'], ['reports']],
   stockMovement: [['inventory'], ['inventory-item'], ['stock-movements'], ['reports']],
-  order: [['orders'], ['order'], ['customers'], ['reports']]
+  order: [['orders'], ['order'], ['customers'], ['reports']],
+  finance: [['finance'], ['reports']]
 } as const;
 
 export type ChangeKind = keyof typeof affectedKeys;

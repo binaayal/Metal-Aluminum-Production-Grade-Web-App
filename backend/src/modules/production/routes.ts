@@ -1,14 +1,8 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { ForbiddenError } from '../../lib/errors.js';
+import { requirePermission } from '../../lib/permissions.js';
 import { parsePagination } from '../../lib/pagination.js';
 import * as productionService from './service.js';
-
-function requireOwner(request: FastifyRequest): void {
-  if (request.session.userRole !== 'owner') {
-    throw new ForbiddenError();
-  }
-}
 
 const CreateJobBody = z.object({
   description: z.string().min(3),
@@ -54,7 +48,7 @@ export async function registerProductionRoutes(app: FastifyInstance): Promise<vo
 
   // POST /api/production/jobs — Owner only
   app.post('/api/production/jobs', async (request: FastifyRequest, reply: FastifyReply) => {
-    requireOwner(request);
+    requirePermission(request, 'manageOperations');
     const body = CreateJobBody.parse(request.body);
     const job = await productionService.createJob({
       ...body,
@@ -71,7 +65,7 @@ export async function registerProductionRoutes(app: FastifyInstance): Promise<vo
 
   // PATCH /api/production/jobs/:id — Owner only
   app.patch<{ Params: { id: string } }>('/api/production/jobs/:id', async (request, reply) => {
-    requireOwner(request);
+    requirePermission(request, 'manageOperations');
     const body = UpdateJobBody.parse(request.body);
     const job = await productionService.updateJob(request.params.id, body, request.session.userId!);
     return reply.send(job);
@@ -80,7 +74,7 @@ export async function registerProductionRoutes(app: FastifyInstance): Promise<vo
   // POST /api/production/jobs/:id/runs — Owner only
   // THE transactional endpoint from architecture-design §3
   app.post<{ Params: { id: string } }>('/api/production/jobs/:id/runs', async (request, reply) => {
-    requireOwner(request);
+    requirePermission(request, 'logProduction');
     const body = LogRunBody.parse(request.body);
     const run = await productionService.logProductionRun(
       request.params.id,

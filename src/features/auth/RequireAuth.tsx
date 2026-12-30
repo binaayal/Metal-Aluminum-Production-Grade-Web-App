@@ -1,12 +1,14 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import type { Permission } from '../../api/permissions';
 
-export const RequireAuth: React.FC<{ children: React.ReactNode; requireOwner?: boolean }> = ({
+export const RequireAuth: React.FC<{ children: React.ReactNode; requireOwner?: boolean; permission?: Permission }> = ({
   children,
-  requireOwner = false
+  requireOwner = false,
+  permission
 }) => {
-  const { user, loading, isOwner } = useAuth();
+  const { user, loading, isOwner, can } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -19,6 +21,15 @@ export const RequireAuth: React.FC<{ children: React.ReactNode; requireOwner?: b
 
   if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (permission && !can(permission)) {
+    return (
+      <div style={{ padding: '2rem', textAlign: 'center' }}>
+        <h2 style={{ color: 'var(--accent-rose)' }}>403 - Forbidden</h2>
+        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>Your role doesn't have access to this page.</p>
+      </div>
+    );
   }
 
   if (requireOwner && !isOwner) {

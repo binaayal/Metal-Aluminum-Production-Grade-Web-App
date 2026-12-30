@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import prisma from '../src/lib/prisma.js';
 import { buildApp } from '../src/app.js';
+import type { Role } from '../src/lib/permissions.js';
 
 export { prisma };
 
@@ -16,7 +17,8 @@ export async function startApp(): Promise<FastifyInstance> {
 }
 
 /**
- * Empty every application table (keeps the migration history).
+ * Empty every application table (keeps the migration history and the expense
+ * categories, which are reference data loaded by a migration).
  *
  * Refuses unless connected to a database whose name ends in "_test". The config
  * guard in tests/setup only applies when Vitest runs with backend/vitest.config.ts;
@@ -33,12 +35,14 @@ export async function resetDatabase(): Promise<void> {
       orders.order_line_items, orders.orders, orders.customers,
       production.production_run_materials, production.production_runs, production.jobs,
       inventory.stock_movements, inventory.inventory_items,
+      finance.entries, finance.supplier_bills, finance.recurring_bills, finance.budgets,
+      finance.suppliers, finance.receipts, finance.accounts,
       public.session, public.users
     CASCADE
   `);
 }
 
-export async function createUser(role: 'owner' | 'viewer', opts: { active?: boolean } = {}) {
+export async function createUser(role: Role, opts: { active?: boolean } = {}) {
   const password = `pw-${uid()}`;
   const user = await prisma.user.create({
     data: {
@@ -78,7 +82,7 @@ export function client(app: FastifyInstance, cookie?: string) {
 }
 
 /** Log in a fresh user of the given role and return a bound client. */
-export async function signedIn(app: FastifyInstance, role: 'owner' | 'viewer' = 'owner') {
+export async function signedIn(app: FastifyInstance, role: Role = 'owner') {
   const user = await createUser(role);
   const { cookie } = await login(app, user.email, user.password);
   if (!cookie) throw new Error('login did not set a session cookie');
@@ -101,3 +105,6 @@ export async function createItem(
   }
   return item as { id: string; name: string };
 }
+
+/** A fresh idempotency key, as the UI generates one per form submission. */
+export const key = () => `test-${uid()}-${Math.random().toString(36).slice(2, 10)}`;

@@ -12,7 +12,7 @@ import { InventoryFormModal } from './InventoryFormModal';
 import { MovementFormModal } from './MovementFormModal';
 
 export const ItemList: React.FC = () => {
-  const { isOwner } = useAuth();
+  const { isOwner, can } = useAuth();
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const [typeFilter, setTypeFilter] = useState<string>('all');
   // ?lowStock=1 (dashboard "View all" link) opens the list pre-filtered to low stock
@@ -49,14 +49,16 @@ export const ItemList: React.FC = () => {
           </p>
         </div>
 
-        {isOwner && (
+        {can('logProduction') && (
           <div style={{ display: 'flex', gap: '0.75rem' }}>
             <button onClick={() => setMovementModalItemId('general')} className="btn btn-secondary">
               <Plus size={16} /> Record Stock Movement
             </button>
-            <button onClick={() => setIsItemModalOpen(true)} className="btn btn-primary">
-              <Plus size={16} /> Add Catalog Item
-            </button>
+            {isOwner && (
+              <button onClick={() => setIsItemModalOpen(true)} className="btn btn-primary">
+                <Plus size={16} /> Add Catalog Item
+              </button>
+            )}
           </div>
         )}
       </div>

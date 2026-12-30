@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User } from '../types/domain';
 import * as authApi from '../api/auth';
+import { can as canDo, type Permission } from '../api/permissions';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   isOwner: boolean;
+  can: (permission: Permission) => boolean;
   isViewer: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -48,10 +50,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const isOwner = user?.role === 'owner';
+  const can = (permission: Permission) => canDo(user?.role, permission);
   const isViewer = user?.role === 'viewer';
 
   return (
-    <AuthContext.Provider value={{ user, loading, isOwner, isViewer, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, isOwner, can, isViewer, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

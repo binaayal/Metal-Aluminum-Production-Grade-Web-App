@@ -104,14 +104,14 @@ export const CreateUserSchema = z.object({
   name: z.string().min(2, 'Name is required'),
   email: z.string().email('Valid email is required'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
-  role: z.enum(['owner', 'viewer'])
+  role: z.enum(['owner', 'finance', 'staff', 'viewer'])
 });
 
 export type CreateUserInput = z.infer<typeof CreateUserSchema>;
 
 export const UpdateUserSchema = z.object({
   name: z.string().min(2).optional(),
-  role: z.enum(['owner', 'viewer']).optional(),
+  role: z.enum(['owner', 'finance', 'staff', 'viewer']).optional(),
   active: z.boolean().optional()
 });
 

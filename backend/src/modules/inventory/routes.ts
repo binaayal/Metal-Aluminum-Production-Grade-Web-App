@@ -1,14 +1,8 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { ForbiddenError } from '../../lib/errors.js';
+import { requirePermission } from '../../lib/permissions.js';
 import { parsePagination } from '../../lib/pagination.js';
 import * as inventoryService from './service.js';
-
-function requireOwner(request: FastifyRequest): void {
-  if (request.session.userRole !== 'owner') {
-    throw new ForbiddenError();
-  }
-}
 
 const CreateItemBody = z.object({
   name: z.string().min(2),
@@ -49,7 +43,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
 
   // POST /api/inventory/items — Owner only
   app.post('/api/inventory/items', async (request: FastifyRequest, reply: FastifyReply) => {
-    requireOwner(request);
+    requirePermission(request, 'manageOperations');
     const body = CreateItemBody.parse(request.body);
     const item = await inventoryService.createItem(body);
     return reply.code(201).send(item);
@@ -77,7 +71,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
 
   // POST /api/inventory/movements — Owner only
   app.post('/api/inventory/movements', async (request: FastifyRequest, reply: FastifyReply) => {
-    requireOwner(request);
+    requirePermission(request, 'logProduction');
     const body = RecordMovementBody.parse(request.body);
     const movement = await inventoryService.recordManualMovement({
       ...body,

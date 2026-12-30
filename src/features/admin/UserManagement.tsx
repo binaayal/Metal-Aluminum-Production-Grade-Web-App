@@ -7,6 +7,8 @@ import { RoleBadge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { ToastMessage } from '../../components/common/Toast';
 import { useAuth } from '../../context/AuthContext';
+import { ROLE_LABELS } from '../../api/permissions';
+import type { Role } from '../../types/domain';
 
 export const UserManagement: React.FC = () => {
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
@@ -16,7 +18,7 @@ export const UserManagement: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'owner' | 'viewer'>('viewer');
+  const [role, setRole] = useState<Role>('viewer');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -54,6 +56,16 @@ export const UserManagement: React.FC = () => {
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleRoleChange = async (userId: string, newRole: Role) => {
+    try {
+      await usersApi.updateUser(userId, { role: newRole });
+      await queryClient.invalidateQueries({ queryKey: ['users'] });
+      setToast({ id: Date.now().toString(), type: 'info', title: 'Role Updated', message: `Role changed to ${ROLE_LABELS[newRole]}. It applies on their next request.` });
+    } catch (err: any) {
+      setToast({ id: Date.now().toString(), type: 'error', title: 'Update Failed', message: err.message || 'Failed to change role' });
     }
   };
 
@@ -119,7 +131,23 @@ export const UserManagement: React.FC = () => {
                     <td style={{ fontWeight: 600 }}>{u.name}</td>
                     <td>{u.email}</td>
                     <td>
-                      <RoleBadge role={u.role} />
+                      {u.id === currentUser?.id ? (
+                        <RoleBadge role={u.role} />
+                      ) : (
+                        <select
+                          className="form-select"
+                          aria-label={`Role for ${u.email}`}
+                          value={u.role}
+                          onChange={(e) => handleRoleChange(u.id, e.target.value as Role)}
+                          style={{ width: '130px', padding: '0.25rem 0.5rem', fontSize: '0.8125rem' }}
+                        >
+                          {(Object.keys(ROLE_LABELS) as Role[]).map((r) => (
+                            <option key={r} value={r}>
+                              {ROLE_LABELS[r]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </td>
                     <td>
                       {u.active ? (
@@ -203,8 +231,10 @@ export const UserManagement: React.FC = () => {
                 value={role}
                 onChange={(e) => setRole(e.target.value as any)}
               >
-                <option value="owner">Owner (Full create/read/update permissions across all modules)</option>
-                <option value="viewer">Viewer (Read-only dashboard & detail views access)</option>
+                <option value="owner">Owner (everything, including users, orders, jobs and finance)</option>
+                <option value="finance">Finance (money in/out, transfers, approvals; not their own)</option>
+                <option value="staff">Staff (log production runs and stock; submit expenses for approval)</option>
+                <option value="viewer">Viewer (read-only operations screens)</option>
               </select>
             </div>
 

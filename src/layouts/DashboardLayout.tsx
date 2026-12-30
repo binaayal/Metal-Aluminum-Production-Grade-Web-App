@@ -1,24 +1,22 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  BarChart3,
-  Boxes,
-  Factory,
-  Hammer,
-  LayoutDashboard,
-  LogOut,
-  RefreshCw,
-  ShieldAlert,
-  ShoppingBag,
-  Users
-} from 'lucide-react';
+import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ROLE_LABELS } from '../api/permissions';
+import type { Role } from '../types/domain';
+
+const ROLE_HINTS: Record<Role, string> = {
+  owner: 'You can create, edit, approve and manage users.',
+  finance: 'You can record money in and out and approve others\' entries.',
+  staff: 'You can log production and stock, and submit expenses.',
+  viewer: 'Write forms & edit buttons are restricted.'
+};
 import { RoleBadge } from '../components/common/Badge';
 import { Toast, ToastMessage } from '../components/common/Toast';
 
 export const DashboardLayout: React.FC = () => {
-  const { user, isOwner, logout } = useAuth();
+  const { user, isOwner, can, logout } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -180,6 +178,24 @@ export const DashboardLayout: React.FC = () => {
             <span>Trend Analytics</span>
           </NavLink>
 
+          {can('addExpense') && (
+            <>
+              <div style={{ padding: '1rem 0.75rem 0.5rem 0.75rem', fontSize: '0.6875rem', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                Finance
+              </div>
+              {can('viewFinance') && (
+                <NavLink
+                  to="/finance/accounts"
+                  className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
+                >
+                  <Wallet size={18} />
+                  <span>Accounts &amp; Transfers</span>
+                </NavLink>
+              )}
+            </>
+          )}
+
           {isOwner && (
             <>
               <div style={{ padding: '1rem 0.75rem 0.5rem 0.75rem', fontSize: '0.6875rem', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
@@ -199,10 +215,10 @@ export const DashboardLayout: React.FC = () => {
           <div style={{ marginTop: 'auto', padding: '1rem 0.75rem', borderTop: '1px solid var(--border-color)', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: isOwner ? '#fbbf24' : '#94a3b8', fontWeight: 600 }}>
               <ShieldAlert size={14} />
-              {isOwner ? 'Owner Mode (Full Write)' : 'Viewer Mode (Read-Only)'}
+              {user ? `${ROLE_LABELS[user.role]} Mode` : ''}
             </div>
             <div style={{ marginTop: '0.25rem', fontSize: '0.6875rem', color: 'var(--text-dim)' }}>
-              {isOwner ? 'You can create, edit and log production.' : 'Write forms & edit buttons are restricted.'}
+              {user ? ROLE_HINTS[user.role] : ''}
             </div>
           </div>
         </aside>

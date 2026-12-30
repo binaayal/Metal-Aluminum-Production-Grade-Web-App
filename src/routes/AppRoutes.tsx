@@ -12,6 +12,7 @@ import { OrderList } from '../features/orders/OrderList';
 import { OrderDetail } from '../features/orders/OrderDetail';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { UserManagement } from '../features/admin/UserManagement';
+import { AccountsPage } from '../features/finance/AccountsPage';
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -34,6 +35,14 @@ export const AppRoutes: React.FC = () => {
         <Route path="orders" element={<OrderList />} />
         <Route path="orders/:orderId" element={<OrderDetail />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route
+          path="finance/accounts"
+          element={
+            <RequireAuth permission="viewFinance">
+              <AccountsPage />
+            </RequireAuth>
+          }
+        />
 
         <Route
           path="admin/users"

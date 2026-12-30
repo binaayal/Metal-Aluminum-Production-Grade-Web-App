@@ -1,14 +1,8 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { ForbiddenError } from '../../lib/errors.js';
+import { requirePermission } from '../../lib/permissions.js';
 import { parsePagination } from '../../lib/pagination.js';
 import * as orderService from './service.js';
-
-function requireOwner(request: FastifyRequest): void {
-  if (request.session.userRole !== 'owner') {
-    throw new ForbiddenError();
-  }
-}
 
 const CreateCustomerBody = z.object({
   name: z.string().min(2),
@@ -43,7 +37,7 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
 
   // POST /api/orders/customers — Owner only
   app.post('/api/orders/customers', async (request: FastifyRequest, reply: FastifyReply) => {
-    requireOwner(request);
+    requirePermission(request, 'manageOperations');
     const body = CreateCustomerBody.parse(request.body);
     const customer = await orderService.createCustomer(body);
     return reply.code(201).send(customer);
@@ -68,7 +62,7 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
 
   // POST /api/orders — Owner only
   app.post('/api/orders', async (request: FastifyRequest, reply: FastifyReply) => {
-    requireOwner(request);
+    requirePermission(request, 'manageOperations');
     const body = CreateOrderBody.parse(request.body);
     const order = await orderService.createOrder({
       ...body,
@@ -85,7 +79,7 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
 
   // PATCH /api/orders/:id — Owner only
   app.patch<{ Params: { id: string } }>('/api/orders/:id', async (request, reply) => {
-    requireOwner(request);
+    requirePermission(request, 'manageOperations');
     const body = UpdateOrderBody.parse(request.body);
     const order = await orderService.updateOrderStatus(request.params.id, body, request.session.userId!);
     return reply.send(order);

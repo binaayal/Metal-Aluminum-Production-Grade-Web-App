@@ -14,7 +14,7 @@ import { JobStatus } from '../../types/domain';
 export const JobDetail: React.FC = () => {
   const { jobId } = useParams<{ jobId: string }>();
   const navigate = useNavigate();
-  const { isOwner } = useAuth();
+  const { isOwner, can } = useAuth();
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
 
   const [isRunModalOpen, setIsRunModalOpen] = useState(false);
@@ -119,13 +119,13 @@ export const JobDetail: React.FC = () => {
           </div>
 
           {/* Owner Lifecycle Actions */}
-          {isOwner && (
+          {can('logProduction') && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'flex-end' }}>
               <button onClick={() => setIsRunModalOpen(true)} className="btn btn-primary">
                 <Plus size={16} /> Log Production Run
               </button>
 
-              <div style={{ display: 'flex', gap: '0.375rem', marginTop: '0.25rem' }}>
+              {isOwner && <div style={{ display: 'flex', gap: '0.375rem', marginTop: '0.25rem' }}>
                 {job.status === 'Pending' && (
                   <button onClick={() => handleStatusChange('In Progress')} disabled={updatingStatus} className="btn btn-secondary" style={{ fontSize: '0.75rem' }}>
                     Start Job
@@ -151,7 +151,7 @@ export const JobDetail: React.FC = () => {
                     Cancel Job
                   </button>
                 )}
-              </div>
+              </div>}
             </div>
           )}
         </div>
@@ -185,7 +185,7 @@ export const JobDetail: React.FC = () => {
 
         {!job.productionRuns || job.productionRuns.length === 0 ? (
           <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-            No work sessions logged yet against this job. {isOwner ? 'Click "Log Production Run" above to record output.' : ''}
+            No work sessions logged yet against this job. {can('logProduction') ? 'Click "Log Production Run" above to record output.' : ''}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>

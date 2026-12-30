@@ -11,7 +11,7 @@ import { MovementFormModal } from './MovementFormModal';
 export const ItemDetail: React.FC = () => {
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
-  const { isOwner } = useAuth();
+  const { can } = useAuth();
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const [isMovementModalOpen, setIsMovementModalOpen] = useState(false);
   const queryClient = useQueryClient();
@@ -95,7 +95,7 @@ export const ItemDetail: React.FC = () => {
             </div>
           </div>
 
-          {isOwner && (
+          {can('logProduction') && (
             <button onClick={() => setIsMovementModalOpen(true)} className="btn btn-primary">
               <Plus size={16} /> Record Movement for this Item
             </button>
