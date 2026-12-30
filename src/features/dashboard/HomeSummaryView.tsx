@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarClock,
   CheckCircle2,
   Clock,
   Hammer,
@@ -47,6 +48,7 @@ export const HomeSummaryView: React.FC = () => {
   const activeJobs = (jobsData?.items || []).filter((j) => j.status !== 'Completed' && j.status !== 'Cancelled');
   const lowStockCount = summary?.lowStockCount ?? 0;
   const orderCounts = summary?.orders;
+  const dueOrders = summary?.dueOrders || [];
   const fulfillmentRate = orderCounts && orderCounts.nonCancelled > 0 ? (orderCounts.fulfilled / orderCounts.nonCancelled) * 100 : null;
 
   return (
@@ -101,8 +103,8 @@ export const HomeSummaryView: React.FC = () => {
           <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.5rem' }}>
             {summaryLoading ? '...' : orderCounts?.active ?? 0}
           </div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
-            Customer delivery commitments
+          <div style={{ fontSize: '0.75rem', color: orderCounts?.overdue ? '#f87171' : 'var(--text-dim)', marginTop: '0.25rem' }}>
+            {orderCounts?.overdue ?? 0} overdue | {orderCounts?.dueSoon ?? 0} due within 7 days
           </div>
         </div>
 
@@ -120,6 +122,64 @@ export const HomeSummaryView: React.FC = () => {
             {orderCounts?.fulfilled ?? 0} of {orderCounts?.nonCancelled ?? 0} orders fulfilled
           </div>
         </div>
+      </div>
+
+      {/* Orders Due Soon / Overdue (FR-5.1) */}
+      <div className="glass-panel" style={{ padding: '1.5rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <CalendarClock size={20} color={orderCounts?.overdue ? '#f87171' : '#fbbf24'} />
+            <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)' }}>Orders Due Soon &amp; Overdue</h2>
+          </div>
+          <Link to="/orders" className="btn btn-ghost" style={{ fontSize: '0.8125rem', gap: '0.25rem' }}>
+            All Orders <ArrowRight size={14} />
+          </Link>
+        </div>
+
+        {summaryLoading ? (
+          <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading orders...</div>
+        ) : dueOrders.length === 0 ? (
+          <div style={{ padding: '1rem', color: '#34d399', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem' }}>
+            <CheckCircle2 size={18} /> No active orders are overdue or due in the next 7 days.
+          </div>
+        ) : (
+          <div className="data-table-container">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Status</th>
+                  <th>Requested Delivery</th>
+                  <th>Due</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {dueOrders.map((order) => (
+                  <tr key={order.id}>
+                    <td style={{ fontWeight: 600 }}>{order.customerName}</td>
+                    <td>
+                      <StatusBadge status={order.status} />
+                    </td>
+                    <td>{order.requestedDeliveryDate}</td>
+                    <td>
+                      {order.overdue ? (
+                        <span className="badge badge-cancelled">Overdue</span>
+                      ) : (
+                        <span className="badge badge-pending">Due soon</span>
+                      )}
+                    </td>
+                    <td>
+                      <Link to={`/orders/${order.id}`} className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}>
+                        View
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Main Grid: Low Stock Alert Banner & Active Jobs */}

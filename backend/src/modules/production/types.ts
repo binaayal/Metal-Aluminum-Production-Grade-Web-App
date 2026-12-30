@@ -15,6 +15,16 @@ export interface JobResponse {
   createdAt: string;
   updatedAt: string;
   productionRuns?: ProductionRunResponse[];
+  statusHistory?: StatusEventResponse[];
+}
+
+/** One lifecycle transition; changedBy is null for events backfilled from before the audit log. */
+export interface StatusEventResponse {
+  fromStatus: string | null;
+  toStatus: string;
+  changedBy: string | null;
+  changedByName: string | null;
+  changedAt: string;
 }
 
 export interface ProductionRunResponse {

@@ -43,7 +43,7 @@ export async function getProductionReport(params: {
   to?: string;
   groupBy?: string;
   filterBy?: string; // finishedGoodId
-}): Promise<{ series: Array<{ period: string; unitsProduced: number; jobsCompleted: number; avgCompletionDays: number }> }> {
+}): Promise<{ series: Array<{ period: string; unitsProduced: number; jobsCompleted: number; avgCompletionDays: number; onHoldCount: number }> }> {
   const groupBy = (params.groupBy || 'day') as GroupBy;
   const trunc = getDateTrunc(groupBy);
 
@@ -64,35 +64,63 @@ export async function getProductionReport(params: {
     ORDER BY period ASC
   `;
 
+  // Completion time comes from the status log, not updated_at (which any later edit moves)
   const jobsResult = await prisma.$queryRaw<Array<{ period: Date; jobs_completed: bigint; avg_days: number | null }>>`
-    SELECT date_trunc(${trunc}, j.updated_at) as period,
+    SELECT date_trunc(${trunc}, c.completed_at) as period,
            COUNT(*) as jobs_completed,
-           AVG(EXTRACT(EPOCH FROM (j.updated_at - j.created_at)) / 86400) as avg_days
+           AVG(EXTRACT(EPOCH FROM (c.completed_at - j.created_at)) / 86400) as avg_days
     FROM production.jobs j
+    JOIN LATERAL (
+      SELECT MAX(e.changed_at) AS completed_at
+      FROM production.job_status_events e
+      WHERE e.job_id = j.id AND e.to_status = 'Completed'
+    ) c ON c.completed_at IS NOT NULL
     WHERE j.status = 'Completed'
-      AND j.updated_at >= ${fromDate}
-      AND j.updated_at <= ${toDate}
+      AND c.completed_at >= ${fromDate}
+      AND c.completed_at <= ${toDate}
+      ${params.filterBy ? Prisma.sql`AND j.finished_good_id = ${params.filterBy}::uuid` : Prisma.empty}
+    GROUP BY period
+    ORDER BY period ASC
+  `;
+
+  // On Hold frequency (FR-6.1): how often jobs were put on hold in each period
+  const onHoldResult = await prisma.$queryRaw<Array<{ period: Date; on_hold_count: bigint }>>`
+    SELECT date_trunc(${trunc}, e.changed_at) as period,
+           COUNT(*) as on_hold_count
+    FROM production.job_status_events e
+    JOIN production.jobs j ON j.id = e.job_id
+    WHERE e.to_status = 'On Hold'
+      AND e.changed_at >= ${fromDate}
+      AND e.changed_at <= ${toDate}
       ${params.filterBy ? Prisma.sql`AND j.finished_good_id = ${params.filterBy}::uuid` : Prisma.empty}
     GROUP BY period
     ORDER BY period ASC
   `;
 
   // Merge results by period
-  const periodMap = new Map<string, { unitsProduced: number; jobsCompleted: number; avgCompletionDays: number }>();
+  const periodMap = new Map<string, { unitsProduced: number; jobsCompleted: number; avgCompletionDays: number; onHoldCount: number }>();
+  const entry = (period: Date) => {
+    const p = formatPeriod(period, groupBy);
+    let existing = periodMap.get(p);
+    if (!existing) {
+      existing = { unitsProduced: 0, jobsCompleted: 0, avgCompletionDays: 0, onHoldCount: 0 };
+      periodMap.set(p, existing);
+    }
+    return existing;
+  };
 
   for (const row of runsResult) {
-    const p = formatPeriod(row.period, groupBy);
-    const existing = periodMap.get(p) || { unitsProduced: 0, jobsCompleted: 0, avgCompletionDays: 0 };
-    existing.unitsProduced = Number(row.units_produced);
-    periodMap.set(p, existing);
+    entry(row.period).unitsProduced = Number(row.units_produced);
   }
 
   for (const row of jobsResult) {
-    const p = formatPeriod(row.period, groupBy);
-    const existing = periodMap.get(p) || { unitsProduced: 0, jobsCompleted: 0, avgCompletionDays: 0 };
+    const existing = entry(row.period);
     existing.jobsCompleted = Number(row.jobs_completed);
     existing.avgCompletionDays = Math.round((row.avg_days || 0) * 10) / 10;
-    periodMap.set(p, existing);
+  }
+
+  for (const row of onHoldResult) {
+    entry(row.period).onHoldCount = Number(row.on_hold_count);
   }
 
   const series = Array.from(periodMap.entries())
@@ -151,7 +179,7 @@ export async function getOrdersReport(params: {
   to?: string;
   groupBy?: string;
   customerId?: string;
-}): Promise<{ series: Array<{ period: string; orderCount: number; onTimeRate: number; cancelledCount: number }> }> {
+}): Promise<{ series: Array<{ period: string; orderCount: number; onTimeRate: number | null; cancelledCount: number }> }> {
   const groupBy = (params.groupBy || 'day') as GroupBy;
   const trunc = getDateTrunc(groupBy);
 
@@ -167,10 +195,16 @@ export async function getOrdersReport(params: {
   }>>`
     SELECT date_trunc(${trunc}, o.created_at) as period,
            COUNT(*) as order_count,
-           COUNT(CASE WHEN o.status = 'Fulfilled' AND o.updated_at <= o.requested_delivery_date THEN 1 END) as on_time_count,
+           COUNT(CASE WHEN o.status = 'Fulfilled' AND f.fulfilled_at::date <= o.requested_delivery_date THEN 1 END) as on_time_count,
            COUNT(CASE WHEN o.status = 'Fulfilled' THEN 1 END) as fulfilled_count,
            COUNT(CASE WHEN o.status = 'Cancelled' THEN 1 END) as cancelled_count
     FROM orders.orders o
+    -- FR-6.3: on time = actually fulfilled (per the status log) on or before the requested date
+    LEFT JOIN LATERAL (
+      SELECT MAX(e.changed_at) AS fulfilled_at
+      FROM orders.order_status_events e
+      WHERE e.order_id = o.id AND e.to_status = 'Fulfilled'
+    ) f ON true
     WHERE o.created_at >= ${fromDate}
       AND o.created_at <= ${toDate}
       ${params.customerId ? Prisma.sql`AND o.customer_id = ${params.customerId}::uuid` : Prisma.empty}
@@ -184,7 +218,8 @@ export async function getOrdersReport(params: {
     return {
       period: formatPeriod(row.period, groupBy),
       orderCount: Number(row.order_count),
-      onTimeRate: fulfilled > 0 ? Math.round((onTime / fulfilled) * 100) : 0,
+      // null, not 0, when nothing was fulfilled — "no data" is not a 0% on-time rate
+      onTimeRate: fulfilled > 0 ? Math.round((onTime / fulfilled) * 100) : null,
       cancelledCount: Number(row.cancelled_count),
     };
   });
@@ -194,24 +229,41 @@ export async function getOrdersReport(params: {
 
 // ── Dashboard Summary ───────────────────────────────────
 
+/** Active orders whose requested delivery date is within this many days count as due soon. */
+const DUE_SOON_DAYS = 7;
+const DUE_ORDERS_PREVIEW = 10;
+
 /**
  * Point-in-time counts for the dashboard KPI cards (FR-5.1), computed over all
- * records rather than a single page of list results.
+ * records rather than a single page of list results, plus the most urgent
+ * active orders (overdue first, then soonest due).
  */
 export async function getSummary(): Promise<{
   jobs: { pending: number; inProgress: number; onHold: number };
-  orders: { active: number; fulfilled: number; nonCancelled: number };
+  orders: { active: number; fulfilled: number; nonCancelled: number; overdue: number; dueSoon: number };
+  dueOrders: Array<{ id: string; customerName: string; status: string; requestedDeliveryDate: string; overdue: boolean }>;
   lowStockCount: number;
 }> {
-  const [jobGroups, orderGroups, lowStock] = await Promise.all([
+  const [jobGroups, orderGroups, lowStock, dueRows] = await Promise.all([
     prisma.job.groupBy({ by: ['status'], _count: { _all: true } }),
     prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
     getItemsBelowThreshold(),
+    // Dates compare against the database's CURRENT_DATE so "today" is one clock for everyone
+    prisma.$queryRaw<Array<{ id: string; customer_name: string; status: string; requested_delivery_date: Date; overdue: boolean }>>`
+      SELECT o.id, c.name AS customer_name, o.status::text AS status, o.requested_delivery_date,
+             (o.requested_delivery_date < CURRENT_DATE) AS overdue
+      FROM orders.orders o
+      JOIN orders.customers c ON c.id = o.customer_id
+      WHERE o.status NOT IN ('Fulfilled', 'Cancelled')
+        AND o.requested_delivery_date <= CURRENT_DATE + ${DUE_SOON_DAYS}::int
+      ORDER BY o.requested_delivery_date ASC, o.created_at ASC
+    `,
   ]);
 
   const jobCount = (status: string) => jobGroups.find((g) => g.status === status)?._count._all || 0;
   const orderCount = (status: string) => orderGroups.find((g) => g.status === status)?._count._all || 0;
   const totalOrders = orderGroups.reduce((sum, g) => sum + g._count._all, 0);
+  const overdue = dueRows.filter((r) => r.overdue).length;
 
   return {
     jobs: {
@@ -223,7 +275,16 @@ export async function getSummary(): Promise<{
       active: totalOrders - orderCount('Fulfilled') - orderCount('Cancelled'),
       fulfilled: orderCount('Fulfilled'),
       nonCancelled: totalOrders - orderCount('Cancelled'),
+      overdue,
+      dueSoon: dueRows.length - overdue,
     },
+    dueOrders: dueRows.slice(0, DUE_ORDERS_PREVIEW).map((r) => ({
+      id: r.id,
+      customerName: r.customer_name,
+      status: r.status,
+      requestedDeliveryDate: r.requested_delivery_date.toISOString().split('T')[0],
+      overdue: r.overdue,
+    })),
     lowStockCount: lowStock.length,
   };
 }

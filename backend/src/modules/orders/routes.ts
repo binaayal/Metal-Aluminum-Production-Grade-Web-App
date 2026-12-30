@@ -87,7 +87,7 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
   app.patch<{ Params: { id: string } }>('/api/orders/:id', async (request, reply) => {
     requireOwner(request);
     const body = UpdateOrderBody.parse(request.body);
-    const order = await orderService.updateOrderStatus(request.params.id, body);
+    const order = await orderService.updateOrderStatus(request.params.id, body, request.session.userId!);
     return reply.send(order);
   });
 }

@@ -288,6 +288,7 @@ Key design choices:
 
 - **Optimistic concurrency control** via `version` columns on `jobs` and `orders`.
 - **Append-only inventory** — `stock_movements` is an immutable audit trail; current stock = `SUM(movements)`, and it can never go below zero (checked under a row lock).
+- **Status audit trail (NFR-2.3)** — every job and order status change is appended to `production.job_status_events` / `orders.order_status_events` (from, to, actor, time) in the same transaction as the change, and shown as a timeline on the detail pages. Reports use these timestamps: on-time delivery compares the actual Fulfilled time to the requested date, and completion time uses the actual Completed time. Rows that existed before the log were backfilled with their creation event and, if they had moved on, their current status with an unknown actor.
 - **Sign rules enforced by the database** — a `CHECK` constraint requires receipts > 0, consumption/shipments < 0, adjustments ≠ 0.
 - **Versioned migrations** — schema changes go through `prisma/migrations/`; `0_init` is the baseline matching the original `db push` schema.
 - **Soft-referenced cross-module FKs** — e.g., `jobs.order_id → orders.id` for display, not for automatic status propagation.
@@ -366,9 +367,9 @@ All API routes are prefixed with `/api`. The backend runs on port `4000` by defa
 | POST   | `/api/users`                          | Users      | Owner   |
 | PATCH  | `/api/users/:id`                      | Users      | Owner   |
 
-**List endpoints** (`jobs`, `items`, `orders`) accept `limit` (default 50, max 200) and `offset`, return `{ items, total }`, and take a case-insensitive `search` parameter: jobs match description, customer, or finished good; items match name; orders match customer name.
+**List endpoints** (`jobs`, `items`, `orders`) accept `limit` (default 50, max 200) and `offset`, return `{ items, total }`, and take a case-insensitive `search` parameter: jobs match description, customer, or finished good; items match name; orders match customer name. Jobs and orders also accept `from`/`to` (created-at range) and `status`; jobs accept `orderId`. Low-stock items (`belowThreshold=true`) are sorted most critical first; a threshold of `0` turns alerts off for that item.
 
-**Report endpoints** accept `from`, `to` (default: last 30 days), and `groupBy` (`day` | `week` | `month`), plus `filterBy` (finished good ID) for production, `itemId` for inventory, and `customerId` for orders. `/api/reports/summary` returns the dashboard KPI counts across all records.
+**Report endpoints** accept `from`, `to` (default: last 30 days), and `groupBy` (`day` | `week` | `month`), plus `filterBy` (finished good ID) for production, `itemId` for inventory, and `customerId` for orders. `/api/reports/summary` returns the dashboard KPI counts across all records plus the active orders that are overdue or due within 7 days. Job and order detail responses include `statusHistory`.
 
 Errors use one envelope: `{ "error": { "code", "message", "fields"? } }`. Updates to jobs and orders require the current `version` and return `409 CONFLICT` if someone else changed the record first.
 

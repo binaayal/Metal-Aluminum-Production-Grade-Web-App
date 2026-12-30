@@ -58,7 +58,16 @@ function toOrderResponse(order: any): OrderResponse {
       quantity: li.quantity,
       specNotes: li.specNotes || null,
     })),
-    linkedJobsCount: order._count?.jobs ?? order.jobs?.length ?? 0,
+    linkedJobsCount: order._count?.jobs ?? 0,
+    ...(order.statusEvents && {
+      statusHistory: order.statusEvents.map((e: any) => ({
+        fromStatus: e.fromStatus ? formatOrderStatus(e.fromStatus) : null,
+        toStatus: formatOrderStatus(e.toStatus),
+        changedBy: e.changedBy,
+        changedByName: e.changer?.name ?? null,
+        changedAt: e.changedAt.toISOString(),
+      })),
+    }),
   };
 }
 
@@ -148,7 +157,10 @@ export async function findOrderById(id: string): Promise<OrderResponse | null> {
     where: { id },
     include: {
       ...orderInclude,
-      jobs: true,
+      statusEvents: {
+        include: { changer: { select: { name: true } } },
+        orderBy: { changedAt: 'asc' },
+      },
     },
   });
 
@@ -168,6 +180,7 @@ export async function createOrder(data: {
       createdBy: data.createdBy,
       status: 'Received',
       requestedDeliveryDate: new Date(data.requestedDeliveryDate),
+      statusEvents: { create: { toStatus: 'Received', changedBy: data.createdBy } },
       lineItems: {
         create: data.lineItems.map((li) => ({
           finishedGoodId: li.finishedGoodId,
@@ -184,34 +197,37 @@ export async function createOrder(data: {
 
 /**
  * Update order status with optimistic locking (NFR-4.1).
- * Returns null if version conflict.
+ * Returns null if version conflict. A status change is logged to
+ * order_status_events in the same transaction (NFR-2.3).
  */
 export async function updateOrder(
   id: string,
   data: { status?: string },
-  expectedVersion: number
+  expectedVersion: number,
+  actorId: string
 ): Promise<OrderResponse | null> {
-  const updateData: Prisma.OrderUpdateInput = {
-    version: { increment: 1 },
-  };
+  const newStatus = data.status ? parseOrderStatus(data.status) : undefined;
 
-  if (data.status) {
-    updateData.status = parseOrderStatus(data.status);
-  }
+  return prisma.$transaction(async (tx) => {
+    // The version check below guarantees this is the state being replaced
+    const before = await tx.order.findUnique({ where: { id }, select: { status: true, version: true } });
+    if (!before || before.version !== expectedVersion) return null;
 
-  try {
-    const order = await prisma.order.update({
+    const result = await tx.order.updateMany({
       where: { id, version: expectedVersion },
-      data: updateData,
-      include: orderInclude,
+      data: { version: { increment: 1 }, ...(newStatus && { status: newStatus }) },
     });
-    return toOrderResponse(order);
-  } catch (err: any) {
-    if (err.code === 'P2025') {
-      return null;
+    if (result.count === 0) return null;
+
+    if (newStatus && newStatus !== before.status) {
+      await tx.orderStatusEvent.create({
+        data: { orderId: id, fromStatus: before.status, toStatus: newStatus, changedBy: actorId },
+      });
     }
-    throw err;
-  }
+
+    const order = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
+    return toOrderResponse(order);
+  });
 }
 
 /**

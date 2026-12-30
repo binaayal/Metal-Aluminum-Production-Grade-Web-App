@@ -52,7 +52,8 @@ export async function createOrder(data: {
  */
 export async function updateOrderStatus(
   orderId: string,
-  data: { status?: string; version: number }
+  data: { status?: string; version: number },
+  actorId: string
 ): Promise<OrderResponse> {
   const existing = await repo.findOrderById(orderId);
   if (!existing) {
@@ -60,7 +61,7 @@ export async function updateOrderStatus(
   }
 
   const { version, ...updateData } = data;
-  const result = await repo.updateOrder(orderId, updateData, version);
+  const result = await repo.updateOrder(orderId, updateData, version, actorId);
 
   if (!result) {
     throw new ConflictError(

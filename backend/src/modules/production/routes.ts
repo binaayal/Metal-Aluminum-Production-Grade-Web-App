@@ -73,7 +73,7 @@ export async function registerProductionRoutes(app: FastifyInstance): Promise<vo
   app.patch<{ Params: { id: string } }>('/api/production/jobs/:id', async (request, reply) => {
     requireOwner(request);
     const body = UpdateJobBody.parse(request.body);
-    const job = await productionService.updateJob(request.params.id, body);
+    const job = await productionService.updateJob(request.params.id, body, request.session.userId!);
     return reply.send(job);
   });
 

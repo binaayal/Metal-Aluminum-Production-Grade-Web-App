@@ -27,4 +27,14 @@ export interface OrderResponse {
   updatedAt: string;
   lineItems: OrderLineItemResponse[];
   linkedJobsCount: number;
+  statusHistory?: OrderStatusEventResponse[];
+}
+
+/** One lifecycle transition; changedBy is null for events backfilled from before the audit log. */
+export interface OrderStatusEventResponse {
+  fromStatus: string | null;
+  toStatus: string;
+  changedBy: string | null;
+  changedByName: string | null;
+  changedAt: string;
 }

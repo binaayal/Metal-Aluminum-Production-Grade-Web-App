@@ -46,7 +46,8 @@ export async function createJob(data: {
  */
 export async function updateJob(
   id: string,
-  data: { status?: string; description?: string; targetCompletionDate?: string; version: number }
+  data: { status?: string; description?: string; targetCompletionDate?: string; version: number },
+  actorId: string
 ): Promise<JobResponse> {
   // Verify job exists
   const existing = await repo.findJobById(id);
@@ -55,7 +56,7 @@ export async function updateJob(
   }
 
   const { version, ...updateData } = data;
-  const result = await repo.updateJob(id, updateData, version);
+  const result = await repo.updateJob(id, updateData, version, actorId);
 
   if (!result) {
     throw new ConflictError(
@@ -143,6 +144,7 @@ export async function logProductionRun(
         where: { id: jobId },
         data: { status: 'InProgress', version: { increment: 1 } },
       });
+      await repo.recordStatusEvent(tx, jobId, 'Pending', 'InProgress', loggedBy);
     }
 
     return run;

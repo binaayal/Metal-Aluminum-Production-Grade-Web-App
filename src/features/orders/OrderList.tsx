@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import { ToastMessage } from '../../components/common/Toast';
 import { Pagination } from '../../components/common/Pagination';
+import { DateRangeFilter } from '../../components/common/DateRangeFilter';
 import { invalidateAfter } from '../../api/invalidation';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { OrderFormModal } from './OrderFormModal';
@@ -16,6 +17,7 @@ export const OrderList: React.FC = () => {
   const queryClient = useQueryClient();
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [created, setCreated] = useState({ from: '', to: '' });
   const [search, setSearch] = useState<string>('');
   const [page, setPage] = useState(0);
   const debouncedSearch = useDebouncedValue(search.trim());
@@ -23,8 +25,8 @@ export const OrderList: React.FC = () => {
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['orders', statusFilter, debouncedSearch, page],
-    queryFn: () => ordersApi.getOrders({ status: statusFilter, search: debouncedSearch, page }),
+    queryKey: ['orders', statusFilter, debouncedSearch, created, page],
+    queryFn: () => ordersApi.getOrders({ status: statusFilter, search: debouncedSearch, from: created.from, to: created.to, page }),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     refetchOnWindowFocus: false
@@ -65,6 +67,8 @@ export const OrderList: React.FC = () => {
             style={{ width: '100%' }}
           />
         </div>
+
+        <DateRangeFilter label="Created:" from={created.from} to={created.to} onChange={(r) => { setCreated(r); setPage(0); }} />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>Status:</span>

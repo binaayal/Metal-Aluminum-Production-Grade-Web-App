@@ -51,6 +51,16 @@ export interface Job {
   createdAt: string;
   updatedAt: string;
   productionRuns?: ProductionRun[];
+  statusHistory?: StatusEvent[];
+}
+
+/** One lifecycle transition from the audit log; changedBy is null for pre-log backfilled events. */
+export interface StatusEvent {
+  fromStatus: string | null;
+  toStatus: string;
+  changedBy: string | null;
+  changedByName: string | null;
+  changedAt: string;
 }
 
 export type ItemType = 'raw_material' | 'finished_good';
@@ -111,6 +121,7 @@ export interface Order {
   updatedAt: string;
   lineItems: OrderLineItem[];
   linkedJobsCount?: number;
+  statusHistory?: StatusEvent[];
 }
 
 // Analytics / Trend Reporting types
@@ -124,6 +135,7 @@ export interface ProductionReportSeries {
   unitsProduced: number;
   jobsCompleted: number;
   avgCompletionDays: number;
+  onHoldCount: number;
 }
 
 export interface InventoryReportSeries {
@@ -136,12 +148,21 @@ export interface InventoryReportSeries {
 export interface OrderReportSeries {
   period: string;
   orderCount: number;
-  onTimeRate: number; // Percentage 0-100
+  onTimeRate: number | null; // Percentage 0-100; null when nothing was fulfilled in the period
   cancelledCount: number;
+}
+
+export interface DueOrder {
+  id: string;
+  customerName: string;
+  status: OrderStatus;
+  requestedDeliveryDate: string;
+  overdue: boolean;
 }
 
 export interface DashboardSummary {
   jobs: { pending: number; inProgress: number; onHold: number };
-  orders: { active: number; fulfilled: number; nonCancelled: number };
+  orders: { active: number; fulfilled: number; nonCancelled: number; overdue: number; dueSoon: number };
+  dueOrders: DueOrder[];
   lowStockCount: number;
 }

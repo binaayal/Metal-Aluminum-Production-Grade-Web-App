@@ -108,6 +108,15 @@ describe('job listing', () => {
     expect(await ids(`${tag.toLowerCase()} fabrication`)).toEqual([byCustomer.id]);
   });
 
+  it('filters by created date range (FR-5.2)', async () => {
+    const job = (await newJob()).body;
+    const created = Date.parse(job.createdAt);
+    const ids = async (from: number, to: number) =>
+      (await api('GET', `/api/production/jobs?limit=200&from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}`)).body.items.map((j: any) => j.id);
+    expect(await ids(created - 60_000, created + 60_000)).toContain(job.id);
+    expect(await ids(created + 60_000, created + 120_000)).not.toContain(job.id);
+  });
+
   it('reports the same produced quantity in the list as in the detail view', async () => {
     const job = (await newJob()).body;
     await logRun(job.id, 7, []);

@@ -3,11 +3,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle, Clock, Hammer, ShoppingBag, Truck } from 'lucide-react';
 import * as ordersApi from '../../api/orders';
+import * as productionApi from '../../api/production';
 import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import { ToastMessage } from '../../components/common/Toast';
 import { OrderStatus } from '../../types/domain';
+import { StatusTimeline } from '../../components/common/StatusTimeline';
 
 export const OrderDetail: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
@@ -25,6 +27,15 @@ export const OrderDetail: React.FC = () => {
     staleTime: 30_000,
     refetchOnWindowFocus: false
   });
+
+  const { data: jobsData, isLoading: jobsLoading } = useQuery({
+    queryKey: ['jobs', 'by-order', orderId],
+    queryFn: () => productionApi.getJobs({ orderId }),
+    enabled: !!orderId,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false
+  });
+  const linkedJobs = jobsData?.items || [];
 
   const handleStatusChange = async (newStatus: OrderStatus) => {
     if (!order) return;
@@ -172,20 +183,53 @@ export const OrderDetail: React.FC = () => {
         )}
       </div>
 
-      {/* Linked Production Jobs Note */}
+      {/* Linked Production Jobs (FR-4.3) */}
       <div className="glass-panel" style={{ padding: '1.5rem' }}>
         <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <Hammer size={18} color="#38bdf8" /> Linked Production Jobs (§2.4 Decision 2)
+          <Hammer size={18} color="#38bdf8" /> Linked Production Jobs
         </h2>
-        <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
-          Order lifecycle and Job lifecycles are manually decoupled. Completing a job does not automatically trigger order status updates.
+        <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
+          Order and job lifecycles are decoupled (§2.4): completing a job does not change this order's status.
         </p>
-        <div style={{ marginTop: '1rem' }}>
-          <Link to="/production" className="btn btn-secondary" style={{ fontSize: '0.8125rem', gap: '0.375rem' }}>
-            View Production Jobs Module <ArrowLeft size={14} style={{ transform: 'rotate(180deg)' }} />
-          </Link>
-        </div>
+        {jobsLoading ? (
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>Loading linked jobs...</div>
+        ) : linkedJobs.length === 0 ? (
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>No production jobs are linked to this order yet.</div>
+        ) : (
+          <div className="data-table-container">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Job</th>
+                  <th>Status</th>
+                  <th>Progress</th>
+                  <th>Target Completion</th>
+                </tr>
+              </thead>
+              <tbody>
+                {linkedJobs.map((job) => (
+                  <tr key={job.id}>
+                    <td style={{ fontWeight: 600 }}>
+                      <Link to={`/production/${job.id}`} style={{ color: 'var(--text-main)' }}>
+                        {job.description}
+                      </Link>
+                    </td>
+                    <td>
+                      <StatusBadge status={job.status} />
+                    </td>
+                    <td>
+                      {job.producedQuantity} / {job.targetQuantity} units
+                    </td>
+                    <td>{job.targetCompletionDate}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
+
+      <StatusTimeline events={order.statusHistory || []} />
     </div>
   );
 };

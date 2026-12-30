@@ -1,4 +1,5 @@
 import { apiGet, apiPost, apiPatch, pageParams } from './client';
+import { endOfDay, startOfDay } from './dates';
 import type { Customer, Order } from '../types/domain';
 import type { CreateCustomerInput, CreateOrderInput, UpdateOrderInput } from '../schemas/validation';
 
@@ -14,6 +15,8 @@ export async function getOrders(params?: {
   status?: string;
   customerId?: string;
   search?: string;
+  from?: string; // YYYY-MM-DD, created on or after (local)
+  to?: string; // YYYY-MM-DD, created on or before (local)
   page?: number;
 }): Promise<{ items: Order[]; total: number }> {
   // Don't send 'all' to backend — it only understands valid OrderStatus enum values
@@ -22,6 +25,8 @@ export async function getOrders(params?: {
     status: statusParam,
     customerId: params?.customerId,
     search: params?.search,
+    from: startOfDay(params?.from),
+    to: endOfDay(params?.to),
     ...pageParams(params?.page)
   });
 }

@@ -7,6 +7,7 @@ import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import { ToastMessage } from '../../components/common/Toast';
+import { StatusTimeline } from '../../components/common/StatusTimeline';
 import { ProductionRunModal } from './ProductionRunModal';
 import { JobStatus } from '../../types/domain';
 
@@ -231,6 +232,8 @@ export const JobDetail: React.FC = () => {
           </div>
         )}
       </div>
+
+      <StatusTimeline events={job.statusHistory || []} />
 
       {/* Production Run Modal */}
       {isRunModalOpen && (

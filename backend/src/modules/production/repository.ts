@@ -82,6 +82,16 @@ function buildJobResponse(job: any, producedQuantity: number, includeRuns = fals
     updatedAt: job.updatedAt.toISOString(),
   };
 
+  if (includeRuns && job.statusEvents) {
+    response.statusHistory = job.statusEvents.map((e: any) => ({
+      fromStatus: e.fromStatus ? formatJobStatus(e.fromStatus) : null,
+      toStatus: formatJobStatus(e.toStatus),
+      changedBy: e.changedBy,
+      changedByName: e.changer?.name ?? null,
+      changedAt: e.changedAt.toISOString(),
+    }));
+  }
+
   if (includeRuns && job.productionRuns) {
     response.productionRuns = job.productionRuns.map((run: any) => ({
       id: run.id,
@@ -112,6 +122,10 @@ const jobIncludeBase = {
 
 const jobIncludeDetail = {
   ...jobIncludeBase,
+  statusEvents: {
+    include: { changer: { select: { name: true } } },
+    orderBy: { changedAt: 'asc' as const },
+  },
   productionRuns: {
     include: {
       logger: { select: { name: true } },
@@ -199,6 +213,7 @@ export async function createJob(data: {
       finishedGoodId: data.finishedGoodId || null,
       targetCompletionDate: new Date(data.targetCompletionDate),
       createdBy: data.createdBy,
+      statusEvents: { create: { toStatus: 'Pending', changedBy: data.createdBy } },
     },
     include: jobIncludeBase,
   });
@@ -208,12 +223,14 @@ export async function createJob(data: {
 
 /**
  * Update job with optimistic locking (NFR-4.1).
- * Returns null if version conflict (0 rows affected).
+ * Returns null if version conflict (0 rows affected). A status change is
+ * logged to job_status_events in the same transaction (NFR-2.3).
  */
 export async function updateJob(
   id: string,
   data: { status?: string; description?: string; targetCompletionDate?: string },
-  expectedVersion: number
+  expectedVersion: number,
+  actorId: string
 ): Promise<JobResponse | null> {
   const updateData: Prisma.JobUpdateInput = {
     version: { increment: 1 },
@@ -229,20 +246,31 @@ export async function updateJob(
     updateData.targetCompletionDate = new Date(data.targetCompletionDate);
   }
 
-  try {
-    const job = await prisma.job.update({
-      where: { id, version: expectedVersion },
-      data: updateData,
-      include: jobIncludeBase,
-    });
-    return toJobResponse(job);
-  } catch (err: any) {
-    // Prisma P2025: record not found (version mismatch = conflict)
-    if (err.code === 'P2025') {
-      return null;
+  return prisma.$transaction(async (tx) => {
+    // The version check below guarantees this is the state being replaced
+    const before = await tx.job.findUnique({ where: { id }, select: { status: true, version: true } });
+    if (!before || before.version !== expectedVersion) return null;
+
+    const result = await tx.job.updateMany({ where: { id, version: expectedVersion }, data: updateData as Prisma.JobUpdateManyMutationInput });
+    if (result.count === 0) return null;
+
+    if (updateData.status && updateData.status !== before.status) {
+      await recordStatusEvent(tx, id, before.status, updateData.status as JobStatus, actorId);
     }
-    throw err;
-  }
+
+    const job = await tx.job.findUniqueOrThrow({ where: { id }, include: jobIncludeBase });
+    return toJobResponse(job, false, tx);
+  });
+}
+
+export async function recordStatusEvent(
+  tx: TxClient,
+  jobId: string,
+  fromStatus: JobStatus,
+  toStatus: JobStatus,
+  changedBy: string
+): Promise<void> {
+  await tx.jobStatusEvent.create({ data: { jobId, fromStatus, toStatus, changedBy } });
 }
 
 /**

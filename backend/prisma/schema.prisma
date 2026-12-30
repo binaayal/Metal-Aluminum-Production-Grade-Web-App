@@ -31,10 +31,12 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   // Relations
-  createdJobs    Job[]            @relation("JobCreatedBy")
-  loggedRuns     ProductionRun[]  @relation("RunLoggedBy")
-  recordedMoves  StockMovement[]  @relation("MovementRecordedBy")
-  createdOrders  Order[]          @relation("OrderCreatedBy")
+  createdJobs        Job[]              @relation("JobCreatedBy")
+  loggedRuns         ProductionRun[]    @relation("RunLoggedBy")
+  recordedMoves      StockMovement[]    @relation("MovementRecordedBy")
+  createdOrders      Order[]            @relation("OrderCreatedBy")
+  jobStatusChanges   JobStatusEvent[]   @relation("JobStatusChangedBy")
+  orderStatusChanges OrderStatusEvent[] @relation("OrderStatusChangedBy")
 
   @@map("users")
   @@schema("public")
@@ -56,11 +58,11 @@ model Session {
 // ─────────────────────────────────────────────
 
 enum JobStatus {
-  Pending       @map("Pending")
-  InProgress    @map("In Progress")
-  OnHold        @map("On Hold")
-  Completed     @map("Completed")
-  Cancelled     @map("Cancelled")
+  Pending    @map("Pending")
+  InProgress @map("In Progress")
+  OnHold     @map("On Hold")
+  Completed  @map("Completed")
+  Cancelled  @map("Cancelled")
 
   @@schema("production")
 }
@@ -79,10 +81,11 @@ model Job {
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   // Relations
-  order          Order?          @relation(fields: [orderId], references: [id])
-  finishedGood   InventoryItem?  @relation("JobFinishedGood", fields: [finishedGoodId], references: [id])
-  creator        User            @relation("JobCreatedBy", fields: [createdBy], references: [id])
+  order          Order?           @relation(fields: [orderId], references: [id])
+  finishedGood   InventoryItem?   @relation("JobFinishedGood", fields: [finishedGoodId], references: [id])
+  creator        User             @relation("JobCreatedBy", fields: [createdBy], references: [id])
   productionRuns ProductionRun[]
+  statusEvents   JobStatusEvent[]
 
   @@index([status])
   @@index([orderId])
@@ -100,8 +103,8 @@ model ProductionRun {
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   // Relations
-  job       Job                    @relation(fields: [jobId], references: [id])
-  logger    User                   @relation("RunLoggedBy", fields: [loggedBy], references: [id])
+  job       Job                     @relation(fields: [jobId], references: [id])
+  logger    User                    @relation("RunLoggedBy", fields: [loggedBy], references: [id])
   materials ProductionRunMaterial[]
 
   @@index([jobId])
@@ -120,6 +123,26 @@ model ProductionRunMaterial {
   item          InventoryItem @relation(fields: [itemId], references: [id])
 
   @@map("production_run_materials")
+  @@schema("production")
+}
+
+// Append-only lifecycle log (NFR-2.3): one row per status change, written in the
+// same transaction as the change. fromStatus is null for the creation event;
+// changedBy is null only for events backfilled from before the log existed.
+model JobStatusEvent {
+  id         String     @id @default(uuid()) @db.Uuid
+  jobId      String     @map("job_id") @db.Uuid
+  fromStatus JobStatus? @map("from_status")
+  toStatus   JobStatus  @map("to_status")
+  changedBy  String?    @map("changed_by") @db.Uuid
+  changedAt  DateTime   @default(now()) @map("changed_at") @db.Timestamptz
+
+  job     Job   @relation(fields: [jobId], references: [id])
+  changer User? @relation("JobStatusChangedBy", fields: [changedBy], references: [id], onDelete: Restrict)
+
+  @@index([jobId, changedAt])
+  @@index([toStatus, changedAt])
+  @@map("job_status_events")
   @@schema("production")
 }
 
@@ -155,7 +178,7 @@ model InventoryItem {
   // Relations
   stockMovements         StockMovement[]
   productionRunMaterials ProductionRunMaterial[]
-  jobsAsFinishedGood     Job[]                  @relation("JobFinishedGood")
+  jobsAsFinishedGood     Job[]                   @relation("JobFinishedGood")
   orderLineItems         OrderLineItem[]
 
   @@map("inventory_items")
@@ -189,11 +212,11 @@ model StockMovement {
 // ─────────────────────────────────────────────
 
 enum OrderStatus {
-  Received          @map("Received")
-  InProduction      @map("In Production")
-  ReadyForDelivery  @map("Ready for Delivery")
-  Fulfilled         @map("Fulfilled")
-  Cancelled         @map("Cancelled")
+  Received         @map("Received")
+  InProduction     @map("In Production")
+  ReadyForDelivery @map("Ready for Delivery")
+  Fulfilled        @map("Fulfilled")
+  Cancelled        @map("Cancelled")
 
   @@schema("orders")
 }
@@ -222,10 +245,11 @@ model Order {
   updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz
 
   // Relations
-  customer  Customer        @relation(fields: [customerId], references: [id])
-  creator   User            @relation("OrderCreatedBy", fields: [createdBy], references: [id])
-  lineItems OrderLineItem[]
-  jobs      Job[]
+  customer     Customer           @relation(fields: [customerId], references: [id])
+  creator      User               @relation("OrderCreatedBy", fields: [createdBy], references: [id])
+  lineItems    OrderLineItem[]
+  jobs         Job[]
+  statusEvents OrderStatusEvent[]
 
   @@index([customerId])
   @@index([status])
@@ -246,5 +270,23 @@ model OrderLineItem {
   finishedGood InventoryItem @relation(fields: [finishedGoodId], references: [id])
 
   @@map("order_line_items")
+  @@schema("orders")
+}
+
+// Append-only order lifecycle log (NFR-2.3) — same conventions as JobStatusEvent.
+model OrderStatusEvent {
+  id         String       @id @default(uuid()) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  fromStatus OrderStatus? @map("from_status")
+  toStatus   OrderStatus  @map("to_status")
+  changedBy  String?      @map("changed_by") @db.Uuid
+  changedAt  DateTime     @default(now()) @map("changed_at") @db.Timestamptz
+
+  order   Order @relation(fields: [orderId], references: [id])
+  changer User? @relation("OrderStatusChangedBy", fields: [changedBy], references: [id], onDelete: Restrict)
+
+  @@index([orderId, changedAt])
+  @@index([toStatus, changedAt])
+  @@map("order_status_events")
   @@schema("orders")
 }

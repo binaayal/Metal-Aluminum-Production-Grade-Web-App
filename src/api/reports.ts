@@ -1,25 +1,30 @@
 import { apiGet } from './client';
+import { endOfDay, startOfDay } from './dates';
 import type { ProductionReportSeries, InventoryReportSeries, OrderReportSeries, DashboardSummary } from '../types/domain';
 
-function computeDateRange(days: number): { from: string; to: string } {
-  const to = new Date().toISOString();
-  const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-  return { from, to };
+export type GroupBy = 'day' | 'week' | 'month';
+
+export interface ReportRange {
+  from: string; // YYYY-MM-DD, inclusive (local time)
+  to: string; // YYYY-MM-DD, inclusive (local time)
+  groupBy: GroupBy;
 }
 
-export async function getProductionReport(days = 30): Promise<{ series: ProductionReportSeries[] }> {
-  const { from, to } = computeDateRange(days);
-  return apiGet<{ series: ProductionReportSeries[] }>('/api/reports/production', { from, to });
+// Local calendar dates → the instants that bound them, so "to" includes that whole day
+function rangeParams(range: ReportRange): Record<string, string | undefined> {
+  return { from: startOfDay(range.from), to: endOfDay(range.to), groupBy: range.groupBy };
 }
 
-export async function getInventoryReport(days = 30): Promise<{ series: InventoryReportSeries[] }> {
-  const { from, to } = computeDateRange(days);
-  return apiGet<{ series: InventoryReportSeries[] }>('/api/reports/inventory', { from, to });
+export async function getProductionReport(range: ReportRange, finishedGoodId?: string): Promise<{ series: ProductionReportSeries[] }> {
+  return apiGet<{ series: ProductionReportSeries[] }>('/api/reports/production', { ...rangeParams(range), filterBy: finishedGoodId });
 }
 
-export async function getOrderReport(days = 30): Promise<{ series: OrderReportSeries[] }> {
-  const { from, to } = computeDateRange(days);
-  return apiGet<{ series: OrderReportSeries[] }>('/api/reports/orders', { from, to });
+export async function getInventoryReport(range: ReportRange, itemId?: string): Promise<{ series: InventoryReportSeries[] }> {
+  return apiGet<{ series: InventoryReportSeries[] }>('/api/reports/inventory', { ...rangeParams(range), itemId });
+}
+
+export async function getOrderReport(range: ReportRange, customerId?: string): Promise<{ series: OrderReportSeries[] }> {
+  return apiGet<{ series: OrderReportSeries[] }>('/api/reports/orders', { ...rangeParams(range), customerId });
 }
 
 export async function getSummary(): Promise<DashboardSummary> {

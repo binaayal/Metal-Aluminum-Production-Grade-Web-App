@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import { ToastMessage } from '../../components/common/Toast';
 import { Pagination } from '../../components/common/Pagination';
+import { DateRangeFilter } from '../../components/common/DateRangeFilter';
 import { invalidateAfter } from '../../api/invalidation';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { JobFormModal } from './JobFormModal';
@@ -15,6 +16,7 @@ export const JobList: React.FC = () => {
   const { isOwner } = useAuth();
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [created, setCreated] = useState({ from: '', to: '' });
   const [search, setSearch] = useState<string>('');
   const [page, setPage] = useState(0);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -22,8 +24,8 @@ export const JobList: React.FC = () => {
   const debouncedSearch = useDebouncedValue(search.trim());
 
   const { data, isLoading } = useQuery({
-    queryKey: ['jobs', statusFilter, debouncedSearch, page],
-    queryFn: () => productionApi.getJobs({ status: statusFilter, search: debouncedSearch, page }),
+    queryKey: ['jobs', statusFilter, debouncedSearch, created, page],
+    queryFn: () => productionApi.getJobs({ status: statusFilter, search: debouncedSearch, from: created.from, to: created.to, page }),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     refetchOnWindowFocus: false
@@ -68,6 +70,8 @@ export const JobList: React.FC = () => {
             style={{ width: '100%' }}
           />
         </div>
+
+        <DateRangeFilter label="Created:" from={created.from} to={created.to} onChange={(r) => { setCreated(r); setPage(0); }} />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>Status:</span>
