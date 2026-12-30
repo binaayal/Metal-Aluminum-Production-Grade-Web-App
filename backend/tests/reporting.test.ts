@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { createItem, resetDatabase, signedIn, startApp } from './helpers.js';
+import { createItem, prisma, resetDatabase, signedIn, startApp } from './helpers.js';
 
 let app: FastifyInstance;
 let api: Awaited<ReturnType<typeof signedIn>>['api'];
@@ -92,6 +92,20 @@ describe('trend reports use the status log', () => {
     expect(series[0]).toMatchObject({ orderCount: 2, onTimeRate: 50 });
   });
 
+  it('excludes orders fulfilled before fulfilledAt was recorded from the on-time rate', async () => {
+    await resetDatabase();
+    ({ api } = await signedIn(app, 'owner'));
+    const fg = await createItem(api, 'finished_good');
+    const customer = (await api('POST', '/api/orders/customers', { name: 'Legacy Customer' })).body;
+    await orderWithStatus(customer.id, fg.id, 'Fulfilled', daysFromToday(10)); // recorded, on time
+    // A legacy order: Fulfilled, but its fulfillment time was never recorded
+    const legacy = await orderWithStatus(customer.id, fg.id, undefined, daysFromToday(-30));
+    await prisma.order.update({ where: { id: legacy.id }, data: { status: 'Fulfilled', fulfilledAt: null } });
+
+    const series = (await api('GET', '/api/reports/orders?groupBy=month')).body.series;
+    expect(series[0]).toMatchObject({ orderCount: 2, onTimeRate: 100 });
+  });
+
   it('reports no on-time rate (not 0%) when nothing was fulfilled', async () => {
     await resetDatabase();
     ({ api } = await signedIn(app, 'owner'));
@@ -113,6 +127,10 @@ describe('trend reports use the status log', () => {
     };
     await job(fgA.id, ['In Progress', 'On Hold', 'In Progress', 'On Hold', 'In Progress', 'Completed']);
     await job(fgB.id, ['In Progress', 'Completed']);
+
+    // A legacy completed job with no recorded completion time must not be counted
+    const legacy = (await api('POST', '/api/production/jobs', { description: 'Legacy job', targetQuantity: 5, finishedGoodId: fgA.id, targetCompletionDate: '2027-01-01' })).body;
+    await prisma.job.update({ where: { id: legacy.id }, data: { status: 'Completed', completedAt: null } });
 
     const all = (await api('GET', '/api/reports/production?groupBy=month')).body.series[0];
     expect(all).toMatchObject({ jobsCompleted: 2, onHoldCount: 2 });

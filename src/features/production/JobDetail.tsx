@@ -107,6 +107,14 @@ export const JobDetail: React.FC = () => {
                 <span style={{ color: 'var(--text-dim)' }}>Target Date: </span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{job.targetCompletionDate}</span>
               </div>
+              {job.status === 'Completed' && (
+                <div>
+                  <span style={{ color: 'var(--text-dim)' }}>Completed: </span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                    {job.completedAt ? new Date(job.completedAt).toLocaleString() : 'date not recorded'}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -233,7 +241,7 @@ export const JobDetail: React.FC = () => {
         )}
       </div>
 
-      <StatusTimeline events={job.statusHistory || []} />
+      <StatusTimeline events={job.statusHistory || []} currentStatus={job.status} />
 
       {/* Production Run Modal */}
       {isRunModalOpen && (

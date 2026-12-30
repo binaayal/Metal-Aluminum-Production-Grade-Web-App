@@ -48,19 +48,24 @@ export interface Job {
   finishedGoodName?: string | null;
   createdBy: string;
   createdByName?: string;
+  completedAt?: string | null; // null = not completed, or completed before this was recorded
   createdAt: string;
   updatedAt: string;
   productionRuns?: ProductionRun[];
   statusHistory?: StatusEvent[];
 }
 
-/** One lifecycle transition from the audit log; changedBy is null for pre-log backfilled events. */
+/**
+ * One lifecycle transition from the audit log; fromStatus is null on creation.
+ * changedBy/changedByName/changedAt are null only for events reconstructed for
+ * records older than the log (actor and time unknown).
+ */
 export interface StatusEvent {
   fromStatus: string | null;
   toStatus: string;
   changedBy: string | null;
   changedByName: string | null;
-  changedAt: string;
+  changedAt: string | null;
 }
 
 export type ItemType = 'raw_material' | 'finished_good';
@@ -117,6 +122,7 @@ export interface Order {
   status: OrderStatus;
   requestedDeliveryDate: string; // ISO date YYYY-MM-DD
   version: number;
+  fulfilledAt?: string | null; // null = not fulfilled, or fulfilled before this was recorded
   createdAt: string;
   updatedAt: string;
   lineItems: OrderLineItem[];

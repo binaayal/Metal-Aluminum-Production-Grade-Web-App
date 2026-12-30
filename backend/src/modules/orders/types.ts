@@ -23,6 +23,7 @@ export interface OrderResponse {
   status: string;
   requestedDeliveryDate: string;
   version: number;
+  fulfilledAt: string | null; // null = not fulfilled, or fulfilled before this was recorded
   createdAt: string;
   updatedAt: string;
   lineItems: OrderLineItemResponse[];
@@ -30,11 +31,15 @@ export interface OrderResponse {
   statusHistory?: OrderStatusEventResponse[];
 }
 
-/** One lifecycle transition; changedBy is null for events backfilled from before the audit log. */
+/**
+ * One lifecycle transition; fromStatus is null for the creation event. changedBy,
+ * changedByName and changedAt are null only for events reconstructed for records
+ * older than the log (actor and time unknown).
+ */
 export interface OrderStatusEventResponse {
   fromStatus: string | null;
   toStatus: string;
   changedBy: string | null;
   changedByName: string | null;
-  changedAt: string;
+  changedAt: string | null;
 }

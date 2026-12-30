@@ -64,20 +64,17 @@ export async function getProductionReport(params: {
     ORDER BY period ASC
   `;
 
-  // Completion time comes from the status log, not updated_at (which any later edit moves)
+  // Completion uses completed_at, recorded at the moment a job is completed. Jobs
+  // completed before it existed have no known date and are left out (no guessing).
   const jobsResult = await prisma.$queryRaw<Array<{ period: Date; jobs_completed: bigint; avg_days: number | null }>>`
-    SELECT date_trunc(${trunc}, c.completed_at) as period,
+    SELECT date_trunc(${trunc}, j.completed_at) as period,
            COUNT(*) as jobs_completed,
-           AVG(EXTRACT(EPOCH FROM (c.completed_at - j.created_at)) / 86400) as avg_days
+           AVG(EXTRACT(EPOCH FROM (j.completed_at - j.created_at)) / 86400) as avg_days
     FROM production.jobs j
-    JOIN LATERAL (
-      SELECT MAX(e.changed_at) AS completed_at
-      FROM production.job_status_events e
-      WHERE e.job_id = j.id AND e.to_status = 'Completed'
-    ) c ON c.completed_at IS NOT NULL
     WHERE j.status = 'Completed'
-      AND c.completed_at >= ${fromDate}
-      AND c.completed_at <= ${toDate}
+      AND j.completed_at IS NOT NULL
+      AND j.completed_at >= ${fromDate}
+      AND j.completed_at <= ${toDate}
       ${params.filterBy ? Prisma.sql`AND j.finished_good_id = ${params.filterBy}::uuid` : Prisma.empty}
     GROUP BY period
     ORDER BY period ASC
@@ -195,16 +192,12 @@ export async function getOrdersReport(params: {
   }>>`
     SELECT date_trunc(${trunc}, o.created_at) as period,
            COUNT(*) as order_count,
-           COUNT(CASE WHEN o.status = 'Fulfilled' AND f.fulfilled_at::date <= o.requested_delivery_date THEN 1 END) as on_time_count,
-           COUNT(CASE WHEN o.status = 'Fulfilled' THEN 1 END) as fulfilled_count,
+           COUNT(CASE WHEN o.status = 'Fulfilled' AND o.fulfilled_at::date <= o.requested_delivery_date THEN 1 END) as on_time_count,
+           -- FR-6.3: the rate covers only orders whose fulfillment time was recorded;
+           -- orders fulfilled before fulfilled_at existed are excluded, not guessed
+           COUNT(CASE WHEN o.status = 'Fulfilled' AND o.fulfilled_at IS NOT NULL THEN 1 END) as fulfilled_count,
            COUNT(CASE WHEN o.status = 'Cancelled' THEN 1 END) as cancelled_count
     FROM orders.orders o
-    -- FR-6.3: on time = actually fulfilled (per the status log) on or before the requested date
-    LEFT JOIN LATERAL (
-      SELECT MAX(e.changed_at) AS fulfilled_at
-      FROM orders.order_status_events e
-      WHERE e.order_id = o.id AND e.to_status = 'Fulfilled'
-    ) f ON true
     WHERE o.created_at >= ${fromDate}
       AND o.created_at <= ${toDate}
       ${params.customerId ? Prisma.sql`AND o.customer_id = ${params.customerId}::uuid` : Prisma.empty}

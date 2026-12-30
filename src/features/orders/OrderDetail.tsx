@@ -107,6 +107,14 @@ export const OrderDetail: React.FC = () => {
                 <span style={{ color: 'var(--text-dim)' }}>Requested Delivery: </span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{order.requestedDeliveryDate}</span>
               </div>
+              {order.status === 'Fulfilled' && (
+                <div>
+                  <span style={{ color: 'var(--text-dim)' }}>Fulfilled: </span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                    {order.fulfilledAt ? new Date(order.fulfilledAt).toLocaleString() : 'date not recorded'}
+                  </span>
+                </div>
+              )}
               <div>
                 <span style={{ color: 'var(--text-dim)' }}>Order Date: </span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{new Date(order.createdAt).toLocaleDateString()}</span>
@@ -229,7 +237,7 @@ export const OrderDetail: React.FC = () => {
         )}
       </div>
 
-      <StatusTimeline events={order.statusHistory || []} />
+      <StatusTimeline events={order.statusHistory || []} currentStatus={order.status} />
     </div>
   );
 };

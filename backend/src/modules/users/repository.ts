@@ -51,9 +51,14 @@ export async function updateUser(
   id: string,
   data: { name?: string; role?: Role; active?: boolean }
 ): Promise<UserResponse> {
-  const user = await prisma.user.update({
-    where: { id },
-    data,
+  // Deactivation and session revocation commit together, so a deactivated user
+  // never keeps a usable session row (NFR-2.1)
+  const user = await prisma.$transaction(async (tx) => {
+    const updated = await tx.user.update({ where: { id }, data });
+    if (data.active === false) {
+      await tx.$executeRaw`DELETE FROM public.session WHERE sess->>'userId' = ${id}`;
+    }
+    return updated;
   });
   return toUserResponse(user);
 }

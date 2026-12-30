@@ -12,19 +12,24 @@ export interface JobResponse {
   finishedGoodName: string | null;
   createdBy: string;
   createdByName: string;
+  completedAt: string | null; // null = not completed, or completed before this was recorded
   createdAt: string;
   updatedAt: string;
   productionRuns?: ProductionRunResponse[];
   statusHistory?: StatusEventResponse[];
 }
 
-/** One lifecycle transition; changedBy is null for events backfilled from before the audit log. */
+/**
+ * One lifecycle transition; fromStatus is null for the creation event. changedBy,
+ * changedByName and changedAt are null only for events reconstructed for records
+ * older than the log (actor and time unknown).
+ */
 export interface StatusEventResponse {
   fromStatus: string | null;
   toStatus: string;
   changedBy: string | null;
   changedByName: string | null;
-  changedAt: string;
+  changedAt: string | null;
 }
 
 export interface ProductionRunResponse {

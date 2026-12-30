@@ -3,6 +3,12 @@ import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 
 async function main() {
+  // Development sample data with published passwords: never in production.
+  // Production bootstraps its first Owner with `npm run seed:owner` instead.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('db:seed is for development only (it creates known passwords). Use `npm run seed:owner` in production.');
+  }
+
   const prisma = new PrismaClient();
 
   try {

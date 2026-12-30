@@ -78,6 +78,7 @@ function buildJobResponse(job: any, producedQuantity: number, includeRuns = fals
     finishedGoodName: job.finishedGood?.name || null,
     createdBy: job.createdBy,
     createdByName: job.creator?.name || '',
+    completedAt: job.completedAt ? job.completedAt.toISOString() : null,
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
   };
@@ -88,7 +89,7 @@ function buildJobResponse(job: any, producedQuantity: number, includeRuns = fals
       toStatus: formatJobStatus(e.toStatus),
       changedBy: e.changedBy,
       changedByName: e.changer?.name ?? null,
-      changedAt: e.changedAt.toISOString(),
+      changedAt: e.changedAt ? e.changedAt.toISOString() : null,
     }));
   }
 
@@ -124,7 +125,8 @@ const jobIncludeDetail = {
   ...jobIncludeBase,
   statusEvents: {
     include: { changer: { select: { name: true } } },
-    orderBy: { changedAt: 'asc' as const },
+    // Reconstructed events have no time; they postdate every recorded one, so sort last
+    orderBy: { changedAt: { sort: 'asc' as const, nulls: 'last' as const } },
   },
   productionRuns: {
     include: {
@@ -256,6 +258,13 @@ export async function updateJob(
 
     if (updateData.status && updateData.status !== before.status) {
       await recordStatusEvent(tx, id, before.status, updateData.status as JobStatus, actorId);
+      // completedAt marks the real moment of completion; leaving Completed clears it
+      if (updateData.status === 'Completed' || before.status === 'Completed') {
+        await tx.job.update({
+          where: { id },
+          data: { completedAt: updateData.status === 'Completed' ? new Date() : null },
+        });
+      }
     }
 
     const job = await tx.job.findUniqueOrThrow({ where: { id }, include: jobIncludeBase });

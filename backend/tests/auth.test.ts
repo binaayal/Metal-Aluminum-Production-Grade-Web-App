@@ -91,6 +91,18 @@ describe('sessions', () => {
     expect((await login(app, viewer.user.email, viewer.user.password)).res.statusCode).toBe(200);
   });
 
+  it('deletes every session of a deactivated user immediately', async () => {
+    const owner = await signedIn(app, 'owner');
+    const viewer = await createUser('viewer');
+    await login(app, viewer.email, viewer.password); // two devices
+    await login(app, viewer.email, viewer.password);
+    const sessionsOf = async () =>
+      Number((await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT COUNT(*) AS n FROM public.session WHERE sess->>'userId' = ${viewer.id}`)[0].n);
+    expect(await sessionsOf()).toBe(2);
+    await owner.api('PATCH', `/api/users/${viewer.id}`, { active: false });
+    expect(await sessionsOf()).toBe(0);
+  });
+
   it('applies a role change on the next request', async () => {
     const owner = await signedIn(app, 'owner');
     const other = await signedIn(app, 'owner');

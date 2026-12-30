@@ -1,52 +1,50 @@
+> **Instructions for Claude Code.** The sections up to "Minor Inconsistencies" describe the current system. The "Work Plan" at the end is what to build.
+> Do Phase 0 (fix the existing system) first. Do not start any new feature until Phase 0 passes its exit check.
+
 System Overview
 
 Metal & Aluminum Works is a full-stack, role-based business operations dashboard for a single-facility metal & aluminum fabrication shop. It tracks Production Jobs, Inventory (raw materials & finished goods), Customer Orders, Historical Trends, and User Accounts.
 
-Where we are: the design phase is closed (design docs), implementation is complete against requirements-spec-v1.0, the issues found in the first review have all been fixed (see Status), and the deployment phase is prepared (render.yaml, docs/operations.md, CI smoke test). What remains is the actual production launch — see Next Steps.
-
 Key design choices implemented in the current system:
 
-Two roles (server-side RBAC): owner (full read/write + user management) and viewer (read-only). Every route requires a session unless explicitly marked public (login, logout, /health, the built UI); the account is re-checked on every request, so deactivation and role changes apply immediately.
-Manual data entry & manual refresh: No IoT/ERP ingestion and no WebSockets/live push. React Query disables window-focus/reconnect refetching (staleTime: 30_000–60_000 ms), the header Refresh Data button calls queryClient.invalidateQueries(), and mutations invalidate every affected view through src/api/invalidation.ts.
-Append-only inventory: current stock is always SUM(stock_movements.quantity), can never go below zero (checked under a row lock), and movement signs are enforced by a database CHECK constraint.
-Append-only status audit trail: every job and order status change is written to job_status_events / order_status_events (from, to, actor, time) in the same transaction as the change.
-Decoupled order & job lifecycles: creating an order does not hold or deduct inventory, and completing a job does not change a linked order's status.
-Optimistic concurrency control: job and order updates require a version and return 409 Conflict on mismatch; logging the first production run bumps the job's version.
+Two roles (server-side RBAC): owner (full read/write + user management) and viewer (read-only across dashboard and detail views).
+Manual data entry & manual refresh: No IoT/ERP ingestion and no WebSockets/live push. React Query disables window-focus/reconnect refetching (staleTime: 30_000–60_000 ms) and provides a header Refresh Data button that calls queryClient.invalidateQueries().
+Append-only inventory: Stock levels are never directly stored or edited; current stock is always computed as SUM(stock_movements.quantity).
+Decoupled order & job lifecycles: Creating an order does not hold or deduct inventory, and completing a job does not auto-update a linked order's status.
+Optimistic concurrency control: Job and Order updates require a version field and return 409 Conflict on mismatch.
 
 Tech Stack & Layout
 | Layer | Technologies |
 | --- | --- |
-| Backend (`backend/`) | Fastify v5, Prisma v6 (`multiSchema`, `prisma.config.ts`), PostgreSQL 16, Zod, bcrypt, `@fastify/session` + `connect-pg-simple`, `@fastify/helmet`, `@fastify/rate-limit`, `@fastify/static`, pino |
-| Frontend (`src/`) | React 18, Vite 5 (dev proxy `/api` → `http://127.0.0.1:4000`), React Router v6, TanStack React Query v5, React Hook Form + Zod, Recharts v2, Lucide icons, custom CSS (`index.css`) |
-| Tests | Vitest: backend integration tests via `app.inject()` against a real `_test` Postgres rebuilt from migrations; frontend unit tests |
-| CI / Deploy | GitHub Actions (typecheck, tests, production smoke test); Render Blueprint (`render.yaml`) |
+| Backend (`backend/`) | Fastify v5, Prisma v6 (`multiSchema`), PostgreSQL 16, Zod, bcrypt, `@fastify/session` + `connect-pg-simple`, `pino-pretty` |
+| Frontend (`src/`) | React 18, Vite 5 (proxies `/api` → `http://127.0.0.1:4000`), React Router v6, TanStack React Query v5, React Hook Form + Zod, Recharts v2, Lucide icons, custom CSS (`index.css`) |
 
-The backend follows a modular monolith layout under backend/src/modules/<module>/ (routes.ts, service.ts, repository.ts, types.ts, index.ts). Cross-module calls go through barrel exports (production → inventory.recordMovement, reporting → inventory.getItemsBelowThreshold). In production the same Fastify process serves the built UI from dist/ (src/frontend.ts), so UI and API share one origin.
+The backend follows a modular monolith layout under backend/src/modules/<module>/ (routes.ts, service.ts, repository.ts, types.ts, index.ts). Cross-module calls go through barrel exports (production/service.ts imports recordMovement from ../inventory/index.js).
 
-Database Schema (schema.prisma, versioned in prisma/migrations/)
+Database Schema (schema.prisma)
 
 Split across 4 PostgreSQL schemas:
 
-public: User (Role: owner | viewer, active flag, passwordHash) and Session (connect-pg-simple).
-production: Job (JobStatus: Pending, In Progress, On Hold, Completed, Cancelled; version, optional orderId and finishedGoodId), ProductionRun, ProductionRunMaterial, JobStatusEvent.
-inventory: InventoryItem (ItemType: raw_material | finished_good, lowStockThreshold — 0 turns alerts off) and StockMovement (MovementType: receipt, consumption, adjustment, shipment; signed quantity with a CHECK constraint, referenceType, referenceId).
-orders: Customer, Order (OrderStatus: Received, In Production, Ready for Delivery, Fulfilled, Cancelled; version), OrderLineItem (cascade-deleted with order), OrderStatusEvent.
+public: User (Role: owner | viewer, active flag, passwordHash) and Session (used by connect-pg-simple).
+production: Job (JobStatus: Pending, In Progress, On Hold, Completed, Cancelled; version, optional orderId and finishedGoodId), ProductionRun, and ProductionRunMaterial.
+inventory: InventoryItem (ItemType: raw_material | finished_good, lowStockThreshold) and StockMovement (MovementType: receipt, consumption, adjustment, shipment; signed quantity, referenceType, referenceId).
+orders: Customer, Order (OrderStatus: Received, In Production, Ready for Delivery, Fulfilled, Cancelled; version), and OrderLineItem (cascade-deleted with order).
 
-Migrations: 0_init (baseline matching the original db-push schema), stock_movement_sign_checks, status_event_audit_log (creates the event tables and backfills existing rows; pre-log changes have an unknown actor). Fresh databases use `npm run db:deploy`; a database created earlier with db push must be baselined once (README → Getting Started). The development database metal_aluminum_db was baselined on 2026-12-30 and is at the latest migration; its data was rebuilt the same day (see Incident). seed.ts is development sample data; seed-owner.ts is the production bootstrap (first Owner only).
+Note: There is no backend/prisma/migrations/ folder in the repo yet—only schema.prisma and seed.ts (which seeds an owner, a viewer, 6 sample inventory items with initial stock, 3 customers, 2 orders, and 3 jobs).
 
 Backend Modules & API Endpoints
 
-Configured in app.ts and server.ts (default port 4000). A global preHandler enforces a valid, active session on every route not marked `config.public`, keyed on the matched route (not request.url); a global error handler formats AppError and ZodError responses into { error: { code, message, fields? } }. Sessions expire after 8 hours (httpOnly, sameSite: 'lax', Secure in production) and the session ID is regenerated on login.
+Configured in app.ts and server.ts (default port 4000). A global preHandler enforces a valid session on all /api/* routes except login/logout; a global error handler formats AppError and ZodError responses into { error: { code, message, fields? } }. Sessions expire after 8 hours (httpOnly, sameSite: 'lax').
 
 | Module | Endpoints | What It Does |
 | --- | --- | --- |
-| Health | `GET /health` | `SELECT 1` against the database; 200 `{ status, database: 'ok' }` or 503. Used by the load balancer. |
-| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Bcrypt login (active users only), rate-limited to 10 attempts / 15 min per client IP + email; session regeneration on login. |
-| Users | `GET/POST /api/users`, `PATCH /api/users/:id` | Owner-only listing, creation (8+ char passwords, bcrypt cost 12, duplicate email rejected), and update; owners cannot deactivate or re-role themselves. |
-| Production | `GET/POST /api/production/jobs`, `GET/PATCH /api/production/jobs/:id`, `POST /api/production/jobs/:id/runs` | Lists jobs (`status`, `orderId`, `search`, `from`/`to`, paging), creates jobs, optimistic-locked updates that log status events. `POST .../runs` runs one transaction: locks the job row, rejects Completed/Cancelled, inserts the run + materials, records consumption (stock guard, itemId order to avoid deadlocks) and finished-good receipt, and moves Pending → In Progress with a version bump and status event. Job detail includes run and status history. |
-| Inventory | `GET/POST /api/inventory/items`, `GET /api/inventory/items/:id`, `GET /api/inventory/items/:id/movements`, `POST /api/inventory/movements` | Item catalog with derived stock (one grouped query per page), `search`, low-stock filter applied before paging and sorted most critical first; manual movements with Zod + DB sign rules and the negative-stock guard. |
-| Orders | `GET/POST /api/orders/customers`, `GET/POST /api/orders`, `GET/PATCH /api/orders/:id` | Customers, orders with line items (no stock deduction), `search` by customer, `from`/`to`, optimistic-locked status updates that log status events; detail includes status history. |
-| Reporting | `GET /api/reports/summary`, `/production`, `/inventory`, `/orders` | Summary: dashboard counts across all records plus overdue / due-within-7-days orders. Trends: `date_trunc` aggregations with `from`, `to`, `groupBy`, and `filterBy` (finished good) / `itemId` / `customerId`. Completion time and on-time delivery come from the status event log; production includes On Hold frequency. |
+| Health | `GET /health` | Returns `{ status: 'ok', timestamp }`. |
+| Auth (routes.ts) | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Bcrypt login (active users only), session creation/destruction, and current-user lookup. |
+| Users (routes.ts) | `GET/POST /api/users`, `PATCH /api/users/:id` | Owner-only account listing, creation (hashes password with bcrypt cost 12, rejects duplicate email), and update (`name`, `role`, `active`). |
+| Production (routes.ts) | `GET/POST /api/production/jobs`, `GET/PATCH /api/production/jobs/:id`, `POST /api/production/jobs/:id/runs` | Lists/filters jobs (`status`, `orderId`, `from`/`to`, `limit`/`offset`), creates jobs, updates with optimistic locking. `POST .../runs` runs a single `prisma.$transaction`: inserts the run + materials, calls `InventoryService.recordMovement()` for negative material consumption and (if `quantityProduced > 0` and `finishedGoodId` is set) positive finished-good receipt, and auto-transitions `Pending` → `In Progress`. Blocks runs on `Completed`/`Cancelled` jobs. |
+| Inventory (routes.ts) | `GET/POST /api/inventory/items`, `GET /api/inventory/items/:id`, `GET /api/inventory/items/:id/movements`, `POST /api/inventory/movements` | Manages item catalog, computes current stock via aggregate `SUM`, returns movement audit trails, and records manual movements with Zod sign rules (`receipt` > 0; `consumption`/`shipment` < 0; `adjustment` ≠ 0). |
+| Orders (routes.ts) | `GET/POST /api/orders/customers`, `GET/POST /api/orders`, `GET/PATCH /api/orders/:id` | Customer lookup/creation (with `search`), order creation with line items (no stock deduction), and optimistic-locked status updates. |
+| Reporting (routes.ts) | `GET /api/reports/production`, `/api/reports/inventory`, `/api/reports/orders` | Read-only raw SQL `date_trunc` aggregations supporting `from`, `to`, `groupBy` (`day`/`week`/`month`), plus `filterBy` (`finishedGoodId`), `itemId`, or `customerId`. Defaults to last 30 days. |
 
 Pagination helper (pagination.ts) defaults to limit=50 (max 200), offset=0.
 
@@ -56,42 +54,188 @@ Routing in AppRoutes.tsx wraps authenticated pages in RequireAuth.tsx and Dashbo
 
 | Route | Component | Capabilities |
 | --- | --- | --- |
-| `/login` | LoginPage.tsx | Email/password sign-in (no pre-filled credentials). |
-| `/` | HomeSummaryView.tsx | KPI cards from `/api/reports/summary` (jobs by status, low-stock count, active orders with overdue/due-soon counts, fulfillment rate), overdue & due-soon orders panel, 10 most critical low-stock items with a "view all" link, active jobs. |
-| `/production` | JobList.tsx + JobFormModal.tsx | Server-side debounced search, status and created-date filters, pagination, Owner-only job creation. |
-| `/production/:jobId` | JobDetail.tsx + ProductionRunModal.tsx | Progress, Owner lifecycle buttons, production run logging (insufficient-stock errors shown inline), run history, status timeline. |
-| `/inventory` | ItemList.tsx + modals | Type filter, low-stock filter (also via `?lowStock=1`), server-side search, pagination, Owner item and movement modals. |
-| `/inventory/:itemId` | ItemDetail.tsx | Derived stock vs. threshold, low-stock banner, immutable movement audit trail. |
-| `/orders` | OrderList.tsx + OrderFormModal.tsx | Status and created-date filters, server-side customer search, pagination, Owner order creation with inline customer creation. |
-| `/orders/:orderId` | OrderDetail.tsx | Order metadata, Owner lifecycle buttons, line items, linked production jobs, status timeline. |
-| `/reports` | ReportsPage.tsx | Production, inventory, and order trend charts; 30 / 90 / 365-day or custom range; day/week/month grouping; per-chart product / material / customer filters. |
-| `/admin/users` | UserManagement.tsx | Owner-only account provisioning and activate/deactivate (not for your own account). |
+| `/login` | LoginPage.tsx | Email/password sign-in form using session cookies. |
+| `/` | HomeSummaryView.tsx | KPI cards (in-progress jobs, low-stock count, active orders, fulfillment rate), low-stock alerts table, and top 4 active jobs. |
+| `/production` | JobList.tsx + JobFormModal.tsx | Job table with progress bars, status filter, search input, and Owner-only job creation modal. |
+| `/production/:jobId` | JobDetail.tsx + ProductionRunModal.tsx | Job details, progress bar, Owner lifecycle status buttons (`Start`, `On Hold`, `Complete`, `Resume`, `Cancel`), production run logging modal (output + dynamic raw-material rows), and run history. |
+| `/inventory` | ItemList.tsx + modals | Catalog table with type filter, low-stock checkbox, client-side search, plus Owner modals to add items (InventoryFormModal.tsx) and record manual movements (MovementFormModal.tsx). |
+| `/inventory/:itemId` | ItemDetail.tsx | Derived stock vs. threshold display, low-stock banner, and immutable movement audit trail. |
+| `/orders` | OrderList.tsx + OrderFormModal.tsx | Order table with status filter, client-side customer search, and Owner modal with inline quick customer creation and dynamic finished-good line items. |
+| `/orders/:orderId` | OrderDetail.tsx | Order metadata, Owner lifecycle status buttons (`In Production`, `Ready for Delivery`, `Fulfilled`, `Cancel`), and line-item specifications. |
+| `/reports` | ReportsPage.tsx | Recharts visualizations for production, inventory, and order trends with 30 / 90 / 365-day selector. |
+| `/admin/users` | UserManagement.tsx | Owner-only table to provision new accounts and activate/deactivate users. |
 
-Status — first-review issues (all resolved)
+Notable Gaps, Bugs & Issues Found
 
-| Area | Issue | Resolution (commit) |
-| --- | --- | --- |
-| Functional | Unselected optional fields broke job creation; job search was a no-op; hardcoded 94.5% KPI; mixed Recharts charts and fixed 70–100 axis; low-stock `<` vs `<=` mismatch | 63ad5b9 |
-| Data integrity | Stale caches after mutations; Pending → In Progress without version bump; negative stock allowed; low-stock filter after pagination; N+1 aggregates; 50-row caps on search and dashboard | 593eae9 |
-| Security | Auth hook URL check — was an actual bypass (`/%61pi/...` served data unauthenticated); deactivated users kept sessions; demoted owners kept write access; owners could deactivate themselves; CORS reflected any origin; fallback session secret; pre-filled credentials; no session regeneration | c81f8fe |
-| Groundwork | No migrations folder; no automated tests; README listed wrong report routes | 560033f |
-| Cleanup | Committed build output (a stale build still had the auth bypass); Tailwind classes in Badge.tsx and missing badge styles; deprecated Prisma config; threshold-0 always alerting; uncapped dashboard low-stock list; 6-char passwords; ad-hoc scripts and cookies.txt in the repo root (moved to gitignored .scratch/) | 4c0eab9 |
-| Requirements gaps | onTimeRate used updated_at (FR-6.3); no order/job status audit log (NFR-2.3); no linked jobs on order detail (FR-4.3); no due/overdue orders on dashboard (FR-5.1); report filters/grouping/custom range not in UI (FR-6.1, FR-6.4); no list date filters (FR-5.2); no On Hold frequency (FR-6.1) | e05afd6 |
-| Deployment readiness | UI not servable in production; /health didn't check the DB; no graceful shutdown; no security headers or login rate limiting; client IPs lost behind the proxy; no production owner bootstrap; no deploy config, runbook, or production smoke test | b3520a2 |
+Functional Bugs
 
-Verification: 63 backend integration tests and 12 frontend tests run in CI along with a production smoke test (build → migrate fresh DB → seed:owner → NODE_ENV=production → health, UI/assets, headers, auth, proxied login). The status-log migration was rehearsed on a copy of the development database (which by then held only test fixtures — see Incident below).
+Unselected optional fields break Job creation: In JobFormModal.tsx, leaving finishedGoodId or orderId unselected submits "". Frontend Zod allows it, but backend CreateJobBody (routes.ts) requires .uuid().nullable().optional(), causing a 400 VALIDATION_ERROR.
+Job search box is a no-op: JobList.tsx passes search to productionApi.getJobs, but production.ts neither sends it to the backend nor filters client-side.
+Hardcoded KPI on Dashboard: HomeSummaryView.tsx displays a static 94.5% fulfillment rate (+2.1% from last month).
+Recharts mixed-chart mismatch: ReportsPage.tsx renders a <Line> inside <BarChart>, and lines 159–167 render a <Bar> inside <LineChart> instead of using <ComposedChart>. The order chart also hardcodes domain={[70, 100]} on the right Y-axis while backend onTimeRate ranges 0–100.
+Low-stock threshold boundary mismatch: Backend (repository.ts) treats low stock as currentStock < lowStockThreshold, while the frontend (ItemList.tsx, ItemDetail.tsx) uses <=.
+Stale caches after mutations: Several views call local refetch() instead of invalidating related React Query keys (e.g., logging a production run on JobDetail won't refresh cached ['inventory'] or ['jobs'] data until stale time passes or manual refresh is clicked).
+Auth hook URL check & deactivation handling: app.ts checks request.url with strict equality (query strings on /api/auth/login or /health would fail the skip check). Deactivating a user does not revoke their existing session in Postgres (only /api/auth/me re-checks active), and Owners can deactivate themselves.
+Optimistic lock gap in logProductionRun: production/service.ts transitions Pending → In Progress without incrementing version.
 
-Next Steps
+Data Integrity, Security & Performance
 
-1. Launch on Render (docs/operations.md §1): create the Blueprint from render.yaml after confirming plan names/prices, let the first deploy run migrations, then bootstrap the first Owner with `npm run seed:owner` from the Render Shell.
-2. Decide and record the operational items the requirements assign to people, not code (docs/operations.md §5–6): the off-platform store and scheduler for daily backups with 90-day retention (Render's built-in retention is shorter), the named on-call person, and the external uptime monitor on /health.
-3. Run the first restore drill before real data goes in, then quarterly.
-4. Confirm the placeholder performance target NFR-1.1 (< 2 s dashboard load at 20–100 concurrent viewers) with users and measure it against the deployed system.
+Pagination + N+1 queries: findAllItems in inventory/repository.ts filters belowThreshold after take/skip pagination (skewing results and total), and both inventory and production list queries run an N+1 aggregate query per row. The frontend also has no pagination UI.
+No negative-stock guard: recordMovement (inventory/service.ts) checks item existence outside the passed tx and allows stock to go negative.
+Hardcoded defaults / dev artifacts: LoginPage.tsx pre-fills owner@metalworks.com / owner123456; app.ts sets CORS origin: true in production and has an insecure SESSION_SECRET fallback string; root and backend/ contain ad-hoc scripts (test.js–test5.js, cookies.txt, backend/check_user.js, backend/delete_jobs.ts).
+Reporting onTimeRate heuristic: reporting/service.ts uses o.updated_at <= o.requested_delivery_date (no dedicated fulfilledAt / completedAt timestamp on Order or Job).
 
-Incident — 2026-12-30, development data loss
+Minor Inconsistencies / Unused Elements
 
-Running `vitest run` from the project root (before its config was limited to src/) also executed backend/tests without backend/vitest.config.ts, so the test-database redirect didn't apply and the suite's TRUNCATE ran against metal_aluminum_db. No backup or WAL archive existed. The database was rebuilt from `npm run db:seed` (owner@metalworks.com / owner123456, viewer@metalworks.com / viewer123456, sample data) plus the 8 user-created items and 2 jobs at their last known values (movements noted "Restored after data loss on 2026-12-30"; restore script in .scratch/). Lost for good: movement history, the original orders and customers, and non-seed user accounts. Fixes: resetDatabase() now refuses any database whose name doesn't end in "_test" regardless of how tests are launched, and the seed records status history. Lesson for production: backups (docs/operations.md §5) before real data.
+Badge.tsx uses Tailwind utility classes (inline-block w-1.5 h-1.5 ...), though Tailwind is not installed.
+README.md lists /api/reporting/*-trends, whereas actual routes are /api/reports/{production,inventory,orders}, and mentions seeding only the Owner account (though seed.ts seeds a Viewer and sample records too).
+Frontend doesn't expose the backend reporting groupBy, filterBy, itemId, or customerId filters, and OrderDetail.tsx shows no linked jobs list even though findOrderById fetches jobs.
+No automated test suite (test scripts, unit/integration tests) is configured in either package.json.
 
-Known limitations (accepted, documented)
+---
 
-Login rate-limit counters are per instance (with N instances, up to N× the limit). Reporting `::date` comparisons and "today" for due orders use the database server's timezone. The week label in trend reports is a simple day-of-year week, not ISO-8601.
+# Work Plan
+
+## Working rules
+
+- Work one phase at a time. Before each, inspect the code, post a short plan, and wait for approval. After each, run the tests, report results, and stop.
+- This document may be out of date. Confirm each issue exists in the code before changing it, and report any that do not.
+- Keep the current stack and modular monolith layout (`routes`, `service`, `repository`, `types`, `index`; cross-module calls through barrel exports).
+- Enforce every permission on the server, not only in the UI.
+- Every schema change ships as a Prisma migration. Do not destroy existing data.
+- Add tests with each fix and feature.
+
+## Phase 0: Correct the existing system
+
+### 0.1 Safety net
+- Back up the database. Create a baseline migration from the current `schema.prisma` before any schema change.
+- Set up a test runner with a separate test database. Cover stock movements, production runs and order/job updates.
+
+### 0.2 Security
+- Remove the pre-filled login in `LoginPage.tsx`. Change that password on every live database and keep seed credentials out of production.
+- Refuse to start if `SESSION_SECRET` is missing.
+- Restrict CORS to configured origins.
+- Match auth-skip paths without the query string.
+- Deactivating a user revokes their sessions. An owner cannot deactivate or demote themselves.
+- Delete the ad-hoc scripts and `cookies.txt`. If `cookies.txt` was ever committed, invalidate all sessions.
+
+### 0.3 Data integrity
+- Stock must never go negative, including when two requests arrive at the same moment. Do the item check and insert in one transaction. Prove it with a concurrent-request test and explain the locking or isolation choice.
+- Increment `version` when a production run moves a job to `In Progress`.
+- Add `fulfilledAt` and `completedAt`, and compute on-time rate from them. Do not backfill from `updatedAt`; leave unknown old values empty and exclude them from the rate.
+
+### 0.4 Functional bugs
+- Job form: send empty `finishedGoodId` / `orderId` as null.
+- Make job search work.
+- Replace the hardcoded 94.5% KPI and its trend with computed values, or remove them.
+- Use `ComposedChart` for mixed charts and fix the on-time axis range.
+- Treat stock at or below the threshold as low, in backend and frontend.
+- Invalidate related React Query keys after mutations.
+- Apply the below-threshold filter before pagination, remove the N+1 queries, and add pagination controls.
+
+### 0.5 Cleanup
+- Fix the Tailwind classes in `Badge.tsx` and correct `README.md`.
+- Show linked jobs on the order detail page.
+- Exposing the unused report filters is optional.
+
+**Exit check:** all tests pass, the app starts from an empty database using migrations and seed, and each item above is reported as fixed or not reproducible.
+
+## Phase 1: Version 1, money you can trust
+
+### Rules for all money data
+- Currency is ETB. Store integer santim (`BIGINT`), never floating point. Validate the safe range and serialize consistently.
+- New `finance` module with its own PostgreSQL schema.
+- Posted records are never edited or deleted. Correct them with a linked reversal and, if needed, a new record.
+- Store the business date separately from `createdAt`, and record who created and approved each record.
+- A reversal takes the original business date, so the original month's report is corrected and marked as revised.
+- Repeated submissions (double click, retry after a dropped connection) must not create duplicates.
+- Account balances are computed from records, not stored.
+
+### 1.1 Users and roles
+| Action | owner | finance | staff | viewer |
+| --- | --- | --- | --- | --- |
+| Manage users | yes | no | no | no |
+| See finance data and reports | yes | yes | own submissions only | no |
+| Add income, payments, transfers | yes | yes | no | no |
+| Add expenses | yes | yes | yes, pending approval | no |
+| Approve or reverse | yes | yes, not their own entry | no | no |
+| Log production runs and stock movements | yes | no | yes | no |
+| Manage orders and jobs | yes | no | no | no |
+
+`viewer` keeps its current read-only access to operations screens.
+
+### 1.2 Accounts
+Cash, bank and mobile money accounts with opening balances, and transfers between them. A transfer is neither income nor expense.
+
+### 1.3 Income
+Amount, date, customer, order (optional), payment method, receiving account, receipt photo.
+
+### 1.4 Expenses
+Amount, date, category, supplier (optional), paid by, paying account, receipt photo. Only approved expenses affect balances and reports.
+
+### 1.4a Expense control
+
+**Categories.** Every expense has exactly one category and subcategory. The owner can add or deactivate them; used categories are never deleted.
+
+| Category | Subcategories |
+| --- | --- |
+| Raw materials | metal, aluminum, paint, welding supplies, hardware |
+| Utilities | electricity, water, internet, phone |
+| Salaries and wages | salaries, daily labor, overtime |
+| Rent and premises | rent, security, cleaning |
+| Maintenance | machines, building, vehicles |
+| Tools and consumables | tools, blades and discs, safety equipment |
+| Transport | delivery, fuel, material pickup |
+| Taxes and fees | taxes, licenses, bank charges |
+| Sales and marketing | advertising, samples |
+| Other | description required |
+
+**Budgets.** The owner sets a monthly budget per category. Show spent (approved and paid), committed (approved, unpaid bills) and remaining. Warn at 80%. An expense that takes a category over budget needs owner approval and a written reason.
+
+**Recurring bills.** Electricity, water, rent and internet have a schedule, a due date and the billing period covered. The system lists upcoming and overdue bills. A person enters the actual amount; nothing is posted automatically.
+
+**Rules.**
+- A raw material purchase counts once as money paid. Job costing uses material consumed and must not be added to the expense totals again.
+- Salaries are recorded as payment totals only (payroll is out of scope) and are visible to owner and finance.
+
+### 1.5 Owed
+- Customers: order price minus payments received.
+- Suppliers: simple supplier bills (supplier, amount, date, due date) minus payments. Purchase orders come in Phase 3.
+- Paying a bill creates one money record, so it is never counted twice.
+
+### 1.6 Reports
+Monthly profit view on a cash basis (money received minus money paid), cash balances, spending by category, CSV export. Label the profit view as cash basis.
+
+### 1.7 Weekly report
+Week runs Monday to Sunday, `Africa/Addis_Ababa` time. View on screen and export to CSV.
+- Opening balance, money in, money out and closing balance per account. Transfers are shown separately.
+- Spending by category and subcategory, compared with the previous week.
+- Month-to-date spending against each budget, with over-budget items and their reasons.
+- Bills overdue and due in the next 7 days, and customer balances outstanding.
+- Expenses pending approval, and approved expenses with no receipt.
+- Reversals and late entries that changed an earlier week, which is then marked revised.
+
+### Receipt photos
+Limit file type and size, store outside the public web root, serve only to authorized users, and include them in backups.
+
+### Operations
+Automated daily backups with a tested restore. Usable on a phone screen.
+
+## Phase 2 onward: new workflows, in priority order
+
+| Priority | Workflow | Flow | Requirements |
+| --- | --- | --- | --- |
+| 1 | Order to cash | Quote → order → deposit → delivery → balance paid | Quotes, line-item prices, deposits and balances on the order; builds on Phase 1 income |
+| 2 | Expenses and accounts | Record → approve → pay | Extends Phase 1: approval queue, account statements |
+| 3 | Procure to pay | Supplier → purchase order → goods received → bill → payment | Receiving creates the stock movement; partial deliveries and payments |
+| 4 | Bill of materials and costing | Product recipe → job → actual use | Planned against actual material, scrap, cost and margin per order |
+| 5 | Order to production | Order → stock check → reservation → job → ready | Two orders cannot reserve the same stock; cancelling releases it |
+
+Later, not to be built yet: quality checks and rework, delivery and installation, payroll.
+
+## Confirm with the owner before Phase 1
+- The role permissions above.
+- The expense categories, monthly budget amounts and who approves over-budget spending.
+- Cash-basis profit, and reversals revising the original month.
+- What the official books and receipts must contain (ask an accountant).
+- Whether Amharic or the Ethiopian calendar is needed.

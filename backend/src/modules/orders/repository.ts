@@ -48,6 +48,7 @@ function toOrderResponse(order: any): OrderResponse {
       ? order.requestedDeliveryDate.toISOString().split('T')[0]
       : order.requestedDeliveryDate,
     version: order.version,
+    fulfilledAt: order.fulfilledAt ? order.fulfilledAt.toISOString() : null,
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
     lineItems: (order.lineItems || []).map((li: any) => ({
@@ -65,7 +66,7 @@ function toOrderResponse(order: any): OrderResponse {
         toStatus: formatOrderStatus(e.toStatus),
         changedBy: e.changedBy,
         changedByName: e.changer?.name ?? null,
-        changedAt: e.changedAt.toISOString(),
+        changedAt: e.changedAt ? e.changedAt.toISOString() : null,
       })),
     }),
   };
@@ -159,7 +160,8 @@ export async function findOrderById(id: string): Promise<OrderResponse | null> {
       ...orderInclude,
       statusEvents: {
         include: { changer: { select: { name: true } } },
-        orderBy: { changedAt: 'asc' },
+        // Reconstructed events have no time; they postdate every recorded one, so sort last
+        orderBy: { changedAt: { sort: 'asc', nulls: 'last' } },
       },
     },
   });
@@ -213,13 +215,20 @@ export async function updateOrder(
     const before = await tx.order.findUnique({ where: { id }, select: { status: true, version: true } });
     if (!before || before.version !== expectedVersion) return null;
 
+    const statusChanged = newStatus !== undefined && newStatus !== before.status;
     const result = await tx.order.updateMany({
       where: { id, version: expectedVersion },
-      data: { version: { increment: 1 }, ...(newStatus && { status: newStatus }) },
+      data: {
+        version: { increment: 1 },
+        ...(newStatus && { status: newStatus }),
+        // fulfilledAt marks the real moment of fulfillment; leaving Fulfilled clears it
+        ...(statusChanged && newStatus === 'Fulfilled' && { fulfilledAt: new Date() }),
+        ...(statusChanged && before.status === 'Fulfilled' && { fulfilledAt: null }),
+      },
     });
     if (result.count === 0) return null;
 
-    if (newStatus && newStatus !== before.status) {
+    if (statusChanged) {
       await tx.orderStatusEvent.create({
         data: { orderId: id, fromStatus: before.status, toStatus: newStatus, changedBy: actorId },
       });

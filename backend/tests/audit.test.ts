@@ -58,6 +58,39 @@ describe('order status audit trail (NFR-2.3)', () => {
   });
 });
 
+describe('fulfilledAt / completedAt (Phase 0.3)', () => {
+  it('records fulfilledAt when an order is fulfilled and clears it if it moves back', async () => {
+    const order = await newOrder();
+    expect(order.fulfilledAt).toBeNull();
+    const before = Date.now();
+    const fulfilled = (await owner.api('PATCH', `/api/orders/${order.id}`, { status: 'Fulfilled', version: 1 })).body;
+    expect(Date.parse(fulfilled.fulfilledAt)).toBeGreaterThanOrEqual(before - 1000);
+    const reopened = (await owner.api('PATCH', `/api/orders/${order.id}`, { status: 'Ready for Delivery', version: fulfilled.version })).body;
+    expect(reopened.fulfilledAt).toBeNull();
+  });
+
+  it('records completedAt when a job is completed and clears it if it moves back', async () => {
+    let job = (await owner.api('POST', '/api/production/jobs', { description: 'Completion job', targetQuantity: 5, targetCompletionDate: '2027-01-15' })).body;
+    expect(job.completedAt).toBeNull();
+    job = (await owner.api('PATCH', `/api/production/jobs/${job.id}`, { status: 'Completed', version: job.version })).body;
+    expect(job.completedAt).not.toBeNull();
+    expect((await owner.api('GET', `/api/production/jobs/${job.id}`)).body.completedAt).toBe(job.completedAt);
+    job = (await owner.api('PATCH', `/api/production/jobs/${job.id}`, { status: 'In Progress', version: job.version })).body;
+    expect(job.completedAt).toBeNull();
+  });
+
+  it('lists reconstructed events (unknown actor and time) last, with nulls', async () => {
+    const order = await newOrder();
+    // What the migrations leave for a record older than the log: actor and time unknown
+    await prisma.$executeRaw`INSERT INTO orders.order_status_events (id, order_id, from_status, to_status, changed_by, changed_at)
+      VALUES (gen_random_uuid(), ${order.id}::uuid, 'Received', 'In Production', NULL, NULL)`;
+    const history = await orderHistory(order.id);
+    expect(history).toHaveLength(2);
+    expect(history[0]).toMatchObject({ toStatus: 'Received', changedBy: owner.user.id });
+    expect(history[1]).toMatchObject({ toStatus: 'In Production', changedBy: null, changedByName: null, changedAt: null });
+  });
+});
+
 describe('job status audit trail', () => {
   it('logs creation, the automatic Pending → In Progress on first run, and manual changes', async () => {
     const logger = await signedIn(app, 'owner');
