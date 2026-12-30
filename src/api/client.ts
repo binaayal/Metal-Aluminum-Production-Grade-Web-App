@@ -41,6 +41,14 @@ async function handleResponse<T>(response: Response): Promise<T> {
   return data as T;
 }
 
+export const PAGE_SIZE = 50;
+
+// Translate a 0-based page number into the backend's limit/offset query params
+export function pageParams(page?: number): { limit?: string; offset?: string } {
+  if (page === undefined) return {};
+  return { limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE) };
+}
+
 export async function apiGet<T>(path: string, params?: Record<string, string | undefined>): Promise<T> {
   const url = new URL(path, window.location.origin);
   if (params) {

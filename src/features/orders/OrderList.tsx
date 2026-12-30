@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Plus, Search, ShoppingBag } from 'lucide-react';
 import * as ordersApi from '../../api/orders';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import { ToastMessage } from '../../components/common/Toast';
+import { Pagination } from '../../components/common/Pagination';
+import { invalidateAfter } from '../../api/invalidation';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { OrderFormModal } from './OrderFormModal';
 
 export const OrderList: React.FC = () => {
@@ -14,12 +17,15 @@ export const OrderList: React.FC = () => {
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState<string>('');
+  const [page, setPage] = useState(0);
+  const debouncedSearch = useDebouncedValue(search.trim());
 
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
 
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ['orders', statusFilter, search],
-    queryFn: () => ordersApi.getOrders({ status: statusFilter, search }),
+  const { data, isLoading } = useQuery({
+    queryKey: ['orders', statusFilter, debouncedSearch, page],
+    queryFn: () => ordersApi.getOrders({ status: statusFilter, search: debouncedSearch, page }),
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
     refetchOnWindowFocus: false
   });
@@ -55,14 +61,14 @@ export const OrderList: React.FC = () => {
             className="form-input"
             placeholder="Search orders by customer or product line items..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(0); }}
             style={{ width: '100%' }}
           />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>Status:</span>
-          <select className="form-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ width: '180px' }}>
+          <select className="form-select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }} style={{ width: '180px' }}>
             <option value="all">All Statuses</option>
             <option value="Received">Received</option>
             <option value="In Production">In Production</option>
@@ -121,6 +127,7 @@ export const OrderList: React.FC = () => {
             </table>
           </div>
         )}
+        <Pagination page={page} total={data?.total || 0} onPageChange={setPage} />
       </div>
 
       {/* Modal */}
@@ -129,8 +136,7 @@ export const OrderList: React.FC = () => {
           isOpen={isOrderModalOpen}
           onClose={() => setIsOrderModalOpen(false)}
           onSuccess={() => {
-            queryClient.invalidateQueries({ queryKey: ['orders'] });
-            queryClient.invalidateQueries({ queryKey: ['customers'] });
+            invalidateAfter(queryClient, 'order');
             setToast({
               id: Date.now().toString(),
               type: 'success',

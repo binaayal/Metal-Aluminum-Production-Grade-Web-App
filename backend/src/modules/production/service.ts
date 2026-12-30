@@ -9,6 +9,7 @@ import type { JobResponse, ProductionRunResponse } from './types.js';
 export async function listJobs(params: {
   status?: string;
   orderId?: string;
+  search?: string;
   from?: string;
   to?: string;
   limit: number;
@@ -81,20 +82,20 @@ export async function logProductionRun(
   },
   loggedBy: string
 ): Promise<ProductionRunResponse> {
-  // Verify job exists and is in a valid state for logging runs
-  const job = await repo.getJobRaw(jobId);
-  if (!job) {
-    throw new NotFoundError('Job', jobId);
-  }
-
-  if (job.status === 'Completed' || job.status === 'Cancelled') {
-    throw new ValidationError(
-      `Cannot log a production run against a ${job.status === 'Completed' ? 'Completed' : 'Cancelled'} job.`
-    );
-  }
-
   // Execute everything inside a single transaction
   const result = await prisma.$transaction(async (tx) => {
+    // Lock the job row so a concurrent status change can't interleave with this run
+    const job = await repo.lockJob(tx, jobId);
+    if (!job) {
+      throw new NotFoundError('Job', jobId);
+    }
+
+    if (job.status === 'Completed' || job.status === 'Cancelled') {
+      throw new ValidationError(
+        `Cannot log a production run against a ${job.status === 'Completed' ? 'Completed' : 'Cancelled'} job.`
+      );
+    }
+
     // 1. Create production run + materials
     const run = await repo.createProductionRun(tx, {
       jobId,
@@ -104,8 +105,10 @@ export async function logProductionRun(
     });
 
     // 2. For each material consumed: call InventoryService.recordMovement
-    //    with negative quantity (consumption) — INSIDE the transaction
-    for (const mat of data.materialsConsumed) {
+    //    with negative quantity (consumption) — INSIDE the transaction.
+    //    Sorted by itemId so concurrent runs lock inventory rows in the same order.
+    const materials = [...data.materialsConsumed].sort((x, y) => x.itemId.localeCompare(y.itemId));
+    for (const mat of materials) {
       await recordMovement(
         mat.itemId,
         'consumption',
@@ -133,11 +136,12 @@ export async function logProductionRun(
       );
     }
 
-    // 4. Auto-transition job to 'In Progress' if still 'Pending'
+    // 4. Auto-transition job to 'In Progress' if still 'Pending'.
+    //    Bump version so clients holding the old version get a 409 (NFR-4.1).
     if (job.status === 'Pending') {
       await tx.job.update({
         where: { id: jobId },
-        data: { status: 'InProgress' },
+        data: { status: 'InProgress', version: { increment: 1 } },
       });
     }
 

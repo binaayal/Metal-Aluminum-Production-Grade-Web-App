@@ -50,13 +50,14 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // GET /api/orders
-  app.get<{ Querystring: { status?: string; customerId?: string; from?: string; to?: string; limit?: string; offset?: string } }>(
+  app.get<{ Querystring: { status?: string; customerId?: string; search?: string; from?: string; to?: string; limit?: string; offset?: string } }>(
     '/api/orders',
     async (request, reply) => {
       const pagination = parsePagination(request.query);
       const result = await orderService.listOrders({
         status: request.query.status,
         customerId: request.query.customerId,
+        search: request.query.search?.trim() || undefined,
         from: request.query.from,
         to: request.query.to,
         ...pagination,

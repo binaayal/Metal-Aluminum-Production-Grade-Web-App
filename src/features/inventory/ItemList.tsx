@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useOutletContext } from 'react-router-dom';
 import { AlertTriangle, Boxes, Plus, Search } from 'lucide-react';
 import * as inventoryApi from '../../api/inventory';
 import { useAuth } from '../../context/AuthContext';
 import { ToastMessage } from '../../components/common/Toast';
+import { Pagination } from '../../components/common/Pagination';
+import { invalidateAfter } from '../../api/invalidation';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { InventoryFormModal } from './InventoryFormModal';
 import { MovementFormModal } from './MovementFormModal';
 
@@ -14,13 +17,17 @@ export const ItemList: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [belowThreshold, setBelowThreshold] = useState<boolean>(false);
   const [search, setSearch] = useState<string>('');
+  const [page, setPage] = useState(0);
+  const queryClient = useQueryClient();
+  const debouncedSearch = useDebouncedValue(search.trim());
 
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
   const [movementModalItemId, setMovementModalItemId] = useState<string | null>(null);
 
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ['inventory', typeFilter, belowThreshold, search],
-    queryFn: () => inventoryApi.getInventoryItems({ type: typeFilter, belowThreshold, search }),
+  const { data, isLoading } = useQuery({
+    queryKey: ['inventory', typeFilter, belowThreshold, debouncedSearch, page],
+    queryFn: () => inventoryApi.getInventoryItems({ type: typeFilter, belowThreshold, search: debouncedSearch, page }),
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
     refetchOnWindowFocus: false
   });
@@ -61,7 +68,7 @@ export const ItemList: React.FC = () => {
             className="form-input"
             placeholder="Search items by name or unit..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(0); }}
             style={{ width: '100%' }}
           />
         </div>
@@ -69,7 +76,7 @@ export const ItemList: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>Type:</span>
-            <select className="form-select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} style={{ width: '160px' }}>
+            <select className="form-select" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(0); }} style={{ width: '160px' }}>
               <option value="all">All Types</option>
               <option value="raw_material">Raw Materials</option>
               <option value="finished_good">Finished Goods</option>
@@ -80,7 +87,7 @@ export const ItemList: React.FC = () => {
             <input
               type="checkbox"
               checked={belowThreshold}
-              onChange={(e) => setBelowThreshold(e.target.checked)}
+              onChange={(e) => { setBelowThreshold(e.target.checked); setPage(0); }}
             />
             Show Low Stock Only
           </label>
@@ -157,6 +164,7 @@ export const ItemList: React.FC = () => {
             </table>
           </div>
         )}
+        <Pagination page={page} total={data?.total || 0} onPageChange={setPage} />
       </div>
 
       {/* Modals */}
@@ -165,7 +173,7 @@ export const ItemList: React.FC = () => {
           isOpen={isItemModalOpen}
           onClose={() => setIsItemModalOpen(false)}
           onSuccess={() => {
-            refetch();
+            invalidateAfter(queryClient, 'inventoryItem');
             setToast({
               id: Date.now().toString(),
               type: 'success',
@@ -182,7 +190,7 @@ export const ItemList: React.FC = () => {
           isOpen={!!movementModalItemId}
           onClose={() => setMovementModalItemId(null)}
           onSuccess={() => {
-            refetch();
+            invalidateAfter(queryClient, 'stockMovement');
             setToast({
               id: Date.now().toString(),
               type: 'success',

@@ -1,5 +1,5 @@
 import { apiGet } from './client';
-import type { ProductionReportSeries, InventoryReportSeries, OrderReportSeries } from '../types/domain';
+import type { ProductionReportSeries, InventoryReportSeries, OrderReportSeries, DashboardSummary } from '../types/domain';
 
 function computeDateRange(days: number): { from: string; to: string } {
   const to = new Date().toISOString();
@@ -20,4 +20,8 @@ export async function getInventoryReport(days = 30): Promise<{ series: Inventory
 export async function getOrderReport(days = 30): Promise<{ series: OrderReportSeries[] }> {
   const { from, to } = computeDateRange(days);
   return apiGet<{ series: OrderReportSeries[] }>('/api/reports/orders', { from, to });
+}
+
+export async function getSummary(): Promise<DashboardSummary> {
+  return apiGet<DashboardSummary>('/api/reports/summary');
 }

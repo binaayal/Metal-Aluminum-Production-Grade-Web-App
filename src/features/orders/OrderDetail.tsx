@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle, Clock, Hammer, ShoppingBag, Truck } from 'lucide-react';
 import * as ordersApi from '../../api/orders';
+import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import { ToastMessage } from '../../components/common/Toast';
@@ -15,8 +16,9 @@ export const OrderDetail: React.FC = () => {
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
 
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const queryClient = useQueryClient();
 
-  const { data: order, isLoading, refetch } = useQuery({
+  const { data: order, isLoading } = useQuery({
     queryKey: ['order', orderId],
     queryFn: () => ordersApi.getOrder(orderId || ''),
     enabled: !!orderId,
@@ -32,7 +34,7 @@ export const OrderDetail: React.FC = () => {
         status: newStatus,
         version: order.version // Optimistic concurrency control
       });
-      refetch();
+      invalidateAfter(queryClient, 'order');
       setToast({
         id: Date.now().toString(),
         type: 'success',
@@ -46,6 +48,8 @@ export const OrderDetail: React.FC = () => {
         title: 'Conflict Error',
         message: err.message || 'Failed to update order status.'
       });
+      // Someone else changed it — load the latest version so a retry can succeed
+      if (err.statusCode === 409) invalidateAfter(queryClient, 'order');
     } finally {
       setUpdatingStatus(false);
     }

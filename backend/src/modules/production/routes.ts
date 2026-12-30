@@ -36,13 +36,14 @@ const LogRunBody = z.object({
 export async function registerProductionRoutes(app: FastifyInstance): Promise<void> {
 
   // GET /api/production/jobs
-  app.get<{ Querystring: { status?: string; orderId?: string; from?: string; to?: string; limit?: string; offset?: string } }>(
+  app.get<{ Querystring: { status?: string; orderId?: string; search?: string; from?: string; to?: string; limit?: string; offset?: string } }>(
     '/api/production/jobs',
     async (request, reply) => {
       const pagination = parsePagination(request.query);
       const result = await productionService.listJobs({
         status: request.query.status,
         orderId: request.query.orderId,
+        search: request.query.search?.trim() || undefined,
         from: request.query.from,
         to: request.query.to,
         ...pagination,

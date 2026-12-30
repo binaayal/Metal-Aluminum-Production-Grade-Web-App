@@ -139,3 +139,9 @@ export interface OrderReportSeries {
   onTimeRate: number; // Percentage 0-100
   cancelledCount: number;
 }
+
+export interface DashboardSummary {
+  jobs: { pending: number; inProgress: number; onHold: number };
+  orders: { active: number; fulfilled: number; nonCancelled: number };
+  lowStockCount: number;
+}

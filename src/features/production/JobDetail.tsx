@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle, Clock, Hammer, AlertTriangle, Plus, XCircle } from 'lucide-react';
 import * as productionApi from '../../api/production';
+import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import { ToastMessage } from '../../components/common/Toast';
@@ -17,8 +18,9 @@ export const JobDetail: React.FC = () => {
 
   const [isRunModalOpen, setIsRunModalOpen] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const queryClient = useQueryClient();
 
-  const { data: job, isLoading, refetch } = useQuery({
+  const { data: job, isLoading } = useQuery({
     queryKey: ['job', jobId],
     queryFn: () => productionApi.getJob(jobId || ''),
     enabled: !!jobId,
@@ -34,7 +36,7 @@ export const JobDetail: React.FC = () => {
         status: newStatus,
         version: job.version // Optimistic locking version check
       });
-      refetch();
+      invalidateAfter(queryClient, 'job');
       setToast({
         id: Date.now().toString(),
         type: 'success',
@@ -48,6 +50,8 @@ export const JobDetail: React.FC = () => {
         title: 'Update Conflict',
         message: err.message || 'Failed to update job status.'
       });
+      // Someone else changed it — load the latest version so a retry can succeed
+      if (err.statusCode === 409) invalidateAfter(queryClient, 'job');
     } finally {
       setUpdatingStatus(false);
     }
@@ -235,7 +239,7 @@ export const JobDetail: React.FC = () => {
           isOpen={isRunModalOpen}
           onClose={() => setIsRunModalOpen(false)}
           onSuccess={() => {
-            refetch();
+            invalidateAfter(queryClient, 'productionRun');
             setToast({
               id: Date.now().toString(),
               type: 'success',

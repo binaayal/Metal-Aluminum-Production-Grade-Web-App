@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import * as productionApi from '../../api/production';
 import * as inventoryApi from '../../api/inventory';
-import * as ordersApi from '../../api/orders';
+import * as reportsApi from '../../api/reports';
 import { StatusBadge } from '../../components/common/Badge';
 
 export const HomeSummaryView: React.FC = () => {
@@ -32,24 +32,19 @@ export const HomeSummaryView: React.FC = () => {
     refetchOnWindowFocus: false
   });
 
-  const { data: ordersData, isLoading: ordersLoading } = useQuery({
-    queryKey: ['orders', 'summary'],
-    queryFn: () => ordersApi.getOrders(),
+  // KPI counts span all records, not just the first page of each list
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ['reports', 'summary'],
+    queryFn: () => reportsApi.getSummary(),
     staleTime: 30_000,
     refetchOnWindowFocus: false
   });
 
-  const jobs = jobsData?.items || [];
   const lowStockItems = lowStockData?.items || [];
-  const orders = ordersData?.items || [];
-
-  const inProgressJobs = jobs.filter((j) => j.status === 'In Progress');
-  const pendingJobs = jobs.filter((j) => j.status === 'Pending');
-  const onHoldJobs = jobs.filter((j) => j.status === 'On Hold');
-  const activeOrders = orders.filter((o) => o.status !== 'Fulfilled' && o.status !== 'Cancelled');
-  const fulfilledOrders = orders.filter((o) => o.status === 'Fulfilled');
-  const nonCancelledCount = orders.filter((o) => o.status !== 'Cancelled').length;
-  const fulfillmentRate = nonCancelledCount > 0 ? (fulfilledOrders.length / nonCancelledCount) * 100 : null;
+  const activeJobs = (jobsData?.items || []).filter((j) => j.status !== 'Completed' && j.status !== 'Cancelled');
+  const lowStockCount = summary?.lowStockCount ?? 0;
+  const orderCounts = summary?.orders;
+  const fulfillmentRate = orderCounts && orderCounts.nonCancelled > 0 ? (orderCounts.fulfilled / orderCounts.nonCancelled) * 100 : null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
@@ -71,10 +66,10 @@ export const HomeSummaryView: React.FC = () => {
             </div>
           </div>
           <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.5rem' }}>
-            {jobsLoading ? '...' : inProgressJobs.length}
+            {summaryLoading ? '...' : summary?.jobs.inProgress ?? 0}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
-            {pendingJobs.length} Pending | {onHoldJobs.length} On Hold
+            {summary?.jobs.pending ?? 0} Pending | {summary?.jobs.onHold ?? 0} On Hold
           </div>
         </div>
 
@@ -85,11 +80,11 @@ export const HomeSummaryView: React.FC = () => {
               <AlertTriangle size={20} />
             </div>
           </div>
-          <div style={{ fontSize: '2rem', fontWeight: 800, color: lowStockItems.length > 0 ? '#f87171' : 'var(--text-main)', marginTop: '0.5rem' }}>
-            {lowStockLoading ? '...' : lowStockItems.length}
+          <div style={{ fontSize: '2rem', fontWeight: 800, color: lowStockCount > 0 ? '#f87171' : 'var(--text-main)', marginTop: '0.5rem' }}>
+            {summaryLoading ? '...' : lowStockCount}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
-            {lowStockItems.length > 0 ? 'Requires stock reorder' : 'All items optimal'}
+            {lowStockCount > 0 ? 'Requires stock reorder' : 'All items optimal'}
           </div>
         </div>
 
@@ -101,7 +96,7 @@ export const HomeSummaryView: React.FC = () => {
             </div>
           </div>
           <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.5rem' }}>
-            {ordersLoading ? '...' : activeOrders.length}
+            {summaryLoading ? '...' : orderCounts?.active ?? 0}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
             Customer delivery commitments
@@ -116,10 +111,10 @@ export const HomeSummaryView: React.FC = () => {
             </div>
           </div>
           <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.5rem' }}>
-            {ordersLoading ? '...' : fulfillmentRate === null ? '—' : `${fulfillmentRate.toFixed(1)}%`}
+            {summaryLoading ? '...' : fulfillmentRate === null ? '—' : `${fulfillmentRate.toFixed(1)}%`}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
-            {fulfilledOrders.length} of {nonCancelledCount} orders fulfilled
+            {orderCounts?.fulfilled ?? 0} of {orderCounts?.nonCancelled ?? 0} orders fulfilled
           </div>
         </div>
       </div>
@@ -192,9 +187,11 @@ export const HomeSummaryView: React.FC = () => {
 
           {jobsLoading ? (
             <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading jobs...</div>
+          ) : activeJobs.length === 0 ? (
+            <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>No active production jobs.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              {jobs.slice(0, 4).map((job) => (
+              {activeJobs.slice(0, 4).map((job) => (
                 <div
                   key={job.id}
                   style={{

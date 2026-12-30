@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from './client';
+import { apiGet, apiPost, pageParams } from './client';
 import type { InventoryItem, StockMovement } from '../types/domain';
 import type { CreateInventoryItemInput, RecordMovementInput } from '../schemas/validation';
 
@@ -6,22 +6,16 @@ export async function getInventoryItems(params?: {
   type?: string;
   belowThreshold?: boolean;
   search?: string;
+  page?: number;
 }): Promise<{ items: InventoryItem[]; total: number }> {
   // Don't send 'all' to backend — it only understands valid ItemType enum values
   const typeParam = params?.type && params.type !== 'all' ? params.type : undefined;
-  const result = await apiGet<{ items: InventoryItem[]; total: number }>('/api/inventory/items', {
+  return apiGet<{ items: InventoryItem[]; total: number }>('/api/inventory/items', {
     type: typeParam,
     belowThreshold: params?.belowThreshold ? 'true' : undefined,
+    search: params?.search,
+    ...pageParams(params?.page)
   });
-  // Client-side search filter (backend doesn't have text search for items)
-  if (params?.search) {
-    const term = params.search.toLowerCase();
-    const filtered = result.items.filter(item =>
-      item.name.toLowerCase().includes(term)
-    );
-    return { items: filtered, total: filtered.length };
-  }
-  return result;
 }
 
 export async function getInventoryItem(id: string): Promise<InventoryItem> {

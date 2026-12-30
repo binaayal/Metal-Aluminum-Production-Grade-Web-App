@@ -15,6 +15,7 @@ export async function createCustomer(data: { name: string; contactInfo?: string 
 export async function listOrders(params: {
   status?: string;
   customerId?: string;
+  search?: string;
   from?: string;
   to?: string;
   limit: number;

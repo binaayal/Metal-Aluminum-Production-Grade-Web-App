@@ -33,13 +33,14 @@ const RecordMovementBody = z.object({
 export async function registerInventoryRoutes(app: FastifyInstance): Promise<void> {
 
   // GET /api/inventory/items
-  app.get<{ Querystring: { type?: string; belowThreshold?: string; limit?: string; offset?: string } }>(
+  app.get<{ Querystring: { type?: string; belowThreshold?: string; search?: string; limit?: string; offset?: string } }>(
     '/api/inventory/items',
     async (request, reply) => {
       const pagination = parsePagination(request.query);
       const result = await inventoryService.listItems({
         type: request.query.type,
         belowThreshold: request.query.belowThreshold === 'true',
+        search: request.query.search?.trim() || undefined,
         ...pagination,
       });
       return reply.send(result);

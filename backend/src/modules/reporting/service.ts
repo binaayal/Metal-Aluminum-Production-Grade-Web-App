@@ -1,5 +1,6 @@
 import prisma from '../../lib/prisma.js';
 import { Prisma } from '@prisma/client';
+import { getItemsBelowThreshold } from '../inventory/index.js'; // Cross-module call through barrel
 
 /**
  * Reporting module — read-only aggregator.
@@ -189,4 +190,40 @@ export async function getOrdersReport(params: {
   });
 
   return { series };
+}
+
+// ── Dashboard Summary ───────────────────────────────────
+
+/**
+ * Point-in-time counts for the dashboard KPI cards (FR-5.1), computed over all
+ * records rather than a single page of list results.
+ */
+export async function getSummary(): Promise<{
+  jobs: { pending: number; inProgress: number; onHold: number };
+  orders: { active: number; fulfilled: number; nonCancelled: number };
+  lowStockCount: number;
+}> {
+  const [jobGroups, orderGroups, lowStock] = await Promise.all([
+    prisma.job.groupBy({ by: ['status'], _count: { _all: true } }),
+    prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
+    getItemsBelowThreshold(),
+  ]);
+
+  const jobCount = (status: string) => jobGroups.find((g) => g.status === status)?._count._all || 0;
+  const orderCount = (status: string) => orderGroups.find((g) => g.status === status)?._count._all || 0;
+  const totalOrders = orderGroups.reduce((sum, g) => sum + g._count._all, 0);
+
+  return {
+    jobs: {
+      pending: jobCount('Pending'),
+      inProgress: jobCount('InProgress'),
+      onHold: jobCount('OnHold'),
+    },
+    orders: {
+      active: totalOrders - orderCount('Fulfilled') - orderCount('Cancelled'),
+      fulfilled: orderCount('Fulfilled'),
+      nonCancelled: totalOrders - orderCount('Cancelled'),
+    },
+    lowStockCount: lowStock.length,
+  };
 }

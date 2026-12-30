@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Hammer, Plus, Search } from 'lucide-react';
 import * as productionApi from '../../api/production';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import { ToastMessage } from '../../components/common/Toast';
+import { Pagination } from '../../components/common/Pagination';
+import { invalidateAfter } from '../../api/invalidation';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { JobFormModal } from './JobFormModal';
 
 export const JobList: React.FC = () => {
@@ -13,11 +16,15 @@ export const JobList: React.FC = () => {
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState<string>('');
+  const [page, setPage] = useState(0);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const debouncedSearch = useDebouncedValue(search.trim());
 
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ['jobs', statusFilter, search],
-    queryFn: () => productionApi.getJobs({ status: statusFilter, search }),
+  const { data, isLoading } = useQuery({
+    queryKey: ['jobs', statusFilter, debouncedSearch, page],
+    queryFn: () => productionApi.getJobs({ status: statusFilter, search: debouncedSearch, page }),
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
     refetchOnWindowFocus: false
   });
@@ -54,14 +61,20 @@ export const JobList: React.FC = () => {
             className="form-input"
             placeholder="Search jobs by description, customer, or finished good..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(0);
+            }}
             style={{ width: '100%' }}
           />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>Status:</span>
-          <select className="form-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ width: '160px' }}>
+          <select className="form-select" value={statusFilter} onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(0);
+          }} style={{ width: '160px' }}>
             <option value="all">All Statuses</option>
             <option value="Pending">Pending</option>
             <option value="In Progress">In Progress</option>
@@ -146,6 +159,7 @@ export const JobList: React.FC = () => {
             </table>
           </div>
         )}
+        <Pagination page={page} total={data?.total || 0} onPageChange={setPage} />
       </div>
 
       {/* Modal */}
@@ -154,7 +168,7 @@ export const JobList: React.FC = () => {
           isOpen={isCreateModalOpen}
           onClose={() => setIsCreateModalOpen(false)}
           onSuccess={() => {
-            refetch();
+            invalidateAfter(queryClient, 'job');
             setToast({
               id: Date.now().toString(),
               type: 'success',

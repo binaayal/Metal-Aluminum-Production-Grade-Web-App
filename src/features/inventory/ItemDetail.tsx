@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Boxes, Plus } from 'lucide-react';
 import * as inventoryApi from '../../api/inventory';
+import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
 import { ToastMessage } from '../../components/common/Toast';
 import { MovementFormModal } from './MovementFormModal';
@@ -13,6 +14,7 @@ export const ItemDetail: React.FC = () => {
   const { isOwner } = useAuth();
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const [isMovementModalOpen, setIsMovementModalOpen] = useState(false);
+  const queryClient = useQueryClient();
 
   const { data: item, isLoading: itemLoading } = useQuery({
     queryKey: ['inventory-item', itemId],
@@ -21,7 +23,7 @@ export const ItemDetail: React.FC = () => {
     staleTime: 30_000
   });
 
-  const { data: movementsData, isLoading: movementsLoading, refetch: refetchMovements } = useQuery({
+  const { data: movementsData, isLoading: movementsLoading } = useQuery({
     queryKey: ['stock-movements', itemId],
     queryFn: () => inventoryApi.getItemMovements(itemId!),
     enabled: !!itemId,
@@ -186,7 +188,7 @@ export const ItemDetail: React.FC = () => {
           isOpen={isMovementModalOpen}
           onClose={() => setIsMovementModalOpen(false)}
           onSuccess={() => {
-            refetchMovements();
+            invalidateAfter(queryClient, 'stockMovement');
             setToast({
               id: Date.now().toString(),
               type: 'success',

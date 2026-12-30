@@ -3,6 +3,12 @@ import * as reportService from './service.js';
 
 export async function registerReportRoutes(app: FastifyInstance): Promise<void> {
 
+  // GET /api/reports/summary
+  app.get('/api/reports/summary', async (_request, reply) => {
+    const result = await reportService.getSummary();
+    return reply.send(result);
+  });
+
   // GET /api/reports/production
   app.get<{ Querystring: { from?: string; to?: string; groupBy?: string; filterBy?: string } }>(
     '/api/reports/production',

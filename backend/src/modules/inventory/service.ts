@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationError } from '../../lib/errors.js';
 import * as repo from './repository.js';
+import prisma from '../../lib/prisma.js';
 import type { Prisma } from '../../lib/prisma.js';
 import type { InventoryItemResponse, StockMovementResponse } from './types.js';
 
@@ -23,10 +24,28 @@ export async function recordMovement(
   notes?: string,
   tx?: TxClient
 ): Promise<StockMovementResponse> {
-  // Validate item exists
-  const item = await repo.findItemById(itemId);
+  // The stock check and insert must share a transaction to be race-free
+  if (!tx) {
+    return prisma.$transaction((t) =>
+      recordMovement(itemId, movementType, quantity, referenceType, referenceId, recordedBy, notes, t)
+    );
+  }
+
+  // Lock the item row so concurrent movements against it are serialized
+  const item = await repo.lockItem(tx, itemId);
   if (!item) {
     throw new NotFoundError('InventoryItem', itemId);
+  }
+
+  // Stock is SUM(movements) and must never drop below zero
+  if (quantity < 0) {
+    const stock = await repo.computeCurrentStock(itemId, tx);
+    if (stock + quantity < 0) {
+      throw new ValidationError(
+        `Insufficient stock for ${item.name}: ${stock} ${item.unitOfMeasure} available, ${Math.abs(quantity)} requested.`,
+        { quantity: `Only ${stock} ${item.unitOfMeasure} available` }
+      );
+    }
   }
 
   return repo.createMovement(
@@ -72,6 +91,7 @@ export async function getItemsBelowThreshold(): Promise<InventoryItemResponse[]>
 export async function listItems(params: {
   type?: string;
   belowThreshold?: boolean;
+  search?: string;
   limit: number;
   offset: number;
 }): Promise<{ items: InventoryItemResponse[]; total: number }> {

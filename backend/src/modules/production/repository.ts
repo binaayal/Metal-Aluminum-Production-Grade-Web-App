@@ -45,7 +45,23 @@ async function toJobResponse(
   tx?: TxClient
 ): Promise<JobResponse> {
   const producedQuantity = await computeProducedQuantity(job.id, tx);
+  return buildJobResponse(job, producedQuantity, includeRuns);
+}
 
+/**
+ * Produced quantity for many jobs in one grouped query (avoids N+1 aggregates).
+ */
+async function computeProducedQuantityByJob(jobIds: string[]): Promise<Map<string, number>> {
+  if (jobIds.length === 0) return new Map();
+  const rows = await prisma.productionRun.groupBy({
+    by: ['jobId'],
+    where: { jobId: { in: jobIds } },
+    _sum: { quantityProduced: true },
+  });
+  return new Map(rows.map((row) => [row.jobId, row._sum.quantityProduced || 0]));
+}
+
+function buildJobResponse(job: any, producedQuantity: number, includeRuns = false): JobResponse {
   const response: JobResponse = {
     id: job.id,
     description: job.description,
@@ -112,6 +128,7 @@ const jobIncludeDetail = {
 export async function findAllJobs(params: {
   status?: string;
   orderId?: string;
+  search?: string;
   from?: string;
   to?: string;
   limit: number;
@@ -124,6 +141,14 @@ export async function findAllJobs(params: {
   }
   if (params.orderId) {
     where.orderId = params.orderId;
+  }
+  if (params.search) {
+    const contains = { contains: params.search, mode: 'insensitive' as const };
+    where.OR = [
+      { description: contains },
+      { order: { customer: { name: contains } } },
+      { finishedGood: { name: contains } },
+    ];
   }
   if (params.from || params.to) {
     where.createdAt = {};
@@ -142,7 +167,8 @@ export async function findAllJobs(params: {
     prisma.job.count({ where }),
   ]);
 
-  const items = await Promise.all(jobs.map((job) => toJobResponse(job)));
+  const produced = await computeProducedQuantityByJob(jobs.map((job) => job.id));
+  const items = jobs.map((job) => buildJobResponse(job, produced.get(job.id) || 0));
   return { items, total };
 }
 
@@ -278,10 +304,21 @@ export async function createProductionRun(
   };
 }
 
-export async function getJobRaw(id: string, tx?: TxClient) {
-  const client = tx || prisma;
-  return client.job.findUnique({
-    where: { id },
-    include: { finishedGood: { select: { id: true, name: true } } },
-  });
+/**
+ * Lock a job row for the rest of the transaction. FOR NO KEY UPDATE blocks concurrent
+ * job updates without blocking production_runs inserts that reference the job.
+ */
+export async function lockJob(
+  tx: TxClient,
+  id: string
+): Promise<{ id: string; status: string; finishedGoodId: string | null } | null> {
+  // status is the DB label (e.g. 'In Progress'), not the Prisma enum key
+  const rows = await tx.$queryRaw<Array<{ id: string; status: string; finished_good_id: string | null }>>`
+    SELECT id, status::text AS status, finished_good_id
+    FROM production.jobs
+    WHERE id = ${id}::uuid
+    FOR NO KEY UPDATE
+  `;
+  if (rows.length === 0) return null;
+  return { id: rows[0].id, status: rows[0].status, finishedGoodId: rows[0].finished_good_id };
 }

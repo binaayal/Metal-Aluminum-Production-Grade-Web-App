@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPatch } from './client';
+import { apiGet, apiPost, apiPatch, pageParams } from './client';
 import type { Customer, Order } from '../types/domain';
 import type { CreateCustomerInput, CreateOrderInput, UpdateOrderInput } from '../schemas/validation';
 
@@ -14,22 +14,16 @@ export async function getOrders(params?: {
   status?: string;
   customerId?: string;
   search?: string;
+  page?: number;
 }): Promise<{ items: Order[]; total: number }> {
   // Don't send 'all' to backend — it only understands valid OrderStatus enum values
   const statusParam = params?.status && params.status !== 'all' ? params.status : undefined;
-  const result = await apiGet<{ items: Order[]; total: number }>('/api/orders', {
+  return apiGet<{ items: Order[]; total: number }>('/api/orders', {
     status: statusParam,
     customerId: params?.customerId,
+    search: params?.search,
+    ...pageParams(params?.page)
   });
-  // Client-side search filter
-  if (params?.search) {
-    const term = params.search.toLowerCase();
-    const filtered = result.items.filter(order =>
-      (order.customerName || '').toLowerCase().includes(term)
-    );
-    return { items: filtered, total: filtered.length };
-  }
-  return result;
 }
 
 export async function getOrder(id: string): Promise<Order> {

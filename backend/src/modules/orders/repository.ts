@@ -103,6 +103,7 @@ export async function createCustomer(data: { name: string; contactInfo?: string 
 export async function findAllOrders(params: {
   status?: string;
   customerId?: string;
+  search?: string;
   from?: string;
   to?: string;
   limit: number;
@@ -115,6 +116,9 @@ export async function findAllOrders(params: {
   }
   if (params.customerId) {
     where.customerId = params.customerId;
+  }
+  if (params.search) {
+    where.customer = { name: { contains: params.search, mode: 'insensitive' } };
   }
   if (params.from || params.to) {
     where.createdAt = {};

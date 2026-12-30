@@ -34,15 +34,59 @@ export async function computeCurrentStock(itemId: string, tx?: TxClient): Promis
   return Number(result._sum.quantity || 0);
 }
 
+/**
+ * Current stock for many items in one grouped query (avoids N+1 aggregates).
+ */
+async function computeStockByItem(itemIds: string[]): Promise<Map<string, number>> {
+  if (itemIds.length === 0) return new Map();
+  const rows = await prisma.stockMovement.groupBy({
+    by: ['itemId'],
+    where: { itemId: { in: itemIds } },
+    _sum: { quantity: true },
+  });
+  return new Map(rows.map((row) => [row.itemId, Number(row._sum.quantity || 0)]));
+}
+
+/**
+ * Lock an item row for the rest of the transaction. FOR NO KEY UPDATE serializes
+ * concurrent movements on the item without blocking FK inserts that reference it.
+ */
+export async function lockItem(
+  tx: TxClient,
+  id: string
+): Promise<{ id: string; name: string; unitOfMeasure: string } | null> {
+  const rows = await tx.$queryRaw<Array<{ id: string; name: string; unit_of_measure: string }>>`
+    SELECT id, name, unit_of_measure
+    FROM inventory.inventory_items
+    WHERE id = ${id}::uuid
+    FOR NO KEY UPDATE
+  `;
+  if (rows.length === 0) return null;
+  return { id: rows[0].id, name: rows[0].name, unitOfMeasure: rows[0].unit_of_measure };
+}
+
 export async function findAllItems(params: {
   type?: string;
   belowThreshold?: boolean;
+  search?: string;
   limit: number;
   offset: number;
 }): Promise<{ items: InventoryItemResponse[]; total: number }> {
   const where: Prisma.InventoryItemWhereInput = {};
   if (params.type) {
     where.itemType = params.type as ItemType;
+  }
+  if (params.search) {
+    where.name = { contains: params.search, mode: 'insensitive' };
+  }
+
+  // Stock is derived, so the threshold filter must run before pagination
+  if (params.belowThreshold) {
+    const lowStock = await findItemsBelowThreshold(where);
+    return {
+      items: lowStock.slice(params.offset, params.offset + params.limit),
+      total: lowStock.length,
+    };
   }
 
   const [items, total] = await Promise.all([
@@ -55,23 +99,11 @@ export async function findAllItems(params: {
     prisma.inventoryItem.count({ where }),
   ]);
 
-  // Compute current stock for each item
-  const itemsWithStock = await Promise.all(
-    items.map(async (item) => {
-      const stock = await computeCurrentStock(item.id);
-      return toItemResponse(item, stock);
-    })
-  );
-
-  // Filter by belowThreshold if requested
-  if (params.belowThreshold) {
-    const filtered = itemsWithStock.filter(
-      (item) => item.currentStock <= item.lowStockThreshold
-    );
-    return { items: filtered, total: filtered.length };
-  }
-
-  return { items: itemsWithStock, total };
+  const stock = await computeStockByItem(items.map((item) => item.id));
+  return {
+    items: items.map((item) => toItemResponse(item, stock.get(item.id) || 0)),
+    total,
+  };
 }
 
 export async function findItemById(id: string): Promise<InventoryItemResponse | null> {
@@ -196,16 +228,12 @@ export async function createMovement(
 /**
  * Get items at or below their low stock threshold — used by dashboard (FR-3.3).
  */
-export async function findItemsBelowThreshold(): Promise<InventoryItemResponse[]> {
-  const allItems = await prisma.inventoryItem.findMany();
-  const results: InventoryItemResponse[] = [];
-
-  for (const item of allItems) {
-    const stock = await computeCurrentStock(item.id);
-    if (stock <= Number(item.lowStockThreshold)) {
-      results.push(toItemResponse(item, stock));
-    }
-  }
-
-  return results;
+export async function findItemsBelowThreshold(
+  where: Prisma.InventoryItemWhereInput = {}
+): Promise<InventoryItemResponse[]> {
+  const items = await prisma.inventoryItem.findMany({ where, orderBy: { createdAt: 'desc' } });
+  const stock = await computeStockByItem(items.map((item) => item.id));
+  return items
+    .map((item) => toItemResponse(item, stock.get(item.id) || 0))
+    .filter((item) => item.currentStock <= item.lowStockThreshold);
 }
