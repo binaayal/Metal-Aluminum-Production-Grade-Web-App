@@ -42,7 +42,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
         belowThreshold: request.query.belowThreshold === 'true',
         ...pagination,
       });
-      reply.send(result);
+      return reply.send(result);
     }
   );
 
@@ -51,13 +51,13 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     requireOwner(request);
     const body = CreateItemBody.parse(request.body);
     const item = await inventoryService.createItem(body);
-    reply.code(201).send(item);
+    return reply.code(201).send(item);
   });
 
   // GET /api/inventory/items/:id
   app.get<{ Params: { id: string } }>('/api/inventory/items/:id', async (request, reply) => {
     const item = await inventoryService.getItem(request.params.id);
-    reply.send(item);
+    return reply.send(item);
   });
 
   // GET /api/inventory/items/:id/movements
@@ -70,7 +70,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
         to: request.query.to,
         ...pagination,
       });
-      reply.send(result);
+      return reply.send(result);
     }
   );
 
@@ -82,6 +82,6 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
       ...body,
       recordedBy: request.session.userId!,
     });
-    reply.code(201).send(movement);
+    return reply.code(201).send(movement);
   });
 }

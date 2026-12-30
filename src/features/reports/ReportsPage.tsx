@@ -21,19 +21,19 @@ export const ReportsPage: React.FC = () => {
   const { data: prodReport } = useQuery({
     queryKey: ['reports', 'production', rangeDays],
     queryFn: () => reportsApi.getProductionReport(rangeDays),
-    staleTime: Infinity
+    staleTime: 60_000 // 1 minute — trend data refreshes on revisit
   });
 
   const { data: invReport } = useQuery({
     queryKey: ['reports', 'inventory', rangeDays],
     queryFn: () => reportsApi.getInventoryReport(rangeDays),
-    staleTime: Infinity
+    staleTime: 60_000
   });
 
   const { data: orderReport } = useQuery({
     queryKey: ['reports', 'orders', rangeDays],
     queryFn: () => reportsApi.getOrderReport(rangeDays),
-    staleTime: Infinity
+    staleTime: 60_000
   });
 
   const prodSeries = prodReport?.series || [];

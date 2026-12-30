@@ -21,13 +21,13 @@ export const JobFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) =>
   const { data: inventoryData } = useQuery({
     queryKey: ['inventory', 'finished-goods'],
     queryFn: () => inventoryApi.getInventoryItems({ type: 'finished_good' }),
-    staleTime: Infinity
+    staleTime: 30_000
   });
 
   const { data: ordersData } = useQuery({
     queryKey: ['orders', 'active'],
     queryFn: () => ordersApi.getOrders(),
-    staleTime: Infinity
+    staleTime: 30_000
   });
 
   const finishedGoods = inventoryData?.items || [];

@@ -22,21 +22,21 @@ export async function registerUserRoutes(app) {
     app.get('/api/users', async (request, reply) => {
         requireOwner(request);
         const users = await userService.listUsers();
-        reply.send(users);
+        return reply.send(users);
     });
     // POST /api/users — Owner only
     app.post('/api/users', async (request, reply) => {
         requireOwner(request);
         const body = CreateUserBody.parse(request.body);
         const user = await userService.createUser(body);
-        reply.code(201).send(user);
+        return reply.code(201).send(user);
     });
     // PATCH /api/users/:id — Owner only
     app.patch('/api/users/:id', async (request, reply) => {
         requireOwner(request);
         const body = UpdateUserBody.parse(request.body);
         const user = await userService.updateUser(request.params.id, body);
-        reply.send(user);
+        return reply.send(user);
     });
 }
 //# sourceMappingURL=routes.js.map

@@ -20,7 +20,7 @@ export const OrderDetail: React.FC = () => {
     queryKey: ['order', orderId],
     queryFn: () => ordersApi.getOrder(orderId || ''),
     enabled: !!orderId,
-    staleTime: Infinity,
+    staleTime: 30_000,
     refetchOnWindowFocus: false
   });
 

@@ -15,8 +15,10 @@ export async function getOrders(params?: {
   customerId?: string;
   search?: string;
 }): Promise<{ items: Order[]; total: number }> {
+  // Don't send 'all' to backend — it only understands valid OrderStatus enum values
+  const statusParam = params?.status && params.status !== 'all' ? params.status : undefined;
   const result = await apiGet<{ items: Order[]; total: number }>('/api/orders', {
-    status: params?.status,
+    status: statusParam,
     customerId: params?.customerId,
   });
   // Client-side search filter

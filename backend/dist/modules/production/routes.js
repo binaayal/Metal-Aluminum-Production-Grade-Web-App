@@ -38,7 +38,7 @@ export async function registerProductionRoutes(app) {
             to: request.query.to,
             ...pagination,
         });
-        reply.send(result);
+        return reply.send(result);
     });
     // POST /api/production/jobs — Owner only
     app.post('/api/production/jobs', async (request, reply) => {
@@ -48,19 +48,19 @@ export async function registerProductionRoutes(app) {
             ...body,
             createdBy: request.session.userId,
         });
-        reply.code(201).send(job);
+        return reply.code(201).send(job);
     });
     // GET /api/production/jobs/:id
     app.get('/api/production/jobs/:id', async (request, reply) => {
         const job = await productionService.getJob(request.params.id);
-        reply.send(job);
+        return reply.send(job);
     });
     // PATCH /api/production/jobs/:id — Owner only
     app.patch('/api/production/jobs/:id', async (request, reply) => {
         requireOwner(request);
         const body = UpdateJobBody.parse(request.body);
         const job = await productionService.updateJob(request.params.id, body);
-        reply.send(job);
+        return reply.send(job);
     });
     // POST /api/production/jobs/:id/runs — Owner only
     // THE transactional endpoint from architecture-design §3
@@ -68,7 +68,7 @@ export async function registerProductionRoutes(app) {
         requireOwner(request);
         const body = LogRunBody.parse(request.body);
         const run = await productionService.logProductionRun(request.params.id, body, request.session.userId);
-        reply.code(201).send(run);
+        return reply.code(201).send(run);
     });
 }
 //# sourceMappingURL=routes.js.map

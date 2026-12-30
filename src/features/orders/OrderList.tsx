@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Plus, Search, ShoppingBag } from 'lucide-react';
 import * as ordersApi from '../../api/orders';
@@ -10,6 +10,7 @@ import { OrderFormModal } from './OrderFormModal';
 
 export const OrderList: React.FC = () => {
   const { isOwner } = useAuth();
+  const queryClient = useQueryClient();
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState<string>('');
@@ -19,7 +20,7 @@ export const OrderList: React.FC = () => {
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['orders', statusFilter, search],
     queryFn: () => ordersApi.getOrders({ status: statusFilter, search }),
-    staleTime: Infinity,
+    staleTime: 30_000,
     refetchOnWindowFocus: false
   });
 
@@ -128,7 +129,8 @@ export const OrderList: React.FC = () => {
           isOpen={isOrderModalOpen}
           onClose={() => setIsOrderModalOpen(false)}
           onSuccess={() => {
-            refetch();
+            queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['customers'] });
             setToast({
               id: Date.now().toString(),
               type: 'success',

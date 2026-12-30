@@ -8,7 +8,7 @@ export async function registerReportRoutes(app) {
             groupBy: request.query.groupBy,
             filterBy: request.query.filterBy,
         });
-        reply.send(result);
+        return reply.send(result);
     });
     // GET /api/reports/inventory
     app.get('/api/reports/inventory', async (request, reply) => {
@@ -18,7 +18,7 @@ export async function registerReportRoutes(app) {
             groupBy: request.query.groupBy,
             itemId: request.query.itemId,
         });
-        reply.send(result);
+        return reply.send(result);
     });
     // GET /api/reports/orders
     app.get('/api/reports/orders', async (request, reply) => {
@@ -28,7 +28,7 @@ export async function registerReportRoutes(app) {
             groupBy: request.query.groupBy,
             customerId: request.query.customerId,
         });
-        reply.send(result);
+        return reply.send(result);
     });
 }
 //# sourceMappingURL=routes.js.map

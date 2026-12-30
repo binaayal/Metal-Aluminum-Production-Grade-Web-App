@@ -28,7 +28,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/users', async (request: FastifyRequest, reply: FastifyReply) => {
     requireOwner(request);
     const users = await userService.listUsers();
-    reply.send(users);
+    return reply.send(users);
   });
 
   // POST /api/users — Owner only
@@ -36,7 +36,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
     requireOwner(request);
     const body = CreateUserBody.parse(request.body);
     const user = await userService.createUser(body);
-    reply.code(201).send(user);
+    return reply.code(201).send(user);
   });
 
   // PATCH /api/users/:id — Owner only
@@ -44,6 +44,6 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
     requireOwner(request);
     const body = UpdateUserBody.parse(request.body);
     const user = await userService.updateUser(request.params.id, body);
-    reply.send(user);
+    return reply.send(user);
   });
 }

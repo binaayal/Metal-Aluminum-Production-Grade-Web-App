@@ -21,21 +21,21 @@ export const HomeSummaryView: React.FC = () => {
   const { data: jobsData, isLoading: jobsLoading } = useQuery({
     queryKey: ['jobs', 'summary'],
     queryFn: () => productionApi.getJobs(),
-    staleTime: Infinity,
+    staleTime: 30_000,
     refetchOnWindowFocus: false
   });
 
   const { data: lowStockData, isLoading: lowStockLoading } = useQuery({
     queryKey: ['inventory', 'low-stock'],
     queryFn: () => inventoryApi.getInventoryItems({ belowThreshold: true }),
-    staleTime: Infinity,
+    staleTime: 30_000,
     refetchOnWindowFocus: false
   });
 
   const { data: ordersData, isLoading: ordersLoading } = useQuery({
     queryKey: ['orders', 'summary'],
     queryFn: () => ordersApi.getOrders(),
-    staleTime: Infinity,
+    staleTime: 30_000,
     refetchOnWindowFocus: false
   });
 

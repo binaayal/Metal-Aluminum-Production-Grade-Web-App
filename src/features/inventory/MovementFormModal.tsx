@@ -22,7 +22,7 @@ export const MovementFormModal: React.FC<Props> = ({ defaultItemId, isOpen, onCl
   const { data: inventoryData } = useQuery({
     queryKey: ['inventory', 'all'],
     queryFn: () => inventoryApi.getInventoryItems(),
-    staleTime: Infinity
+    staleTime: 30_000
   });
 
   const items = inventoryData?.items || [];

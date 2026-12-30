@@ -35,19 +35,19 @@ export async function registerInventoryRoutes(app) {
             belowThreshold: request.query.belowThreshold === 'true',
             ...pagination,
         });
-        reply.send(result);
+        return reply.send(result);
     });
     // POST /api/inventory/items — Owner only
     app.post('/api/inventory/items', async (request, reply) => {
         requireOwner(request);
         const body = CreateItemBody.parse(request.body);
         const item = await inventoryService.createItem(body);
-        reply.code(201).send(item);
+        return reply.code(201).send(item);
     });
     // GET /api/inventory/items/:id
     app.get('/api/inventory/items/:id', async (request, reply) => {
         const item = await inventoryService.getItem(request.params.id);
-        reply.send(item);
+        return reply.send(item);
     });
     // GET /api/inventory/items/:id/movements
     app.get('/api/inventory/items/:id/movements', async (request, reply) => {
@@ -57,7 +57,7 @@ export async function registerInventoryRoutes(app) {
             to: request.query.to,
             ...pagination,
         });
-        reply.send(result);
+        return reply.send(result);
     });
     // POST /api/inventory/movements — Owner only
     app.post('/api/inventory/movements', async (request, reply) => {
@@ -67,7 +67,7 @@ export async function registerInventoryRoutes(app) {
             ...body,
             recordedBy: request.session.userId,
         });
-        reply.code(201).send(movement);
+        return reply.code(201).send(movement);
     });
 }
 //# sourceMappingURL=routes.js.map

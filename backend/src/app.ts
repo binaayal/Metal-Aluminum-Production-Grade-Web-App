@@ -77,8 +77,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {
     const url = request.url;
 
-    // Skip auth for login endpoint and health check
-    if (url === '/api/auth/login' || url === '/health') {
+    // Skip auth for login/logout endpoints and health check
+    if (url === '/api/auth/login' || url === '/api/auth/logout' || url === '/health') {
       return;
     }
 

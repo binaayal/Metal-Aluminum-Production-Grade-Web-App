@@ -2,8 +2,8 @@ import { apiGet } from './client';
 import type { ProductionReportSeries, InventoryReportSeries, OrderReportSeries } from '../types/domain';
 
 function computeDateRange(days: number): { from: string; to: string } {
-  const to = new Date().toISOString().split('T')[0];
-  const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const to = new Date().toISOString();
+  const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
   return { from, to };
 }
 

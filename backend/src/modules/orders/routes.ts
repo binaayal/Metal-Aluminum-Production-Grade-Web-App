@@ -37,7 +37,7 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
     '/api/orders/customers',
     async (request, reply) => {
       const customers = await orderService.listCustomers(request.query.search);
-      reply.send(customers);
+      return reply.send(customers);
     }
   );
 
@@ -46,7 +46,7 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
     requireOwner(request);
     const body = CreateCustomerBody.parse(request.body);
     const customer = await orderService.createCustomer(body);
-    reply.code(201).send(customer);
+    return reply.code(201).send(customer);
   });
 
   // GET /api/orders
@@ -61,7 +61,7 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
         to: request.query.to,
         ...pagination,
       });
-      reply.send(result);
+      return reply.send(result);
     }
   );
 
@@ -73,13 +73,13 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
       ...body,
       createdBy: request.session.userId!,
     });
-    reply.code(201).send(order);
+    return reply.code(201).send(order);
   });
 
   // GET /api/orders/:id
   app.get<{ Params: { id: string } }>('/api/orders/:id', async (request, reply) => {
     const order = await orderService.getOrder(request.params.id);
-    reply.send(order);
+    return reply.send(order);
   });
 
   // PATCH /api/orders/:id — Owner only
@@ -87,6 +87,6 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
     requireOwner(request);
     const body = UpdateOrderBody.parse(request.body);
     const order = await orderService.updateOrderStatus(request.params.id, body);
-    reply.send(order);
+    return reply.send(order);
   });
 }

@@ -15,12 +15,12 @@ export async function registerAuthRoutes(app) {
         request.session.userName = user.name;
         request.session.userEmail = user.email;
         await request.session.save();
-        reply.code(200).send({ user });
+        return reply.code(200).send({ user });
     });
     // POST /api/auth/logout
     app.post('/api/auth/logout', async (request, reply) => {
         await request.session.destroy();
-        reply.code(204).send();
+        return reply.code(204).send();
     });
     // GET /api/auth/me
     app.get('/api/auth/me', async (request, reply) => {
@@ -38,7 +38,7 @@ export async function registerAuthRoutes(app) {
             });
             return;
         }
-        reply.send({ user });
+        return reply.send({ user });
     });
 }
 //# sourceMappingURL=routes.js.map

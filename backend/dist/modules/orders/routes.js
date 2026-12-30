@@ -28,14 +28,14 @@ export async function registerOrderRoutes(app) {
     // GET /api/orders/customers
     app.get('/api/orders/customers', async (request, reply) => {
         const customers = await orderService.listCustomers(request.query.search);
-        reply.send(customers);
+        return reply.send(customers);
     });
     // POST /api/orders/customers — Owner only
     app.post('/api/orders/customers', async (request, reply) => {
         requireOwner(request);
         const body = CreateCustomerBody.parse(request.body);
         const customer = await orderService.createCustomer(body);
-        reply.code(201).send(customer);
+        return reply.code(201).send(customer);
     });
     // GET /api/orders
     app.get('/api/orders', async (request, reply) => {
@@ -47,7 +47,7 @@ export async function registerOrderRoutes(app) {
             to: request.query.to,
             ...pagination,
         });
-        reply.send(result);
+        return reply.send(result);
     });
     // POST /api/orders — Owner only
     app.post('/api/orders', async (request, reply) => {
@@ -57,19 +57,19 @@ export async function registerOrderRoutes(app) {
             ...body,
             createdBy: request.session.userId,
         });
-        reply.code(201).send(order);
+        return reply.code(201).send(order);
     });
     // GET /api/orders/:id
     app.get('/api/orders/:id', async (request, reply) => {
         const order = await orderService.getOrder(request.params.id);
-        reply.send(order);
+        return reply.send(order);
     });
     // PATCH /api/orders/:id — Owner only
     app.patch('/api/orders/:id', async (request, reply) => {
         requireOwner(request);
         const body = UpdateOrderBody.parse(request.body);
         const order = await orderService.updateOrderStatus(request.params.id, body);
-        reply.send(order);
+        return reply.send(order);
     });
 }
 //# sourceMappingURL=routes.js.map

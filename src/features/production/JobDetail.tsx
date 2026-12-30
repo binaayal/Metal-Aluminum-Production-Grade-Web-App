@@ -22,7 +22,7 @@ export const JobDetail: React.FC = () => {
     queryKey: ['job', jobId],
     queryFn: () => productionApi.getJob(jobId || ''),
     enabled: !!jobId,
-    staleTime: Infinity,
+    staleTime: 30_000,
     refetchOnWindowFocus: false
   });
 

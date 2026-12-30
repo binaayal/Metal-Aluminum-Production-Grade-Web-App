@@ -8,10 +8,12 @@ import './index.css';
 
 // P5 Requirement Configuration: Manual Refresh Only
 // Disable auto-refetching on window focus, reconnect, or staleness timer.
+// staleTime of 30s keeps data fresh enough for mutations to trigger re-fetches
+// while preventing unnecessary network traffic.
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: Infinity,
+      staleTime: 30_000, // 30 seconds
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
       retry: 1

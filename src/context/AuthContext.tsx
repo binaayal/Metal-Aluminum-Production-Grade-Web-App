@@ -39,8 +39,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     try {
       await authApi.logout();
-      setUser(null);
+    } catch (err) {
+      console.warn('Logout API failed, but clearing local session anyway', err);
     } finally {
+      setUser(null);
       setLoading(false);
     }
   };

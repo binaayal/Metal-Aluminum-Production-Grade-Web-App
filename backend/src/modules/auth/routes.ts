@@ -22,13 +22,13 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
     await request.session.save();
 
-    reply.code(200).send({ user });
+    return reply.code(200).send({ user });
   });
 
   // POST /api/auth/logout
   app.post('/api/auth/logout', async (request: FastifyRequest, reply: FastifyReply) => {
     await request.session.destroy();
-    reply.code(204).send();
+    return reply.code(204).send();
   });
 
   // GET /api/auth/me
@@ -49,6 +49,6 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
 
-    reply.send({ user });
+    return reply.send({ user });
   });
 }

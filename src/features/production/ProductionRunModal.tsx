@@ -24,7 +24,7 @@ export const ProductionRunModal: React.FC<Props> = ({ job, isOpen, onClose, onSu
   const { data: rawMaterialsData } = useQuery({
     queryKey: ['inventory', 'raw-materials'],
     queryFn: () => inventoryApi.getInventoryItems({ type: 'raw_material' }),
-    staleTime: Infinity
+    staleTime: 30_000
   });
 
   const rawMaterials = rawMaterialsData?.items || [];

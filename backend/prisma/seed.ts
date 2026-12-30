@@ -118,6 +118,97 @@ async function main() {
       console.log(`✓ Customers already exist (${customerCount}), skipping.`);
     }
 
+    // ── Sample Orders ───────────────────────────────────
+    const orderCount = await prisma.order.count();
+    let orders: any[] = [];
+    if (orderCount === 0) {
+      const owner = await prisma.user.findFirst({ where: { role: 'owner' } });
+      const customers = await prisma.customer.findMany();
+      const finishedGoods = await prisma.inventoryItem.findMany({ where: { itemType: 'finished_good' } });
+
+      if (owner && customers.length > 0 && finishedGoods.length > 0) {
+        orders = await Promise.all([
+          prisma.order.create({
+            data: {
+              customerId: customers[0].id,
+              createdBy: owner.id,
+              requestedDeliveryDate: new Date(Date.now() + 14 * 86400000), // 14 days from now
+              status: 'Received',
+              lineItems: {
+                create: [
+                  { finishedGoodId: finishedGoods[0].id, quantity: 100, specNotes: 'Standard finish' }
+                ]
+              }
+            }
+          }),
+          prisma.order.create({
+            data: {
+              customerId: customers[1].id,
+              createdBy: owner.id,
+              requestedDeliveryDate: new Date(Date.now() + 21 * 86400000), // 21 days from now
+              status: 'InProduction', // Maps to "In Production" in DB via Prisma schema mapping
+              lineItems: {
+                create: [
+                  { finishedGoodId: finishedGoods[1].id, quantity: 50, specNotes: 'Custom color match required' }
+                ]
+              }
+            }
+          })
+        ]);
+        console.log(`✓ Created ${orders.length} sample orders`);
+      }
+    } else {
+      orders = await prisma.order.findMany();
+      console.log(`✓ Orders already exist (${orderCount}), skipping.`);
+    }
+
+    // ── Sample Jobs ─────────────────────────────────────
+    const jobCount = await prisma.job.count();
+    if (jobCount === 0) {
+      const owner = await prisma.user.findFirst({ where: { role: 'owner' } });
+      const finishedGoods = await prisma.inventoryItem.findMany({ where: { itemType: 'finished_good' } });
+      
+      if (owner && finishedGoods.length > 0) {
+        const jobs = await Promise.all([
+          prisma.job.create({
+            data: {
+              description: 'Produce 100 Aluminum Frame Assemblies for Apex Construction',
+              targetQuantity: 100,
+              targetCompletionDate: new Date(Date.now() + 10 * 86400000),
+              createdBy: owner.id,
+              finishedGoodId: finishedGoods[0].id,
+              orderId: orders.length > 0 ? orders[0].id : undefined,
+              status: 'Pending',
+            }
+          }),
+          prisma.job.create({
+            data: {
+              description: 'Fabricate 50 Custom Metal Panels for MetroFrame',
+              targetQuantity: 50,
+              targetCompletionDate: new Date(Date.now() + 15 * 86400000),
+              createdBy: owner.id,
+              finishedGoodId: finishedGoods[1].id,
+              orderId: orders.length > 1 ? orders[1].id : undefined,
+              status: 'InProgress',
+            }
+          }),
+          prisma.job.create({
+            data: {
+              description: 'Speculative stock build for Custom Metal Panels',
+              targetQuantity: 75,
+              targetCompletionDate: new Date(Date.now() + 5 * 86400000),
+              createdBy: owner.id,
+              finishedGoodId: finishedGoods[1].id,
+              status: 'Pending',
+            }
+          })
+        ]);
+        console.log(`✓ Created ${jobs.length} sample jobs`);
+      }
+    } else {
+      console.log(`✓ Jobs already exist (${jobCount}), skipping.`);
+    }
+
     console.log('\n🏭 Database seeded successfully!\n');
   } finally {
     await prisma.$disconnect();

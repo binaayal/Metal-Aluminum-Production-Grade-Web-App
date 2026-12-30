@@ -18,14 +18,14 @@ export const ItemDetail: React.FC = () => {
     queryKey: ['inventory-item', itemId],
     queryFn: () => inventoryApi.getInventoryItem(itemId || ''),
     enabled: !!itemId,
-    staleTime: Infinity
+    staleTime: 30_000
   });
 
   const { data: movementsData, isLoading: movementsLoading, refetch: refetchMovements } = useQuery({
     queryKey: ['stock-movements', itemId],
     queryFn: () => inventoryApi.getItemMovements(itemId!),
     enabled: !!itemId,
-    staleTime: Infinity
+    staleTime: 30_000
   });
 
   if (itemLoading) {

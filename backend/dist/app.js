@@ -59,8 +59,8 @@ export async function buildApp() {
     // Applied to all /api/* routes except /api/auth/login
     app.addHook('preHandler', async (request, reply) => {
         const url = request.url;
-        // Skip auth for login endpoint and health check
-        if (url === '/api/auth/login' || url === '/health') {
+        // Skip auth for login/logout endpoints and health check
+        if (url === '/api/auth/login' || url === '/api/auth/logout' || url === '/health') {
             return;
         }
         // All other /api/* routes require a valid session

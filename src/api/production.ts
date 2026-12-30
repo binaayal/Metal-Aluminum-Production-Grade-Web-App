@@ -3,9 +3,10 @@ import type { Job, ProductionRun } from '../types/domain';
 import type { CreateJobInput, LogProductionRunInput, UpdateJobInput } from '../schemas/validation';
 
 export async function getJobs(params?: { status?: string; search?: string }): Promise<{ items: Job[]; total: number }> {
+  // Don't send 'all' to backend — it only understands valid JobStatus enum values
+  const statusParam = params?.status && params.status !== 'all' ? params.status : undefined;
   return apiGet<{ items: Job[]; total: number }>('/api/production/jobs', {
-    status: params?.status,
-    // The backend doesn't have a 'search' param — map it if needed or omit
+    status: statusParam,
   });
 }
 

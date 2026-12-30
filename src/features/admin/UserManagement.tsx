@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router-dom';
 import { Plus, ShieldCheck, UserCheck, Users } from 'lucide-react';
 import * as usersApi from '../../api/users';
@@ -9,6 +9,7 @@ import { ToastMessage } from '../../components/common/Toast';
 
 export const UserManagement: React.FC = () => {
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
+  const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -20,7 +21,7 @@ export const UserManagement: React.FC = () => {
   const { data: users = [], isLoading, refetch } = useQuery({
     queryKey: ['users'],
     queryFn: () => usersApi.getUsers(),
-    staleTime: Infinity
+    staleTime: 30_000 // 30 seconds — allows manual refresh pattern while still enabling fresh data after mutations
   });
 
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -30,10 +31,12 @@ export const UserManagement: React.FC = () => {
 
     try {
       await usersApi.createUser({ name, email, password, role });
-      refetch();
+      await queryClient.invalidateQueries({ queryKey: ['users'] });
       setIsModalOpen(false);
       setName('');
       setEmail('');
+      setPassword('password123');
+      setRole('viewer');
       setToast({
         id: Date.now().toString(),
         type: 'success',
@@ -41,7 +44,12 @@ export const UserManagement: React.FC = () => {
         message: `${name} has been granted ${role} access.`
       });
     } catch (err: any) {
-      setError(err.message || 'Failed to create user');
+      if (err.fields) {
+        const fieldMsgs = Object.entries(err.fields).map(([k, v]) => `${k}: ${v}`).join(' | ');
+        setError(`${err.message} - ${fieldMsgs}`);
+      } else {
+        setError(err.message || 'Failed to create user');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -50,7 +58,7 @@ export const UserManagement: React.FC = () => {
   const handleToggleActive = async (userId: string, currentActive: boolean) => {
     try {
       await usersApi.updateUser(userId, { active: !currentActive });
-      refetch();
+      await queryClient.invalidateQueries({ queryKey: ['users'] });
       setToast({
         id: Date.now().toString(),
         type: 'info',
@@ -144,7 +152,7 @@ export const UserManagement: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleCreateUser}>
+          <form onSubmit={handleCreateUser} autoComplete="off">
             <div className="form-group">
               <label className="form-label">Full Name</label>
               <input
@@ -174,6 +182,7 @@ export const UserManagement: React.FC = () => {
               <input
                 type="password"
                 required
+                autoComplete="new-password"
                 className="form-input"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

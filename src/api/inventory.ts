@@ -7,8 +7,10 @@ export async function getInventoryItems(params?: {
   belowThreshold?: boolean;
   search?: string;
 }): Promise<{ items: InventoryItem[]; total: number }> {
+  // Don't send 'all' to backend — it only understands valid ItemType enum values
+  const typeParam = params?.type && params.type !== 'all' ? params.type : undefined;
   const result = await apiGet<{ items: InventoryItem[]; total: number }>('/api/inventory/items', {
-    type: params?.type,
+    type: typeParam,
     belowThreshold: params?.belowThreshold ? 'true' : undefined,
   });
   // Client-side search filter (backend doesn't have text search for items)

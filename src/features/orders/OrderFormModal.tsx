@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
 import * as ordersApi from '../../api/orders';
@@ -12,6 +12,7 @@ interface Props {
 }
 
 export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) => {
+  const queryClient = useQueryClient();
   const [customerId, setCustomerId] = useState<string>('');
   const [requestedDeliveryDate, setRequestedDeliveryDate] = useState<string>(
     new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
@@ -30,13 +31,13 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
   const { data: customers = [], refetch: refetchCustomers } = useQuery({
     queryKey: ['customers'],
     queryFn: () => ordersApi.getCustomers(),
-    staleTime: Infinity
+    staleTime: 30_000 // 30 seconds — fresh data for customer dropdown
   });
 
   const { data: finishedGoodsData } = useQuery({
     queryKey: ['inventory', 'finished-goods'],
     queryFn: () => inventoryApi.getInventoryItems({ type: 'finished_good' }),
-    staleTime: Infinity
+    staleTime: 30_000
   });
 
   const finishedGoods = finishedGoodsData?.items || [];
@@ -59,9 +60,11 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
     if (!newCustName) return;
     try {
       const created = await ordersApi.createCustomer({ name: newCustName, contactInfo: newCustContact });
-      await refetchCustomers();
+      await queryClient.invalidateQueries({ queryKey: ['customers'] });
       setCustomerId(created.id);
       setIsCreatingCustomer(false);
+      setNewCustName('');
+      setNewCustContact('');
     } catch (err: any) {
       setError(err.message || 'Failed to create customer');
     }

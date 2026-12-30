@@ -13,7 +13,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
         groupBy: request.query.groupBy,
         filterBy: request.query.filterBy,
       });
-      reply.send(result);
+      return reply.send(result);
     }
   );
 
@@ -27,7 +27,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
         groupBy: request.query.groupBy,
         itemId: request.query.itemId,
       });
-      reply.send(result);
+      return reply.send(result);
     }
   );
 
@@ -41,7 +41,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
         groupBy: request.query.groupBy,
         customerId: request.query.customerId,
       });
-      reply.send(result);
+      return reply.send(result);
     }
   );
 }

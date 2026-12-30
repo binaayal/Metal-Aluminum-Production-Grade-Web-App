@@ -21,7 +21,7 @@ export const ItemList: React.FC = () => {
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['inventory', typeFilter, belowThreshold, search],
     queryFn: () => inventoryApi.getInventoryItems({ type: typeFilter, belowThreshold, search }),
-    staleTime: Infinity,
+    staleTime: 30_000,
     refetchOnWindowFocus: false
   });
 

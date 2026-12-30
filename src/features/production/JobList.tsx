@@ -18,7 +18,7 @@ export const JobList: React.FC = () => {
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['jobs', statusFilter, search],
     queryFn: () => productionApi.getJobs({ status: statusFilter, search }),
-    staleTime: Infinity,
+    staleTime: 30_000,
     refetchOnWindowFocus: false
   });
 
