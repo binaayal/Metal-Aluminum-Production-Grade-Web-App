@@ -88,7 +88,7 @@ export async function updateOrderStatus(
   }
 
   const { version, ...updateData } = data;
-  const result = await repo.updateOrder(orderId, updateData, version, actorId);
+  const result = await repo.updateOrder(orderId, updateData, version, actorId, (tx, change) => stockOnStatusChange(tx, existing, change, actorId));
 
   if (!result) {
     throw new ConflictError(
@@ -290,11 +290,14 @@ export async function recordDelivery(
   data: { deliveredOn?: string; deliveredBy: string; receivedBy?: string; note?: string; version: number },
   actorId: string
 ): Promise<OrderResponse> {
-  if (!(await repo.findOrderById(orderId))) throw new NotFoundError('Order', orderId);
+  const order = await repo.findOrderById(orderId);
+  if (!order) throw new NotFoundError('Order', orderId);
   const today = businessDay();
   const deliveredOn = data.deliveredOn ?? today;
   if (deliveredOn > today) throw new ValidationError("A delivery can't be dated in the future.", { deliveredOn: 'In the future' });
-  const result = await repo.recordDelivery(orderId, data.version, { ...data, deliveredOn: new Date(`${deliveredOn}T00:00:00Z`) }, actorId);
+  const result = await repo.recordDelivery(orderId, data.version, { ...data, deliveredOn: new Date(`${deliveredOn}T00:00:00Z`) }, actorId, (tx, deliveryId) =>
+    shipOrder(tx, order, deliveryId, actorId)
+  );
   if (result.kind === 'conflict') throw new ConflictError('This order was modified by another user. Please refresh and try again.');
   if (result.kind === 'wrong-status') {
     throw new ValidationError(`Only an order in production or ready for delivery can be delivered; this one is ${result.status}.`);
@@ -402,4 +405,51 @@ export async function createJobForLine(
   });
   const materials = job.recipeId ? await p.reserveJobMaterials(job.id, actorId) : null;
   return { job, materials };
+}
+
+// ── Stock effects of delivery, cancellation and undoing a delivery ──
+
+/**
+ * Delivery takes the goods out of stock (shipment movements), using what is held for
+ * each line first, then free stock. If any line can't be covered the delivery is
+ * refused, so stock never goes wrong. Anything still held afterwards is released.
+ */
+async function shipOrder(tx: Prisma.TransactionClient, order: OrderResponse, deliveryId: string, actorId: string) {
+  for (const line of [...order.lineItems].sort((a, b) => a.finishedGoodId.localeCompare(b.finishedGoodId))) {
+    try {
+      await inventory.recordMovement(line.finishedGoodId, 'shipment', -line.quantity, 'delivery', deliveryId, actorId, `Delivered to ${order.customerName}`, tx, {
+        orderId: order.id,
+        orderLineItemId: line.id,
+      });
+    } catch (err) {
+      if (err instanceof ValidationError) {
+        throw new ValidationError(`Can't record the delivery: ${line.quantity} × ${line.finishedGoodName} needed. ${err.message} Log the production or correct the stock first.`);
+      }
+      throw err;
+    }
+  }
+  await inventory.releaseReservations(tx, { orderId: order.id }, actorId, 'Delivered');
+}
+
+async function stockOnStatusChange(
+  tx: Prisma.TransactionClient,
+  order: OrderResponse,
+  change: { from: string; to: string; deliveryId: string | null },
+  actorId: string
+) {
+  // Cancelled: whatever is held for the order becomes available again
+  if (change.to === 'Cancelled') await inventory.releaseReservations(tx, { orderId: order.id }, actorId, 'Order cancelled');
+
+  // Undoing a delivery: put back exactly what it shipped, and hold it for the order again
+  if (change.from === 'Fulfilled' && change.deliveryId) {
+    const shipped = (await inventory.movementsFor('delivery', change.deliveryId, tx)).filter((m) => m.quantity < 0);
+    for (const m of shipped.sort((a, b) => a.itemId.localeCompare(b.itemId))) {
+      await inventory.recordMovement(m.itemId, 'adjustment', -m.quantity, 'delivery_undo', change.deliveryId, actorId, `Delivery undone for ${order.customerName}`, tx);
+    }
+    if (change.to !== 'Cancelled') {
+      for (const line of order.lineItems.filter((l) => shipped.some((m) => m.itemId === l.finishedGoodId))) {
+        await inventory.reserveStock(tx, { itemId: line.finishedGoodId, quantity: line.quantity, target: { orderId: order.id, orderLineItemId: line.id }, createdBy: actorId, upTo: true });
+      }
+    }
+  }
 }

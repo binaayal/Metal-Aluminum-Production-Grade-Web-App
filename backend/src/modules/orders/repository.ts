@@ -241,17 +241,21 @@ export async function createOrder(data: {
  * Returns null if version conflict. A status change is logged to
  * order_status_events in the same transaction (NFR-2.3).
  */
+/** Runs inside the status-change transaction (stock effects of the change). */
+export type StatusChangeHook = (tx: Prisma.TransactionClient, change: { from: string; to: string; deliveryId: string | null }) => Promise<void>;
+
 export async function updateOrder(
   id: string,
   data: { status?: string; price?: number | null },
   expectedVersion: number,
-  actorId: string
+  actorId: string,
+  onStatusChange?: StatusChangeHook
 ): Promise<OrderResponse | null> {
   const newStatus = data.status ? parseOrderStatus(data.status) : undefined;
 
   return prisma.$transaction(async (tx) => {
     // The version check below guarantees this is the state being replaced
-    const before = await tx.order.findUnique({ where: { id }, select: { status: true, version: true } });
+    const before = await tx.order.findUnique({ where: { id }, select: { status: true, version: true, delivery: { select: { id: true } } } });
     if (!before || before.version !== expectedVersion) return null;
 
     const statusChanged = newStatus !== undefined && newStatus !== before.status;
@@ -272,6 +276,7 @@ export async function updateOrder(
       await tx.orderStatusEvent.create({
         data: { orderId: id, fromStatus: before.status, toStatus: newStatus, changedBy: actorId },
       });
+      if (onStatusChange) await onStatusChange(tx, { from: before.status, to: newStatus!, deliveryId: before.delivery?.id ?? null });
       // Undoing a fulfilment (a correction) removes its delivery record; the status
       // event above keeps who undid it and when
       if (before.status === 'Fulfilled') await tx.delivery.deleteMany({ where: { orderId: id } });
@@ -295,7 +300,8 @@ export async function recordDelivery(
   id: string,
   expectedVersion: number,
   data: { deliveredOn: Date; deliveredBy: string; receivedBy?: string; note?: string },
-  actorId: string
+  actorId: string,
+  shipGoods?: (tx: Prisma.TransactionClient, deliveryId: string) => Promise<void>
 ): Promise<DeliveryResult> {
   return prisma.$transaction(async (tx) => {
     const before = await tx.order.findUnique({ where: { id }, select: { status: true, version: true } });
@@ -309,7 +315,7 @@ export async function recordDelivery(
     });
     if (result.count === 0) return { kind: 'conflict' as const };
     await tx.orderStatusEvent.create({ data: { orderId: id, fromStatus: before.status, toStatus: 'Fulfilled', changedBy: actorId } });
-    await tx.delivery.create({
+    const delivery = await tx.delivery.create({
       data: {
         orderId: id,
         deliveredOn: data.deliveredOn,
@@ -319,6 +325,8 @@ export async function recordDelivery(
         recordedBy: actorId,
       },
     });
+    // The goods leave stock in the same transaction; if they can't, nothing is recorded
+    if (shipGoods) await shipGoods(tx, delivery.id);
     const order = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
     return { kind: 'ok' as const, order: toOrderResponse(order) };
   });

@@ -15,7 +15,7 @@ beforeAll(async () => {
   await resetDatabase();
   app = await startApp();
   [owner, finance, staff] = await Promise.all([signedIn(app, 'owner'), signedIn(app, 'finance'), signedIn(app, 'staff')]);
-  fg = await createItem(owner.api, 'finished_good');
+  fg = await createItem(owner.api, 'finished_good', { stock: 100 }); // delivery ships from stock (Phase 2 priority 5)
   customerId = (await owner.api('POST', '/api/orders/customers', { name: `Delivery Co ${uid()}` })).body.id;
   account = (await owner.api('POST', '/api/finance/accounts', { name: `Till ${uid()}`, type: 'cash', openingBalance: 0, openingDate: '2026-01-01' })).body.id;
 });

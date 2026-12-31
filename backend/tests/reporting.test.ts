@@ -25,6 +25,8 @@ async function orderWithStatus(customerId: string, finishedGoodId: string, statu
   if (status === 'Fulfilled') {
     // Fulfilment is recorded as a delivery (Phase 2), from In Production
     const started = (await api('PATCH', `/api/orders/${order.id}`, { status: 'In Production', version: order.version })).body;
+    // Delivery ships from stock (Phase 2 priority 5): make the unit first; stock nets back to zero
+    await api('POST', '/api/inventory/movements', { itemId: finishedGoodId, movementType: 'receipt', quantity: 1 });
     await api('POST', `/api/orders/${order.id}/delivery`, { deliveredBy: 'Driver', version: started.version });
   } else if (status) {
     await api('PATCH', `/api/orders/${order.id}`, { status, version: order.version });

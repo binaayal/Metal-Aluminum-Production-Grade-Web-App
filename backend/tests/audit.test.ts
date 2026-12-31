@@ -33,6 +33,7 @@ describe('order status audit trail (NFR-2.3)', () => {
     const other = await signedIn(app, 'owner');
     const order = await newOrder();
     const v2 = (await owner.api('PATCH', `/api/orders/${order.id}`, { status: 'In Production', version: 1 })).body;
+    await owner.api('POST', '/api/inventory/movements', { itemId: fgId, movementType: 'receipt', quantity: 1 }); // delivery ships from stock
     await other.api('POST', `/api/orders/${order.id}/delivery`, { deliveredBy: 'Driver', version: v2.version });
 
     const history = await orderHistory(order.id);
@@ -64,6 +65,7 @@ describe('fulfilledAt / completedAt (Phase 0.3)', () => {
     expect(order.fulfilledAt).toBeNull();
     const before = Date.now();
     const started = (await owner.api('PATCH', `/api/orders/${order.id}`, { status: 'In Production', version: 1 })).body;
+    await owner.api('POST', '/api/inventory/movements', { itemId: fgId, movementType: 'receipt', quantity: 1 }); // delivery ships from stock
     const fulfilled = (await owner.api('POST', `/api/orders/${order.id}/delivery`, { deliveredBy: 'Driver', version: started.version })).body;
     expect(Date.parse(fulfilled.fulfilledAt)).toBeGreaterThanOrEqual(before - 1000);
     const reopened = (await owner.api('PATCH', `/api/orders/${order.id}`, { status: 'Ready for Delivery', version: fulfilled.version })).body;

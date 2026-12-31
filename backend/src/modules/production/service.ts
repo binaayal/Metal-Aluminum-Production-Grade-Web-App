@@ -1,7 +1,7 @@
 import prisma from '../../lib/prisma.js';
 import { NotFoundError, ConflictError, ValidationError } from '../../lib/errors.js';
 import * as repo from './repository.js';
-import { recordMovement, getItem, reserveStock, stockHeldFor } from '../inventory/index.js'; // Cross-module call through barrel
+import { recordMovement, getItem, reserveStock, stockHeldFor, releaseReservations } from '../inventory/index.js'; // Cross-module call through barrel
 import * as orders from '../orders/index.js';
 import * as recipes from './recipes.js';
 import * as costing from './costs.js';
@@ -126,6 +126,11 @@ export async function updateJob(
     throw new ConflictError(
       'This job was modified by another user. Please refresh and try again.'
     );
+  }
+
+  // A finished job no longer needs the materials held for it
+  if ((data.status === 'Completed' || data.status === 'Cancelled') && existing.status !== data.status) {
+    await prisma.$transaction((tx) => releaseReservations(tx, { jobId: id }, actorId, `Job ${data.status!.toLowerCase()}`));
   }
 
   return result;

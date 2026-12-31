@@ -6,6 +6,7 @@ import { formatETB } from '../../api/money';
 import { localDate } from '../../api/dates';
 import * as ordersApi from '../../api/orders';
 import * as financeApi from '../../api/finance';
+import { formatQty } from '../../api/purchasing';
 import type { Order } from '../../types/domain';
 
 // Record the hand-over; the server fulfils the order in the same step
@@ -17,6 +18,9 @@ export const DeliveryModal: React.FC<{ order: Order; onClose: () => void; onDone
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Delivery takes the goods out of stock: warn now if some aren't there
+  const { data: stock } = useQuery({ queryKey: ['order', order.id, 'stock'], queryFn: () => ordersApi.getOrderStock(order.id) });
+  const missing = (stock?.lines ?? []).filter((l) => l.ordered > l.reserved + Math.max(0, l.availableNow));
   const { data: payments } = useQuery({
     queryKey: ['finance', 'order-payments', order.id],
     queryFn: () => financeApi.getOrderPayments(order.id),
@@ -47,6 +51,12 @@ export const DeliveryModal: React.FC<{ order: Order; onClose: () => void; onDone
   return (
     <Modal isOpen onClose={onClose} title={`Deliver to ${order.customerName}`}>
       {error && <div className="form-error-banner">{error}</div>}
+      {missing.length > 0 && (
+        <div className="form-error-banner">
+          Not in stock, so the delivery will be refused:{' '}
+          {missing.map((l) => `${formatQty(l.ordered - l.reserved - Math.max(0, l.availableNow))} × ${l.finishedGoodName}`).join(', ')}. Log the production or correct the stock first.
+        </div>
+      )}
       {payments && payments.outstanding !== null && payments.outstanding > 0 && (
         <div className="info-banner">
           {formatETB(payments.outstanding)} is still owed. You can deliver now; the balance stays on Money Owed until it's paid.
@@ -73,7 +83,7 @@ export const DeliveryModal: React.FC<{ order: Order; onClose: () => void; onDone
         </div>
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Saving…' : 'Record delivery'}</button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Saving…' : 'Record delivery and ship'}</button>
         </div>
       </form>
     </Modal>

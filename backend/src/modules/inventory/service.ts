@@ -173,3 +173,9 @@ export async function releaseReservation(id: string, reason: string, actorId: st
   const released = await prisma.$transaction((tx) => reservations.release(tx, { id }, actorId, reason));
   if (released === 0) throw new NotFoundError('Active reservation', id);
 }
+
+/** Movements recorded for one business record (e.g. what a delivery shipped). */
+export async function movementsFor(referenceType: string, referenceId: string, tx: TxClient) {
+  const rows = await tx.stockMovement.findMany({ where: { referenceType, referenceId }, select: { itemId: true, quantity: true } });
+  return rows.map((r) => ({ itemId: r.itemId, quantity: Number(r.quantity.toString()) }));
+}

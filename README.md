@@ -390,6 +390,16 @@ Product recipe → job → actual use, with cost and margin.
 | **Planned against actual** | Runs record good and rejected units (only good units go into stock). The run form fills materials from the recipe. Each job shows the plan for its target and for the good units made, actual use, the difference (flagged beyond 10%), and the scrap rate. |
 | **Cost and margin** | Material cost = weighted-average purchase price excl. VAT from goods received, else the item's standard cost, recorded on each run line when logged (later prices never rewrite it); otherwise *not costed*. Jobs show material cost and cost per good unit; orders show revenue excl. VAT minus material cost of their jobs; *Margin per order* report with CSV. Material cost only. Owner and finance only. |
 
+## Order to production (Phase 2)
+
+Order → stock check → reservation → job → ready → delivery.
+
+| Step | What happens |
+| --- | --- |
+| **Reservations** | Stock is held for an order line (finished goods) or a job (materials). *Available = on hand − reserved.* Reserving takes the item's row lock and only uses available stock, so two orders can't hold the same stock. Stock-outs can't take stock held for someone else. The owner can release a reservation with a reason. |
+| **Stock check and jobs** | *Check stock* shows, per line, what's held, what free stock could be held, and the shortfall. *Reserve available stock* holds it (an explicit step: creating an order still reserves nothing, per FR-4.4). *Make N* creates a job for the shortfall, following the product's recipe, and holds its materials where stock allows (shortages are listed). Runs use the job's materials; good units on an order's job are held for that order. |
+| **Ready and delivery** | An order is *ready* when every line is held. Recording the delivery ships the goods (shipment movements); it is refused if the goods aren't in stock. Cancelling an order releases what it holds; completing or cancelling a job releases its unused materials; undoing a delivery puts the shipped stock back and holds it again. |
+
 ## Order to cash (Phase 2)
 
 Quote → order → deposit → production → delivery → balance paid.
@@ -399,7 +409,7 @@ Quote → order → deposit → production → delivery → balance paid.
 | **Quote** | Numbered (Q-0001), priced lines excluding VAT, VAT shown separately (15% by default, adjustable, 0 for exempt), a deposit percentage (50% by default) and a valid-until date (14 days by default). Drafts can be edited; sent quotes are fixed. Print / Save as PDF shows only the quotation. Open quotes past their date show as *expired* and can't be accepted. |
 | **Order** | Accepting a quote creates the order with the same lines, prices, VAT and deposit in one transaction; a quote can become only one order. Orders can also be created directly, and priced later. Amounts are integer santim; VAT and deposits round half up to the santim. |
 | **Deposit** | The order can't go into production until the deposit is received (net of reversals). 0% waives it. Payments against an order are labelled deposit, then balance. |
-| **Delivery** | *Record delivery* stores the date, who delivered it and who received it, and fulfils the order in the same step; there is no separate "mark fulfilled". Delivery is allowed before full payment; the balance stays on Money Owed. |
+| **Delivery** | *Record delivery* stores the date, who delivered it and who received it, ships the goods out of stock (refused if they aren't there), and fulfils the order in the same step; there is no separate "mark fulfilled". Delivery is allowed before full payment; the balance stays on Money Owed. |
 
 ---
 
@@ -442,6 +452,9 @@ All API routes are prefixed with `/api`. The backend runs on port `4000` by defa
 | GET    | `/api/production/jobs/:id/costs`, `/api/production/costs/items/:id` | Production | Owner, Finance |
 | PUT    | `/api/production/costs/items/:id/standard` | Production | Owner |
 | GET    | `/api/reports/order-margins[?from&to&format=csv]`, `/order-margins/:orderId` | Reporting | Owner, Finance |
+| GET    | `/api/orders/:id/stock`, `/api/production/jobs/:id/materials`, `/api/inventory/items/:id/reservations` | Orders, Production, Inventory | Session |
+| POST   | `/api/orders/:id/reserve`, `/api/orders/:id/jobs`, `/api/production/jobs/:id/reserve-materials` | Orders, Production | Owner |
+| POST   | `/api/inventory/reservations/:id/release` | Inventory | Owner |
 | GET    | `/api/reports/summary`                | Reporting  | Session |
 | GET    | `/api/reports/production`             | Reporting  | Session |
 | GET    | `/api/reports/inventory`              | Reporting  | Session |
