@@ -10,7 +10,7 @@ import { invalidateAfter } from '../../api/invalidation';
 import { localDate } from '../../api/dates';
 import { newIdempotencyKey, parseETB } from '../../api/money';
 import * as financeApi from '../../api/finance';
-import type { FinanceEntry } from '../../api/finance';
+import type { EntryStatus, FinanceEntry } from '../../api/finance';
 import { EntryTable } from './EntryTable';
 import { ReceiptPicker } from './ReceiptPicker';
 import { ReverseEntryModal } from './ReverseEntryModal';
@@ -218,6 +218,14 @@ const AttachReceiptModal: React.FC<{ entry: FinanceEntry; onClose: () => void; o
   );
 };
 
+const STATUS_FILTERS: Array<[EntryStatus | '', string]> = [
+  ['', 'All'],
+  ['pending', 'Waiting for approval'],
+  ['approved', 'To be paid back'],
+  ['posted', 'Posted'],
+  ['rejected', 'Rejected']
+];
+
 export const MoneyOutPage: React.FC = () => {
   const { user, can } = useAuth();
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
@@ -226,11 +234,12 @@ export const MoneyOutPage: React.FC = () => {
   const [adding, setAdding] = useState(false);
   const [reversing, setReversing] = useState<FinanceEntry | null>(null);
   const [attaching, setAttaching] = useState<FinanceEntry | null>(null);
+  const [status, setStatus] = useState<EntryStatus | ''>('');
   const isStaff = user?.role === 'staff';
 
   const { data, isLoading } = useQuery({
-    queryKey: ['finance', 'entries', 'expense', page],
-    queryFn: () => financeApi.getEntries({ kind: 'expense', page }),
+    queryKey: ['finance', 'entries', 'expense', status, page],
+    queryFn: () => financeApi.getEntries({ kind: 'expense', status: status || undefined, page }),
     staleTime: 30_000
   });
 
@@ -261,11 +270,27 @@ export const MoneyOutPage: React.FC = () => {
           </div>
         )}
       </div>
+      <div className="tabs" role="tablist" aria-label="Status">
+        {STATUS_FILTERS.map(([value, label]) => (
+          <button
+            key={value}
+            role="tab"
+            aria-selected={status === value}
+            className={`btn ${status === value ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => {
+              setStatus(value);
+              setPage(0);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {isLoading ? (
           <div className="empty-state">Loading...</div>
         ) : !data || data.items.length === 0 ? (
-          <div className="empty-state">No expenses yet.</div>
+          <div className="empty-state">{status ? 'Nothing with this status.' : 'No expenses yet.'}</div>
         ) : (
           <EntryTable
             entries={data.items}

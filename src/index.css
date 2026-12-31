@@ -848,3 +848,46 @@ input, select, textarea {
   margin-bottom: 1rem;
   font-size: 0.8125rem;
 }
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.filter-bar .form-select {
+  width: auto;
+  min-width: 160px;
+  flex: 0 1 220px;
+}
+
+.filter-check {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.queue-summary {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  margin-bottom: 0.75rem;
+}
+
+.claim-group + .claim-group {
+  margin-top: 1.5rem;
+}
+
+.claim-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 0.5rem;
+}

@@ -403,6 +403,51 @@ export async function rejectEntry(id: string, reason: string, actor: Actor): Pro
   );
 }
 
+// ── Approval queue (record → approve → pay) ─────────────
+
+const QUEUE_CAP = 500; // a small business's queue; the response says if it was cut
+
+const daysWaiting = (createdAt: string) => Math.max(0, Math.floor((Date.now() - Date.parse(createdAt)) / 86_400_000));
+
+/**
+ * The approvals screen in one call: what's waiting for a decision (oldest first, with
+ * budget impact), approved claims to pay back grouped by person, or recent rejections.
+ */
+export async function approvalQueue(params: { tab: 'pending' | 'to-pay' | 'rejected'; submittedBy?: string; categoryId?: string; overBudget?: boolean }) {
+  const status = params.tab === 'pending' ? 'pending' : params.tab === 'to-pay' ? 'approved' : 'rejected';
+  const rows = await repo.approvalStage(status, { createdBy: params.submittedBy, categoryId: params.categoryId }, params.tab === 'rejected' ? 100 : QUEUE_CAP + 1);
+  const truncated = rows.length > QUEUE_CAP;
+  let items: Array<EntryResponse & { budgetImpact?: BudgetImpact; daysWaiting: number }> = rows.slice(0, QUEUE_CAP).map((e) => ({ ...e, daysWaiting: daysWaiting(e.createdAt) }));
+  if (params.tab === 'pending') {
+    items = await Promise.all(items.map(async (e) => ({ ...e, budgetImpact: await budgetImpact(prisma, e.categoryId!, toDbDate(e.businessDate), e.amount) })));
+    if (params.overBudget) items = items.filter((e) => e.budgetImpact?.exceeds);
+  }
+  const totalAmount = items.reduce((sum, e) => sum + e.amount, 0);
+
+  // To pay back: one group per person who spent their own money
+  const byPerson = new Map<string, typeof items>();
+  for (const e of items) byPerson.set(e.paidBy ?? '', [...(byPerson.get(e.paidBy ?? '') ?? []), e]);
+  const groups =
+    params.tab === 'to-pay'
+      ? [...byPerson.entries()]
+          .map(([paidBy, claims]) => ({ paidBy, count: claims.length, total: claims.reduce((s, c) => s + c.amount, 0), oldestSpentOn: claims.map((c) => c.spentOn!).sort()[0], claims }))
+          .sort((a, b) => a.oldestSpentOn.localeCompare(b.oldestSpentOn))
+      : undefined;
+
+  // Filter choices come from the unfiltered stage, so picking one doesn't hide the others
+  const all = params.submittedBy || params.categoryId ? await repo.approvalStage(status, {}, QUEUE_CAP) : rows;
+  const people = [...new Map(all.map((e) => [e.createdBy, e.createdByName])).entries()].map(([id, name]) => ({ id, name }));
+  const categories = [...new Map(all.filter((e) => e.categoryId).map((e) => [e.categoryId!, e.categoryName ?? ''])).entries()].map(([id, name]) => ({ id, name }));
+
+  return { tab: params.tab, items, count: items.length, totalAmount, truncated, groups, filters: { people, categories } };
+}
+
+/** Approved claims not yet paid back, for the weekly report. */
+export async function claimsToPay() {
+  const items = await repo.approvalStage('approved', {}, QUEUE_CAP);
+  return { items, total: items.reduce((sum, e) => sum + e.amount, 0) };
+}
+
 // ── Paying claims back (record → approve → pay) ─────────
 
 /**
@@ -950,7 +995,7 @@ export async function weeklyReport(anyDay?: string) {
   const month = monthStart(asOf);
   const monthEnd = addDays(nextMonthStart(asOf), -1);
 
-  const [accounts, transfers, spendingNow, spendingPrev, budgets, overBudget, due, owed, pending, missingReceipts, lateEntries, changedEarlier] =
+  const [accounts, transfers, spendingNow, spendingPrev, budgets, overBudget, due, owed, pending, missingReceipts, lateEntries, changedEarlier, toPay] =
     await Promise.all([
       accountStatement(from, to),
       repo.transfersBetween(from, to),
@@ -964,6 +1009,7 @@ export async function weeklyReport(anyDay?: string) {
       repo.expensesWithoutReceipt(from, to),
       repo.lateEntries(from, to, nextDay),
       repo.entriesChangingEarlierPeriods(from, nextDay),
+      claimsToPay(),
     ]);
 
   // Spending by subcategory, this week against last week
@@ -992,6 +1038,7 @@ export async function weeklyReport(anyDay?: string) {
     bills: due,
     customerBalances: owed,
     pendingApprovals: pending.items,
+    claimsToPay: toPay,
     missingReceipts,
     revisions: { lateEntries, changedEarlier },
   };
@@ -1090,6 +1137,11 @@ export function weeklyReportCsv(r: Awaited<ReturnType<typeof weeklyReport>>): st
     ['Expenses pending approval'],
     ['Date', 'Category', 'Amount', 'Submitted by'],
     ...r.pendingApprovals.map((e) => [e.businessDate, `${e.categoryName} / ${e.subcategoryName}`, etb(e.amount), e.createdByName]),
+    [],
+    ['Approved claims to pay back'],
+    ['Spent', 'Category', 'Amount', 'Paid by (own money)'],
+    ...r.claimsToPay.items.map((e) => [e.spentOn, `${e.categoryName} / ${e.subcategoryName}`, etb(e.amount), e.paidBy]),
+    ['Total', '', etb(r.claimsToPay.total)],
     [],
     ['Approved expenses with no receipt'],
     ['Date', 'Category', 'Amount', 'Recorded by'],

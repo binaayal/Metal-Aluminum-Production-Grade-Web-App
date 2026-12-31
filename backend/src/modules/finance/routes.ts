@@ -76,6 +76,13 @@ const ExpenseBody = z.object({
   idempotencyKey,
 });
 
+const QueueQuery = z.object({
+  tab: z.enum(['pending', 'to-pay', 'rejected']).default('pending'),
+  submittedBy: z.string().uuid().optional(),
+  categoryId: z.string().uuid().optional(),
+  overBudget: z.enum(['true', 'false']).optional(),
+});
+
 const PayClaimsBody = z.object({
   entryIds: z.array(z.string().uuid()).min(1, 'Choose at least one claim').max(100),
   accountId: z.string().uuid(),
@@ -211,6 +218,13 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
   });
 
   // ── Receipts: upload first, then attach by id ──
+  // The approvals screen: waiting for a decision, to pay back, rejected (owner, finance)
+  app.get('/api/finance/approvals', async (request) => {
+    requirePermission(request, 'approveFinance');
+    const q = QueueQuery.parse(request.query);
+    return finance.approvalQueue({ ...q, overBudget: q.overBudget === 'true' });
+  });
+
   // Pay back approved out-of-pocket claims (owner, finance; not your own)
   app.post('/api/finance/claims/pay', async (request, reply) => {
     requirePermission(request, 'addMoney');

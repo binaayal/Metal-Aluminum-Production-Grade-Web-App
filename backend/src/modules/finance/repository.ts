@@ -208,6 +208,18 @@ export async function decideEntry(
   return toEntryResponse(e);
 }
 
+/** Expenses in one approval stage: oldest first while waiting, newest decisions first when rejected. */
+export async function approvalStage(status: 'pending' | 'approved' | 'rejected', filters: { createdBy?: string; categoryId?: string }, cap: number) {
+  const where: Prisma.FinanceEntryWhereInput = { kind: 'expense', status, ...(filters.createdBy && { createdBy: filters.createdBy }), ...(filters.categoryId && { categoryId: filters.categoryId }) };
+  const rows = await prisma.financeEntry.findMany({
+    where,
+    include: entryInclude,
+    orderBy: status === 'rejected' ? { rejectedAt: 'desc' } : [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: cap,
+  });
+  return rows.map(toEntryResponse);
+}
+
 /** Pay back an approved claim: it is posted on the payment date against the paying account. */
 export async function payClaim(
   tx: TxClient,

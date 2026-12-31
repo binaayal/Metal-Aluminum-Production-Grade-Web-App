@@ -167,6 +167,27 @@ export const createExpense = (input: {
 export const payClaims = (input: { entryIds: string[]; accountId: string; paidOn: string; paymentMethod?: PaymentMethod }) =>
   apiPost<{ paid: FinanceEntry[]; replayed: boolean }>('/api/finance/claims/pay', input);
 
+export type QueueTab = 'pending' | 'to-pay' | 'rejected';
+export type QueueEntry = FinanceEntry & { daysWaiting: number };
+
+export interface ApprovalQueue {
+  tab: QueueTab;
+  items: QueueEntry[];
+  count: number;
+  totalAmount: number;
+  truncated: boolean;
+  groups?: Array<{ paidBy: string; count: number; total: number; oldestSpentOn: string; claims: QueueEntry[] }>;
+  filters: { people: Array<{ id: string; name: string }>; categories: Array<{ id: string; name: string }> };
+}
+
+export const getApprovalQueue = (params: { tab: QueueTab; submittedBy?: string; categoryId?: string; overBudget?: boolean }) =>
+  apiGet<ApprovalQueue>('/api/finance/approvals', {
+    tab: params.tab,
+    submittedBy: params.submittedBy || undefined,
+    categoryId: params.categoryId || undefined,
+    overBudget: params.overBudget ? 'true' : undefined
+  });
+
 export const approveEntry = (id: string) => apiPost<FinanceEntry>(`/api/finance/entries/${id}/approve`);
 export const rejectEntry = (id: string, reason: string) => apiPost<FinanceEntry>(`/api/finance/entries/${id}/reject`, { reason });
 export const attachReceipts = (id: string, receiptIds: string[]) => apiPost<FinanceEntry>(`/api/finance/entries/${id}/receipts`, { receiptIds });
