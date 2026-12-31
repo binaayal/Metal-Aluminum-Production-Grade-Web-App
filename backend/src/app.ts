@@ -29,6 +29,10 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     public?: boolean;
   }
+  interface FastifyInstance {
+    /** Every route as registered (method + path), so a test can check each one's permissions. */
+    routeList: Array<{ method: string; url: string; public: boolean }>;
+  }
 }
 
 // Extend Fastify session type
@@ -93,6 +97,15 @@ export async function buildApp(): Promise<FastifyInstance> {
         ? { target: 'pino-pretty', options: { colorize: true } }
         : undefined,
     },
+  });
+
+  // Record routes as they are registered (before any route is added)
+  const routeList: FastifyInstance['routeList'] = [];
+  app.decorate('routeList', routeList);
+  app.addHook('onRoute', (route) => {
+    for (const method of [route.method].flat()) {
+      if (method !== 'HEAD' && method !== 'OPTIONS') routeList.push({ method, url: route.url, public: route.config?.public === true });
+    }
   });
 
   // ── Security headers ──────────────────────────────────
