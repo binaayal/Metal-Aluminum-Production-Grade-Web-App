@@ -11,6 +11,10 @@ import { DateRangeFilter } from '../../components/common/DateRangeFilter';
 import { invalidateAfter } from '../../api/invalidation';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { OrderFormModal } from './OrderFormModal';
+import { t, tc } from '../../i18n';
+import { statusLabel } from '../../i18n/labels';
+
+const ORDER_STATUSES = ['Received', 'In Production', 'Ready for Delivery', 'Fulfilled', 'Cancelled'] as const;
 
 export const OrderList: React.FC = () => {
   const { isOwner } = useAuth();
@@ -40,16 +44,16 @@ export const OrderList: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-            <ShoppingBag size={24} color="#38bdf8" /> Customer Orders
+            <ShoppingBag size={24} color="#38bdf8" /> {t('orders.title')}
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginTop: '0.25rem' }}>
-            Customer commitments, line items specification, and manual fulfillment tracking.
+            {t('orders.subtitle')}
           </p>
         </div>
 
         {isOwner && (
           <button onClick={() => setIsOrderModalOpen(true)} className="btn btn-primary">
-            <Plus size={16} /> Create Customer Order
+            <Plus size={16} /> {t('orders.create')}
           </button>
         )}
       </div>
@@ -61,24 +65,20 @@ export const OrderList: React.FC = () => {
           <input
             type="text"
             className="form-input"
-            placeholder="Search orders by customer or product line items..."
+            placeholder={t('orders.searchPlaceholder')}
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(0); }}
             style={{ width: '100%' }}
           />
         </div>
 
-        <DateRangeFilter label="Created:" from={created.from} to={created.to} onChange={(r) => { setCreated(r); setPage(0); }} />
+        <DateRangeFilter label={t('production.createdFilter')} from={created.from} to={created.to} onChange={(r) => { setCreated(r); setPage(0); }} />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>Status:</span>
+          <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>{t('production.statusFilter')}</span>
           <select className="form-select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }} style={{ width: '180px' }}>
-            <option value="all">All Statuses</option>
-            <option value="Received">Received</option>
-            <option value="In Production">In Production</option>
-            <option value="Ready for Delivery">Ready for Delivery</option>
-            <option value="Fulfilled">Fulfilled</option>
-            <option value="Cancelled">Cancelled</option>
+            <option value="all">{t('production.allStatuses')}</option>
+            {ORDER_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
           </select>
         </div>
       </div>
@@ -86,21 +86,21 @@ export const OrderList: React.FC = () => {
       {/* Orders Table */}
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {isLoading ? (
-          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading orders...</div>
+          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('orders.loadingList')}</div>
         ) : orders.length === 0 ? (
-          <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>No customer orders found.</div>
+          <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('orders.none')}</div>
         ) : (
           <div className="data-table-container">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Order ID</th>
-                  <th>Customer Name</th>
-                  <th>Status</th>
-                  <th>Line Items Count</th>
-                  <th>Requested Delivery</th>
-                  <th>Linked Jobs</th>
-                  <th>Actions</th>
+                  <th>{t('orders.col.id')}</th>
+                  <th>{t('orders.col.customer')}</th>
+                  <th>{t('common.status')}</th>
+                  <th>{t('orders.col.lines')}</th>
+                  <th>{t('orders.col.requested')}</th>
+                  <th>{t('orders.col.jobs')}</th>
+                  <th>{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -116,13 +116,13 @@ export const OrderList: React.FC = () => {
                       <StatusBadge status={ord.status} />
                     </td>
                     <td>
-                      {ord.lineItems?.length || 0} line item(s)
+                      {tc('orders.lines', ord.lineItems?.length || 0)}
                     </td>
                     <td>{ord.requestedDeliveryDate}</td>
-                    <td>{ord.linkedJobsCount || 0} production job(s)</td>
+                    <td>{tc('orders.jobs', ord.linkedJobsCount || 0)}</td>
                     <td>
                       <Link to={`/orders/${ord.id}`} className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}>
-                        View Order
+                        {t('orders.view')}
                       </Link>
                     </td>
                   </tr>
@@ -144,8 +144,8 @@ export const OrderList: React.FC = () => {
             setToast({
               id: Date.now().toString(),
               type: 'success',
-              title: 'Order Created',
-              message: 'Customer order recorded without touching inventory (FR-4.4).'
+              title: t('orders.created.title'),
+              message: t('orders.created.message')
             });
           }}
         />

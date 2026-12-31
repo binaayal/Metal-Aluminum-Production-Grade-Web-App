@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Factory } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
+import { t } from '../../i18n';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
@@ -24,7 +26,7 @@ export const LoginPage: React.FC = () => {
       await login(email, password);
       navigate(returnTo, { replace: true });
     } catch (err: any) {
-      setError(err.message || 'Login failed');
+      setError(err.message || t('auth.loginFailed'));
     } finally {
       setLoading(false);
     }
@@ -67,14 +69,14 @@ export const LoginPage: React.FC = () => {
           >
             <Factory size={28} />
           </div>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-main)' }}>Metal & Aluminum Works</h1>
+          <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-main)' }}>{t('shell.brandTitle')}</h1>
           <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-            Production, Inventory & Order Management
+            {t('shell.loginTagline')}
           </p>
         </div>
 
         {state?.sessionEnded && !error && (
-          <div className="info-banner" role="status">Your session ended (an hour without activity, the 8-hour limit, or a password change). Sign in to carry on where you were.</div>
+          <div className="info-banner" role="status">{t('auth.sessionEnded')}</div>
         )}
         {error && (
           <div
@@ -94,7 +96,7 @@ export const LoginPage: React.FC = () => {
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label className="form-label">Email Address</label>
+            <label className="form-label">{t('auth.email')}</label>
             <input
               type="email"
               name="email"
@@ -103,12 +105,12 @@ export const LoginPage: React.FC = () => {
               className="form-input"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="user@metalworks.com"
+              placeholder={t('auth.emailPlaceholder')}
             />
           </div>
 
           <div className="form-group">
-            <label className="form-label">Password</label>
+            <label className="form-label">{t('auth.password')}</label>
             <input
               type="password"
               name="password"
@@ -127,12 +129,15 @@ export const LoginPage: React.FC = () => {
             className="btn btn-primary"
             style={{ width: '100%', marginTop: '1rem', padding: '0.75rem' }}
           >
-            {loading ? 'Authenticating...' : 'Sign In to Dashboard'}
+            {loading ? t('auth.signingIn') : t('auth.signIn')}
           </button>
         </form>
 
         <div style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.75rem', color: 'var(--text-dim)' }}>
-          Session authenticated via secure httpOnly session cookies. Role-Based Access Control (RBAC) enforced server-side.
+          {t('auth.footer')}
+          <div style={{ marginTop: '1rem' }}>
+            <LanguageSwitcher />
+          </div>
         </div>
       </div>
     </div>

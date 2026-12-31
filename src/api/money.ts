@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 // Money in the UI. Amounts travel as integer santim (1 ETB = 100 santim); this module
 // is the only place that converts, and it never uses floating-point arithmetic.
 
@@ -12,8 +13,8 @@ export function formatSantim(santim: number): string {
   return `${negative ? '-' : ''}${groups.format(birr)}.${cents}`;
 }
 
-/** 1234567 santim → "ETB 12,345.67". */
-export const formatETB = (santim: number): string => `ETB ${formatSantim(santim)}`;
+/** 1234567 santim → "ETB 12,345.67" ("ብር 12,345.67" in Amharic). */
+export const formatETB = (santim: number): string => `${t('common.currency')} ${formatSantim(santim)}`;
 
 export const MAX_SANTIM = 900_000_000_000_000;
 
@@ -22,7 +23,7 @@ export const MAX_SANTIM = 900_000_000_000_000;
  * Accepts thousands separators and up to two decimals; returns null for anything else.
  */
 export function parseETB(input: string, { allowNegative = false } = {}): number | null {
-  const text = input.trim().replace(/,/g, '').replace(/^ETB\s*/i, '');
+  const text = input.trim().replace(/,/g, '').replace(/^(ETB|ብር)\s*/i, '');
   const match = /^(-)?(\d+)(?:\.(\d{1,2}))?$/.exec(text);
   if (!match) return null;
   const [, sign, birr, cents = ''] = match;

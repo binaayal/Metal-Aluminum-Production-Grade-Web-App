@@ -12,6 +12,7 @@ import { formatETB, newIdempotencyKey, parseETB } from '../../api/money';
 import * as financeApi from '../../api/finance';
 import type { AccountType, FinanceAccount, FinanceEntry } from '../../api/finance';
 import { ReverseEntryModal } from './ReverseEntryModal';
+import { t } from '../../i18n';
 
 const Money: React.FC<{ santim: number }> = ({ santim }) => (
   <span className={`money ${santim < 0 ? 'money-negative' : ''}`}>{formatETB(santim)}</span>
@@ -29,7 +30,7 @@ const AddAccountModal: React.FC<{ onClose: () => void; onDone: () => void }> = (
     e.preventDefault();
     const openingBalance = parseETB(opening, { allowNegative: true });
     if (openingBalance === null) {
-      setError('Enter the opening balance as a number, e.g. 12,500.00');
+      setError(t('fin.acct.openingInvalid'));
       return;
     }
     setSubmitting(true);
@@ -39,23 +40,23 @@ const AddAccountModal: React.FC<{ onClose: () => void; onDone: () => void }> = (
       onDone();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Could not create the account');
+      setError(err.message || t('fin.acct.createFailed'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Modal isOpen onClose={onClose} title="Add account">
+    <Modal isOpen onClose={onClose} title={t('fin.acct.addTitle')}>
       {error && <div className="form-error-banner">{error}</div>}
       <form onSubmit={submit}>
         <div className="form-group">
-          <label className="form-label" htmlFor="acct-name">Name</label>
-          <input id="acct-name" className="form-input" required minLength={2} placeholder="e.g. Main cash box, CBE current account" value={name} onChange={(e) => setName(e.target.value)} />
+          <label className="form-label" htmlFor="acct-name">{t('common.name')}</label>
+          <input id="acct-name" className="form-input" required minLength={2} placeholder={t('fin.acct.namePlaceholder')} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="acct-type">Type</label>
+            <label className="form-label" htmlFor="acct-type">{t('fin.acct.type')}</label>
             <select id="acct-type" className="form-select" value={type} onChange={(e) => setType(e.target.value as AccountType)}>
               {Object.entries(financeApi.ACCOUNT_TYPE_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -65,21 +66,21 @@ const AddAccountModal: React.FC<{ onClose: () => void; onDone: () => void }> = (
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="acct-date">Opening date</label>
+            <label className="form-label" htmlFor="acct-date">{t('fin.acct.openingDate')}</label>
             <input id="acct-date" type="date" className="form-input" required value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
           </div>
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="acct-opening">Opening balance (ETB)</label>
+          <label className="form-label" htmlFor="acct-opening">{t('fin.acct.openingBalance', { currency: t('common.currency') })}</label>
           <input id="acct-opening" className="form-input" inputMode="decimal" required value={opening} onChange={(e) => setOpening(e.target.value)} />
-          <span className="form-hint">The balance on the opening date. It can't be changed later; corrections are separate entries.</span>
+          <span className="form-hint">{t('fin.acct.openingHint')}</span>
         </div>
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Saving...' : 'Add account'}
+            {submitting ? t('common.saving') : t('fin.acct.addTitle')}
           </button>
         </div>
       </form>
@@ -102,7 +103,7 @@ const TransferModal: React.FC<{ accounts: FinanceAccount[]; onClose: () => void;
     e.preventDefault();
     const amount = parseETB(amountText);
     if (!amount) {
-      setError('Enter an amount greater than zero, e.g. 2,500.00');
+      setError(t('orders.pay.amountInvalid'));
       return;
     }
     setSubmitting(true);
@@ -112,22 +113,22 @@ const TransferModal: React.FC<{ accounts: FinanceAccount[]; onClose: () => void;
       onDone();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Could not record the transfer');
+      setError(err.message || t('fin.tr.failed'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Modal isOpen onClose={onClose} title="Transfer between accounts">
+    <Modal isOpen onClose={onClose} title={t('fin.tr.title')}>
       <p className="form-hint" style={{ marginBottom: '1rem' }}>
-        A transfer moves money between your own accounts. It is neither income nor expense.
+        {t('fin.tr.hint')}
       </p>
       {error && <div className="form-error-banner">{error}</div>}
       <form onSubmit={submit}>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="tr-from">From</label>
+            <label className="form-label" htmlFor="tr-from">{t('common.from')}</label>
             <select id="tr-from" className="form-select" value={fromAccountId} onChange={(e) => setFrom(e.target.value)}>
               {active.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -137,7 +138,7 @@ const TransferModal: React.FC<{ accounts: FinanceAccount[]; onClose: () => void;
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="tr-to">To</label>
+            <label className="form-label" htmlFor="tr-to">{t('common.to')}</label>
             <select id="tr-to" className="form-select" value={toAccountId} onChange={(e) => setTo(e.target.value)}>
               {active.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -149,24 +150,24 @@ const TransferModal: React.FC<{ accounts: FinanceAccount[]; onClose: () => void;
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="tr-amount">Amount (ETB)</label>
+            <label className="form-label" htmlFor="tr-amount">{t('orders.pay.amount', { currency: t('common.currency') })}</label>
             <input id="tr-amount" className="form-input" inputMode="decimal" required placeholder="0.00" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="tr-date">Date</label>
+            <label className="form-label" htmlFor="tr-date">{t('common.date')}</label>
             <input id="tr-date" type="date" className="form-input" required value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
           </div>
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="tr-desc">Note (optional)</label>
+          <label className="form-label" htmlFor="tr-desc">{t('orders.pay.note')}</label>
           <input id="tr-desc" className="form-input" value={description} onChange={(e) => setDescription(e.target.value)} />
         </div>
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="submit" className="btn btn-primary" disabled={submitting || fromAccountId === toAccountId}>
-            {submitting ? 'Recording...' : 'Record transfer'}
+            {submitting ? t('orders.pay.recording') : t('fin.tr.submit')}
           </button>
         </div>
       </form>
@@ -192,7 +193,7 @@ export const AccountsPage: React.FC = () => {
   const refresh = () => invalidateAfter(queryClient, 'finance');
   const done = (title: string) => () => {
     refresh();
-    setToast({ id: Date.now().toString(), type: 'success', title, message: 'Saved.' });
+    setToast({ id: Date.now().toString(), type: 'success', title, message: t('fin.savedMessage') });
   };
 
   const toggleActive = async (account: FinanceAccount) => {
@@ -200,7 +201,7 @@ export const AccountsPage: React.FC = () => {
       await financeApi.updateAccount(account.id, { active: !account.active });
       refresh();
     } catch (err: any) {
-      setToast({ id: Date.now().toString(), type: 'error', title: 'Update failed', message: err.message });
+      setToast({ id: Date.now().toString(), type: 'error', title: t('fin.acct.updateFailed'), message: err.message });
     }
   };
 
@@ -215,17 +216,17 @@ export const AccountsPage: React.FC = () => {
       <div className="page-header">
         <div>
           <h1 className="page-title">
-            <Wallet size={24} color="#34d399" /> Accounts &amp; Transfers
+            <Wallet size={24} color="#34d399" /> {t('fin.acct.title')}
           </h1>
-          <p className="page-subtitle">Cash, bank and mobile money balances, computed from every posted entry.</p>
+          <p className="page-subtitle">{t('fin.acct.subtitle')}</p>
         </div>
         {can('addMoney') && (
           <div className="page-actions">
             <button className="btn btn-secondary" onClick={() => setModal('transfer')} disabled={accounts.filter((a) => a.active).length < 2}>
-              <ArrowRightLeft size={16} /> Transfer
+              <ArrowRightLeft size={16} /> {t('fin.acct.transfer')}
             </button>
             <button className="btn btn-primary" onClick={() => setModal('account')}>
-              <Plus size={16} /> Add account
+              <Plus size={16} /> {t('fin.acct.addTitle')}
             </button>
           </div>
         )}
@@ -233,18 +234,18 @@ export const AccountsPage: React.FC = () => {
 
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {isLoading ? (
-          <div className="empty-state">Loading accounts...</div>
+          <div className="empty-state">{t('fin.acct.loading')}</div>
         ) : accounts.length === 0 ? (
-          <div className="empty-state">No accounts yet. Add your cash box, bank and mobile money accounts with their opening balances.</div>
+          <div className="empty-state">{t('fin.acct.none')}</div>
         ) : (
           <div className="data-table-container">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Account</th>
-                  <th>Type</th>
-                  <th>Opening</th>
-                  <th style={{ textAlign: 'right' }}>Balance</th>
+                  <th>{t('common.account')}</th>
+                  <th>{t('fin.acct.type')}</th>
+                  <th>{t('fin.acct.opening')}</th>
+                  <th style={{ textAlign: 'right' }}>{t('fin.acct.balance')}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -252,22 +253,22 @@ export const AccountsPage: React.FC = () => {
                 {accounts.map((a) => (
                   <tr key={a.id} style={{ opacity: a.active ? 1 : 0.55 }}>
                     <td style={{ fontWeight: 600 }}>
-                      {a.name} {!a.active && <span className="badge badge-cancelled">Inactive</span>}
+                      {a.name} {!a.active && <span className="badge badge-cancelled">{t('common.inactive')}</span>}
                     </td>
                     <td>{financeApi.ACCOUNT_TYPE_LABELS[a.type]}</td>
                     <td>
-                      <Money santim={a.openingBalance} /> <span className="form-hint">on {a.openingDate}</span>
+                      <Money santim={a.openingBalance} /> <span className="form-hint">{t('fin.acct.on', { date: a.openingDate })}</span>
                     </td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>
                       <Money santim={a.balance} />
                     </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <Link className="btn btn-ghost" style={{ fontSize: '0.75rem' }} to={`/finance/accounts/${a.id}/statement`}>
-                        Statement
+                        {t('fin.acct.statement')}
                       </Link>
                       {can('addMoney') && (
                         <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => toggleActive(a)}>
-                          {a.active ? 'Deactivate' : 'Reactivate'}
+                          {a.active ? t('admin.deactivate') : t('admin.reactivate')}
                         </button>
                       )}
                     </td>
@@ -276,7 +277,7 @@ export const AccountsPage: React.FC = () => {
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={3} style={{ fontWeight: 600 }}>Total (active accounts)</td>
+                  <td colSpan={3} style={{ fontWeight: 600 }}>{t('fin.acct.totalActive')}</td>
                   <td style={{ textAlign: 'right', fontWeight: 800 }}>
                     <Money santim={total} />
                   </td>
@@ -290,20 +291,20 @@ export const AccountsPage: React.FC = () => {
 
       <div className="glass-panel" style={{ padding: '1rem' }}>
         <h2 className="section-title">
-          <ArrowRightLeft size={18} color="#38bdf8" /> Transfers
+          <ArrowRightLeft size={18} color="#38bdf8" /> {t('fin.tr.list')}
         </h2>
         {!transfers || transfers.items.length === 0 ? (
-          <div className="empty-state">No transfers recorded.</div>
+          <div className="empty-state">{t('fin.tr.none')}</div>
         ) : (
           <div className="data-table-container">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>From → To</th>
-                  <th style={{ textAlign: 'right' }}>Amount</th>
-                  <th>Note</th>
-                  <th>Recorded by</th>
+                  <th>{t('common.date')}</th>
+                  <th>{t('fin.tr.fromTo')}</th>
+                  <th style={{ textAlign: 'right' }}>{t('common.amount')}</th>
+                  <th>{t('orders.pay.noteCol')}</th>
+                  <th>{t('fin.entry.recordedBy')}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -318,14 +319,14 @@ export const AccountsPage: React.FC = () => {
                       <Money santim={e.amount} />
                     </td>
                     <td style={{ color: 'var(--text-muted)' }}>
-                      {e.reversalOfId && <span className="badge badge-on_hold">Reversal</span>} {e.reversedById && <span className="badge badge-cancelled">Reversed</span>}{' '}
+                      {e.reversalOfId && <span className="badge badge-on_hold">{t('fin.entry.reversal')}</span>} {e.reversedById && <span className="badge badge-cancelled">{t('fin.entry.reversed')}</span>}{' '}
                       {e.description}
                     </td>
                     <td className="form-hint">{e.createdByName}</td>
                     <td style={{ textAlign: 'right' }}>
                       {canReverse(e) && (
                         <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => setReversing(e)}>
-                          <Undo2 size={14} /> Reverse
+                          <Undo2 size={14} /> {t('fin.reverse')}
                         </button>
                       )}
                     </td>
@@ -338,9 +339,9 @@ export const AccountsPage: React.FC = () => {
         <Pagination page={page} total={transfers?.total || 0} onPageChange={setPage} />
       </div>
 
-      {modal === 'account' && <AddAccountModal onClose={() => setModal(null)} onDone={done('Account added')} />}
-      {modal === 'transfer' && <TransferModal accounts={accounts} onClose={() => setModal(null)} onDone={done('Transfer recorded')} />}
-      {reversing && <ReverseEntryModal entry={reversing} onClose={() => setReversing(null)} onDone={done('Reversal posted')} />}
+      {modal === 'account' && <AddAccountModal onClose={() => setModal(null)} onDone={done(t('fin.acct.added'))} />}
+      {modal === 'transfer' && <TransferModal accounts={accounts} onClose={() => setModal(null)} onDone={done(t('fin.tr.recorded'))} />}
+      {reversing && <ReverseEntryModal entry={reversing} onClose={() => setReversing(null)} onDone={done(t('fin.reversalPosted'))} />}
     </div>
   );
 };

@@ -10,6 +10,7 @@ import * as ordersApi from '../../api/orders';
 import * as inventoryApi from '../../api/inventory';
 import * as quotesApi from '../../api/quotes';
 import type { Quote } from '../../api/quotes';
+import { t } from '../../i18n';
 
 type Line = { finishedGoodId: string; quantity: number; unitPriceText: string; specNotes: string };
 
@@ -56,12 +57,12 @@ export const QuoteFormModal: React.FC<{ quote?: Quote; onClose: () => void; onSa
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerId) return setError('Choose the customer.');
-    if (filled.length === 0) return setError('Add at least one product.');
-    if (filled.some((l) => l.quantity < 1)) return setError('Every quantity must be at least 1.');
-    if (filled.some((l) => parseETB(l.unitPriceText) === null)) return setError('Every line needs a unit price, e.g. 1,250.00 (excluding VAT).');
-    if (vatRateBp === null) return setError('Enter the VAT rate as a percentage, e.g. 15 (or 0 if exempt).');
-    if (!Number.isInteger(depositPercent) || depositPercent < 0 || depositPercent > 100) return setError('Enter a deposit between 0 and 100%.');
+    if (!customerId) return setError(t('quotes.form.chooseCustomer'));
+    if (filled.length === 0) return setError(t('quotes.form.addProduct'));
+    if (filled.some((l) => l.quantity < 1)) return setError(t('quotes.form.qtyMin'));
+    if (filled.some((l) => parseETB(l.unitPriceText) === null)) return setError(t('quotes.form.priceRequired'));
+    if (vatRateBp === null) return setError(t('orders.form.vatInvalid'));
+    if (!Number.isInteger(depositPercent) || depositPercent < 0 || depositPercent > 100) return setError(t('orders.form.depositInvalid'));
     const input = {
       customerId,
       validUntil,
@@ -76,83 +77,83 @@ export const QuoteFormModal: React.FC<{ quote?: Quote; onClose: () => void; onSa
       onSaved(quote ? await quotesApi.updateQuote(quote.id, { ...input, version: quote.version }) : await quotesApi.createQuote(input));
       onClose();
     } catch (err: any) {
-      setError(err.statusCode === 409 ? 'Someone else changed this quote. Close and reopen it to see the latest version.' : err.message);
+      setError(err.statusCode === 409 ? t('quotes.form.conflict') : err.message);
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Modal isOpen onClose={onClose} title={quote ? `Edit ${quote.ref}` : 'New quote'}>
+    <Modal isOpen onClose={onClose} title={quote ? t('quotes.form.editTitle', { ref: quote.ref }) : t('quotes.new')}>
       {error && <div className="form-error-banner">{error}</div>}
       <form onSubmit={submit}>
         <div className="form-group">
-          <label className="form-label" htmlFor="quote-customer">Customer</label>
+          <label className="form-label" htmlFor="quote-customer">{t('common.customer')}</label>
           {newCustomer ? (
             <div style={{ display: 'grid', gap: '0.5rem' }}>
-              <input className="form-input" aria-label="New customer name" placeholder="Customer name" value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} />
-              <input className="form-input" aria-label="New customer contact" placeholder="Phone or email" value={newCustomer.contact} onChange={(e) => setNewCustomer({ ...newCustomer, contact: e.target.value })} />
+              <input className="form-input" aria-label={t('quotes.form.newCustomerName')} placeholder={t('quotes.form.customerName')} value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} />
+              <input className="form-input" aria-label={t('quotes.form.newCustomerContact')} placeholder={t('quotes.form.phoneEmail')} value={newCustomer.contact} onChange={(e) => setNewCustomer({ ...newCustomer, contact: e.target.value })} />
               <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <button type="button" className="btn btn-secondary" onClick={addCustomer}>Save customer</button>
-                <button type="button" className="btn btn-ghost" onClick={() => setNewCustomer(null)}>Cancel</button>
+                <button type="button" className="btn btn-secondary" onClick={addCustomer}>{t('quotes.form.saveCustomer')}</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setNewCustomer(null)}>{t('common.cancel')}</button>
               </div>
             </div>
           ) : (
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <select id="quote-customer" className="form-select" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
-                <option value="">-- Choose customer --</option>
+                <option value="">{t('quotes.form.customerPick')}</option>
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}{c.contactInfo ? ` (${c.contactInfo})` : ''}</option>
                 ))}
               </select>
-              <button type="button" className="btn btn-ghost" onClick={() => setNewCustomer({ name: '', contact: '' })}><Plus size={14} /> New</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setNewCustomer({ name: '', contact: '' })}><Plus size={14} /> {t('quotes.form.newButton')}</button>
             </div>
           )}
         </div>
 
         <div className="form-group">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-            <span className="form-label" style={{ margin: 0 }}>Products (prices excluding VAT)</span>
-            <button type="button" className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus size={14} /> Add line</button>
+            <span className="form-label" style={{ margin: 0 }}>{t('quotes.form.products')}</span>
+            <button type="button" className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus size={14} /> {t('quotes.form.addLine')}</button>
           </div>
           {lines.map((l, i) => (
             <div key={i} className="line-editor">
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <select className="form-select" style={{ flex: '2 1 180px' }} aria-label={`Product, line ${i + 1}`} value={l.finishedGoodId} onChange={(e) => setLine(i, { finishedGoodId: e.target.value })}>
-                  <option value="">-- Product --</option>
+                <select className="form-select" style={{ flex: '2 1 180px' }} aria-label={t('quotes.form.productLine', { line: i + 1 })} value={l.finishedGoodId} onChange={(e) => setLine(i, { finishedGoodId: e.target.value })}>
+                  <option value="">{t('quotes.form.productPick')}</option>
                   {(goods?.items ?? []).map((g) => (
                     <option key={g.id} value={g.id}>{g.name} ({g.unitOfMeasure})</option>
                   ))}
                 </select>
-                <input className="form-input" type="number" min="1" style={{ flex: '1 1 70px' }} aria-label={`Quantity, line ${i + 1}`} value={l.quantity} onChange={(e) => setLine(i, { quantity: parseInt(e.target.value) || 0 })} />
-                <input className="form-input" inputMode="decimal" style={{ flex: '1 1 110px' }} placeholder="Unit price" aria-label={`Unit price, line ${i + 1}`} value={l.unitPriceText} onChange={(e) => setLine(i, { unitPriceText: e.target.value })} />
+                <input className="form-input" type="number" min="1" style={{ flex: '1 1 70px' }} aria-label={t('orders.form.qtyLine', { line: i + 1 })} value={l.quantity} onChange={(e) => setLine(i, { quantity: parseInt(e.target.value) || 0 })} />
+                <input className="form-input" inputMode="decimal" style={{ flex: '1 1 110px' }} placeholder={t('common.unitPrice')} aria-label={t('quotes.form.unitPriceLine', { line: i + 1 })} value={l.unitPriceText} onChange={(e) => setLine(i, { unitPriceText: e.target.value })} />
                 {lines.length > 1 && (
-                  <button type="button" className="btn btn-danger" style={{ padding: '0.5rem' }} aria-label={`Remove line ${i + 1}`} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
+                  <button type="button" className="btn btn-danger" style={{ padding: '0.5rem' }} aria-label={t('production.run.removeLine', { line: i + 1 })} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
                 )}
               </div>
-              <input className="form-input" style={{ marginTop: '0.5rem', fontSize: '0.8125rem' }} placeholder="Specification (size, finish, colour…)" aria-label={`Specification, line ${i + 1}`} value={l.specNotes} onChange={(e) => setLine(i, { specNotes: e.target.value })} />
+              <input className="form-input" style={{ marginTop: '0.5rem', fontSize: '0.8125rem' }} placeholder={t('quotes.form.specPlaceholder')} aria-label={t('quotes.form.specLine', { line: i + 1 })} value={l.specNotes} onChange={(e) => setLine(i, { specNotes: e.target.value })} />
             </div>
           ))}
         </div>
 
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="quote-valid">Valid until</label>
+            <label className="form-label" htmlFor="quote-valid">{t('quotes.col.validUntil')}</label>
             <input id="quote-valid" type="date" className="form-input" min={localDate(0)} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="quote-vat">VAT %</label>
+            <label className="form-label" htmlFor="quote-vat">{t('orders.form.vat')}</label>
             <input id="quote-vat" className="form-input" inputMode="decimal" value={vatText} onChange={(e) => setVatText(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="quote-deposit">Deposit %</label>
+            <label className="form-label" htmlFor="quote-deposit">{t('quotes.form.deposit')}</label>
             <input id="quote-deposit" className="form-input" inputMode="numeric" value={depositText} onChange={(e) => setDepositText(e.target.value)} />
           </div>
         </div>
 
         <div className="form-group">
-          <label className="form-label" htmlFor="quote-notes">Notes for the customer (optional)</label>
-          <textarea id="quote-notes" className="form-input" rows={2} placeholder="e.g. Installation not included. Delivery within Addis Ababa." value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <label className="form-label" htmlFor="quote-notes">{t('quotes.form.notes')}</label>
+          <textarea id="quote-notes" className="form-input" rows={2} placeholder={t('quotes.form.notesPlaceholder')} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
 
         <PricingSummary
@@ -164,8 +165,8 @@ export const QuoteFormModal: React.FC<{ quote?: Quote; onClose: () => void; onSa
         />
 
         <div className="form-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Saving…' : quote ? 'Save changes' : 'Save draft'}</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>{t('common.cancel')}</button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('common.saving') : quote ? t('quotes.form.saveChanges') : t('quotes.form.saveDraft')}</button>
         </div>
       </form>
     </Modal>

@@ -9,14 +9,15 @@ import { Pagination } from '../../components/common/Pagination';
 import * as purchasingApi from '../../api/purchasing';
 import { PO_STATUS_BADGE, PO_STATUS_LABEL } from '../../api/purchasing';
 import { PurchaseOrderFormModal } from './PurchaseOrderFormModal';
+import { t } from '../../i18n';
 
 const FILTERS = [
-  ['open', 'Open'],
-  ['draft', 'Drafts'],
-  ['received', 'Received'],
-  ['closed', 'Closed short'],
-  ['cancelled', 'Cancelled'],
-  ['', 'All']
+  ['open', 'purchasing.filter.open'],
+  ['draft', 'purchasing.filter.draft'],
+  ['received', 'purchasing.filter.received'],
+  ['closed', 'purchasing.filter.closed'],
+  ['cancelled', 'purchasing.filter.cancelled'],
+  ['', 'common.all']
 ] as const;
 
 export const PurchaseOrderList: React.FC = () => {
@@ -33,12 +34,12 @@ export const PurchaseOrderList: React.FC = () => {
     <div className="page">
       <div className="page-header">
         <div>
-          <h1 className="page-title"><PackagePlus size={24} color="#38bdf8" /> Purchasing</h1>
-          <p className="page-subtitle">Order from suppliers, receive the goods into stock, then bill and pay.</p>
+          <h1 className="page-title"><PackagePlus size={24} color="#38bdf8" /> {t('purchasing.title')}</h1>
+          <p className="page-subtitle">{t('purchasing.subtitle')}</p>
         </div>
         {can('manageOperations') && (
           <div className="page-actions">
-            <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New purchase order</button>
+            <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> {t('purchasing.new')}</button>
           </div>
         )}
       </div>
@@ -46,32 +47,32 @@ export const PurchaseOrderList: React.FC = () => {
       <div className="tabs" role="tablist">
         {FILTERS.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={status === id} className={`btn ${status === id ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { setStatus(id); setPage(0); }}>
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
 
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {isLoading ? (
-          <div className="empty-state">Loading…</div>
+          <div className="empty-state">{t('common.loading')}</div>
         ) : orders.length === 0 ? (
-          <div className="empty-state">No purchase orders here.</div>
+          <div className="empty-state">{t('purchasing.none')}</div>
         ) : (
           <div className="data-table-container">
             <table className="data-table responsive-table">
               <thead>
-                <tr><th>Order</th><th>Supplier</th><th>Ordered</th><th>Expected</th><th style={{ textAlign: 'right' }}>Total incl. VAT</th><th style={{ textAlign: 'right' }}>Received</th><th>Status</th></tr>
+                <tr><th>{t('purchasing.col.order')}</th><th>{t('common.supplier')}</th><th>{t('purchasing.col.ordered')}</th><th>{t('purchasing.col.expected')}</th><th style={{ textAlign: 'right' }}>{t('quotes.col.total')}</th><th style={{ textAlign: 'right' }}>{t('purchasing.col.received')}</th><th>{t('common.status')}</th></tr>
               </thead>
               <tbody>
                 {orders.map((o) => (
                   <tr key={o.id}>
-                    <td data-label="Order"><Link to={`/purchasing/${o.id}`} style={{ fontWeight: 700, color: '#38bdf8' }}>{o.ref}</Link></td>
-                    <td data-label="Supplier" style={{ fontWeight: 600 }}>{o.supplierName}</td>
-                    <td data-label="Ordered">{o.orderDate}</td>
-                    <td data-label="Expected">{o.expectedDate ?? '—'}</td>
-                    <td data-label="Total" className="money" style={{ textAlign: 'right' }}>{formatETB(o.ordered.total)}</td>
-                    <td data-label="Received" className="money" style={{ textAlign: 'right' }}>{formatETB(o.receivedValue.total)}</td>
-                    <td data-label="Status"><span className={`badge ${PO_STATUS_BADGE[o.status]}`}>{PO_STATUS_LABEL[o.status]}</span></td>
+                    <td data-label={t('purchasing.col.order')}><Link to={`/purchasing/${o.id}`} style={{ fontWeight: 700, color: '#38bdf8' }}>{o.ref}</Link></td>
+                    <td data-label={t('common.supplier')} style={{ fontWeight: 600 }}>{o.supplierName}</td>
+                    <td data-label={t('purchasing.col.ordered')}>{o.orderDate}</td>
+                    <td data-label={t('purchasing.col.expected')}>{o.expectedDate ?? '—'}</td>
+                    <td data-label={t('common.total')} className="money" style={{ textAlign: 'right' }}>{formatETB(o.ordered.total)}</td>
+                    <td data-label={t('purchasing.col.received')} className="money" style={{ textAlign: 'right' }}>{formatETB(o.receivedValue.total)}</td>
+                    <td data-label={t('common.status')}><span className={`badge ${PO_STATUS_BADGE[o.status]}`}>{PO_STATUS_LABEL[o.status]}</span></td>
                   </tr>
                 ))}
               </tbody>

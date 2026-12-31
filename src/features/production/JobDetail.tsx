@@ -13,6 +13,8 @@ import { ToastMessage } from '../../components/common/Toast';
 import { StatusTimeline } from '../../components/common/StatusTimeline';
 import { ProductionRunModal } from './ProductionRunModal';
 import { JobStatus } from '../../types/domain';
+import { t } from '../../i18n';
+import { statusLabel } from '../../i18n/labels';
 
 export const JobDetail: React.FC = () => {
   const { jobId } = useParams<{ jobId: string }>();
@@ -44,15 +46,15 @@ export const JobDetail: React.FC = () => {
       setToast({
         id: Date.now().toString(),
         type: 'success',
-        title: 'Status Updated',
-        message: `Job state transitioned to ${newStatus}.`
+        title: t('production.detail.statusUpdated'),
+        message: t('production.detail.statusUpdatedMessage', { status: statusLabel(newStatus) })
       });
     } catch (err: any) {
       setToast({
         id: Date.now().toString(),
         type: 'error',
-        title: 'Update Conflict',
-        message: err.message || 'Failed to update job status.'
+        title: t('production.detail.updateConflict'),
+        message: err.message || t('production.detail.updateFailed')
       });
       // Someone else changed it — load the latest version so a retry can succeed
       if (err.statusCode === 409) invalidateAfter(queryClient, 'job');
@@ -62,15 +64,15 @@ export const JobDetail: React.FC = () => {
   };
 
   if (isLoading) {
-    return <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading job details...</div>;
+    return <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('production.detail.loading')}</div>;
   }
 
   if (!job) {
     return (
       <div style={{ padding: '2rem', textAlign: 'center' }}>
-        <h2 style={{ color: 'var(--accent-rose)' }}>Job Not Found</h2>
+        <h2 style={{ color: 'var(--accent-rose)' }}>{t('production.detail.notFound')}</h2>
         <Link to="/production" className="btn btn-secondary" style={{ marginTop: '1rem' }}>
-          Back to Jobs List
+          {t('production.detail.backToList')}
         </Link>
       </div>
     );
@@ -83,10 +85,10 @@ export const JobDetail: React.FC = () => {
       {/* Top Action Bar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <button onClick={() => navigate('/production')} className="btn btn-ghost" style={{ gap: '0.375rem' }}>
-          <ArrowLeft size={16} /> Back to Jobs
+          <ArrowLeft size={16} /> {t('production.detail.back')}
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Version: v{job.version}</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>{t('production.detail.version', { version: job.version })}</span>
           <StatusBadge status={job.status} />
         </div>
       </div>
@@ -95,36 +97,36 @@ export const JobDetail: React.FC = () => {
       <div className="glass-panel" style={{ padding: '1.5rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>JOB ID: {job.id}</div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{t('production.detail.jobId', { id: job.id })}</div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-main)', marginTop: '0.25rem' }}>{job.description}</h1>
             <div style={{ display: 'flex', gap: '1.5rem', marginTop: '0.75rem', fontSize: '0.875rem', color: 'var(--text-muted)' }}>
               <div>
-                <span style={{ color: 'var(--text-dim)' }}>Output Good: </span>
-                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{job.finishedGoodName || 'Not catalogued'}</span>
+                <span style={{ color: 'var(--text-dim)' }}>{t('production.detail.outputGood')}</span>
+                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{job.finishedGoodName || t('production.detail.notCatalogued')}</span>
               </div>
               {job.finishedGoodId && (
                 <div>
-                  <span style={{ color: 'var(--text-dim)' }}>Recipe: </span>
+                  <span style={{ color: 'var(--text-dim)' }}>{t('production.detail.recipe')}</span>
                   {job.recipeVersion ? (
-                    <Link to={`/recipes/${job.finishedGoodId}`} style={{ fontWeight: 600, color: '#38bdf8' }}>version {job.recipeVersion}</Link>
+                    <Link to={`/recipes/${job.finishedGoodId}`} style={{ fontWeight: 600, color: '#38bdf8' }}>{t('production.detail.recipeVersion', { version: job.recipeVersion })}</Link>
                   ) : (
-                    <span className="form-hint">none</span>
+                    <span className="form-hint">{t('production.detail.recipeNone')}</span>
                   )}
                 </div>
               )}
               <div>
-                <span style={{ color: 'var(--text-dim)' }}>Customer: </span>
-                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{job.customerName || 'Speculative Stock'}</span>
+                <span style={{ color: 'var(--text-dim)' }}>{t('production.detail.customer')}</span>
+                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{job.customerName || t('production.speculative')}</span>
               </div>
               <div>
-                <span style={{ color: 'var(--text-dim)' }}>Target Date: </span>
+                <span style={{ color: 'var(--text-dim)' }}>{t('production.detail.targetDate')}</span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{job.targetCompletionDate}</span>
               </div>
               {job.status === 'Completed' && (
                 <div>
-                  <span style={{ color: 'var(--text-dim)' }}>Completed: </span>
+                  <span style={{ color: 'var(--text-dim)' }}>{t('production.detail.completed')}</span>
                   <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                    {job.completedAt ? new Date(job.completedAt).toLocaleString() : 'date not recorded'}
+                    {job.completedAt ? new Date(job.completedAt).toLocaleString() : t('production.detail.dateNotRecorded')}
                   </span>
                 </div>
               )}
@@ -135,33 +137,33 @@ export const JobDetail: React.FC = () => {
           {can('logProduction') && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'flex-end' }}>
               <button onClick={() => setIsRunModalOpen(true)} className="btn btn-primary">
-                <Plus size={16} /> Log Production Run
+                <Plus size={16} /> {t('production.detail.logRun')}
               </button>
 
               {isOwner && <div style={{ display: 'flex', gap: '0.375rem', marginTop: '0.25rem' }}>
                 {job.status === 'Pending' && (
                   <button onClick={() => handleStatusChange('In Progress')} disabled={updatingStatus} className="btn btn-secondary" style={{ fontSize: '0.75rem' }}>
-                    Start Job
+                    {t('production.detail.start')}
                   </button>
                 )}
                 {job.status === 'In Progress' && (
                   <>
                     <button onClick={() => handleStatusChange('On Hold')} disabled={updatingStatus} className="btn btn-secondary" style={{ fontSize: '0.75rem', color: '#fb923c' }}>
-                      Put On Hold
+                      {t('production.detail.hold')}
                     </button>
                     <button onClick={() => handleStatusChange('Completed')} disabled={updatingStatus} className="btn btn-secondary" style={{ fontSize: '0.75rem', color: '#34d399' }}>
-                      Complete Job
+                      {t('production.detail.complete')}
                     </button>
                   </>
                 )}
                 {job.status === 'On Hold' && (
                   <button onClick={() => handleStatusChange('In Progress')} disabled={updatingStatus} className="btn btn-secondary" style={{ fontSize: '0.75rem' }}>
-                    Resume Job
+                    {t('production.detail.resume')}
                   </button>
                 )}
                 {job.status !== 'Cancelled' && job.status !== 'Completed' && (
                   <button onClick={() => handleStatusChange('Cancelled')} disabled={updatingStatus} className="btn btn-danger" style={{ fontSize: '0.75rem' }}>
-                    Cancel Job
+                    {t('production.detail.cancel')}
                   </button>
                 )}
               </div>}
@@ -172,9 +174,9 @@ export const JobDetail: React.FC = () => {
         {/* Progress Bar Container */}
         <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border-color)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.875rem' }}>
-            <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Production Progress</span>
+            <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>{t('production.detail.progress')}</span>
             <span style={{ fontWeight: 700, color: percent >= 100 ? '#34d399' : '#38bdf8' }}>
-              {job.producedQuantity} / {job.targetQuantity} units ({percent}%)
+              {t('production.detail.progressUnits', { produced: job.producedQuantity, target: job.targetQuantity, percent })}
             </span>
           </div>
           <div style={{ height: '12px', backgroundColor: 'rgba(15, 23, 42, 0.8)', borderRadius: '6px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
@@ -194,38 +196,38 @@ export const JobDetail: React.FC = () => {
       {(job.materialPlan || (job.rejectedQuantity ?? 0) > 0) && (
         <div className="glass-panel" style={{ padding: '1.5rem' }}>
           <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', margin: '0 0 1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <ListChecks size={18} color="#38bdf8" /> Planned against actual
+            <ListChecks size={18} color="#38bdf8" /> {t('production.plan.title')}
           </h2>
           <div className="stat-strip" style={{ marginBottom: '1rem' }}>
-            <div className="stat-cell"><div className="form-hint">Good units</div><div style={{ fontWeight: 700, fontSize: '1.0625rem' }}>{job.producedQuantity} of {job.targetQuantity}</div></div>
-            <div className="stat-cell"><div className="form-hint">Rejected units</div><div style={{ fontWeight: 700, fontSize: '1.0625rem', color: job.rejectedQuantity ? '#f87171' : undefined }}>{job.rejectedQuantity ?? 0}</div></div>
-            <div className="stat-cell"><div className="form-hint">Scrap rate</div><div style={{ fontWeight: 700, fontSize: '1.0625rem' }}>{job.scrapRate == null ? '—' : `${(job.scrapRate * 100).toFixed(1)}%`}</div></div>
+            <div className="stat-cell"><div className="form-hint">{t('production.plan.good')}</div><div style={{ fontWeight: 700, fontSize: '1.0625rem' }}>{t('production.plan.goodOf', { produced: job.producedQuantity, target: job.targetQuantity })}</div></div>
+            <div className="stat-cell"><div className="form-hint">{t('production.plan.rejected')}</div><div style={{ fontWeight: 700, fontSize: '1.0625rem', color: job.rejectedQuantity ? '#f87171' : undefined }}>{job.rejectedQuantity ?? 0}</div></div>
+            <div className="stat-cell"><div className="form-hint">{t('production.plan.scrapRate')}</div><div style={{ fontWeight: 700, fontSize: '1.0625rem' }}>{job.scrapRate == null ? '—' : `${(job.scrapRate * 100).toFixed(1)}%`}</div></div>
           </div>
           {job.materialPlan && job.materialPlan.length > 0 && (
             <div className="data-table-container">
               <table className="data-table responsive-table">
                 <thead>
                   <tr>
-                    <th>Material</th>
-                    <th style={{ textAlign: 'right' }}>Per unit (incl. scrap)</th>
-                    <th style={{ textAlign: 'right' }}>Plan for target</th>
-                    <th style={{ textAlign: 'right' }}>Plan for good units made</th>
-                    <th style={{ textAlign: 'right' }}>Actually used</th>
-                    <th style={{ textAlign: 'right' }}>Difference</th>
+                    <th>{t('common.material')}</th>
+                    <th style={{ textAlign: 'right' }}>{t('production.plan.perUnit')}</th>
+                    <th style={{ textAlign: 'right' }}>{t('production.plan.forTarget')}</th>
+                    <th style={{ textAlign: 'right' }}>{t('production.plan.forMade')}</th>
+                    <th style={{ textAlign: 'right' }}>{t('production.plan.used')}</th>
+                    <th style={{ textAlign: 'right' }}>{t('production.plan.difference')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {job.materialPlan.map((p) => (
                     <tr key={p.materialId}>
-                      <td data-label="Material" style={{ fontWeight: 600 }}>
+                      <td data-label={t('common.material')} style={{ fontWeight: 600 }}>
                         {p.materialName}
-                        {p.plannedPerUnit === 0 && <div className="form-hint">not in the recipe</div>}
+                        {p.plannedPerUnit === 0 && <div className="form-hint">{t('production.plan.notInRecipe')}</div>}
                       </td>
-                      <td data-label="Per unit" style={{ textAlign: 'right' }}>{formatQty(p.plannedPerUnit)} {p.unitOfMeasure}</td>
-                      <td data-label="Plan for target" style={{ textAlign: 'right' }}>{formatQty(p.plannedForTarget)}</td>
-                      <td data-label="Plan for made" style={{ textAlign: 'right' }}>{formatQty(p.plannedForMade)}</td>
-                      <td data-label="Used" style={{ textAlign: 'right', fontWeight: 600 }}>{formatQty(p.actual)}</td>
-                      <td data-label="Difference" style={{ textAlign: 'right' }}>
+                      <td data-label={t('production.plan.perUnitShort')} style={{ textAlign: 'right' }}>{formatQty(p.plannedPerUnit)} {p.unitOfMeasure}</td>
+                      <td data-label={t('production.plan.forTarget')} style={{ textAlign: 'right' }}>{formatQty(p.plannedForTarget)}</td>
+                      <td data-label={t('production.plan.forMadeShort')} style={{ textAlign: 'right' }}>{formatQty(p.plannedForMade)}</td>
+                      <td data-label={t('production.plan.usedShort')} style={{ textAlign: 'right', fontWeight: 600 }}>{formatQty(p.actual)}</td>
+                      <td data-label={t('production.plan.difference')} style={{ textAlign: 'right' }}>
                         <span className={p.flagged ? 'badge badge-cancelled' : ''} style={p.flagged ? undefined : { color: 'var(--text-muted)' }}>
                           {p.variance > 0 ? '+' : ''}{formatQty(p.variance)}
                           {p.variancePercent !== null && ` (${p.variancePercent > 0 ? '+' : ''}${p.variancePercent}%)`}
@@ -237,7 +239,7 @@ export const JobDetail: React.FC = () => {
               </table>
             </div>
           )}
-          {job.materialPlan && <p className="form-hint" style={{ marginTop: '0.75rem' }}>Highlighted: more than 10% off the recipe, or used but not in it. Rejected units count as over-use.</p>}
+          {job.materialPlan && <p className="form-hint" style={{ marginTop: '0.75rem' }}>{t('production.plan.hint')}</p>}
         </div>
       )}
 
@@ -248,12 +250,12 @@ export const JobDetail: React.FC = () => {
       {/* Production Run Log History */}
       <div className="glass-panel" style={{ padding: '1.5rem' }}>
         <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <Hammer size={18} color="#38bdf8" /> Work Sessions & Material Consumption Audit Log
+          <Hammer size={18} color="#38bdf8" /> {t('production.runs.title')}
         </h2>
 
         {!job.productionRuns || job.productionRuns.length === 0 ? (
           <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-            No work sessions logged yet against this job. {can('logProduction') ? 'Click "Log Production Run" above to record output.' : ''}
+            {t('production.runs.none')} {can('logProduction') ? t('production.runs.noneHint') : ''}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -270,18 +272,18 @@ export const JobDetail: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                   <div>
                     <span style={{ fontWeight: 700, fontSize: '0.875rem', color: '#38bdf8' }}>
-                      +{run.quantityProduced} good
+                      {t('production.runs.good', { count: run.quantityProduced })}
                     </span>
-                    {(run.quantityRejected ?? 0) > 0 && <span style={{ fontWeight: 700, fontSize: '0.875rem', color: '#f87171', marginLeft: '0.5rem' }}>{run.quantityRejected} rejected</span>}
+                    {(run.quantityRejected ?? 0) > 0 && <span style={{ fontWeight: 700, fontSize: '0.875rem', color: '#f87171', marginLeft: '0.5rem' }}>{t('production.runs.rejected', { count: run.quantityRejected ?? 0 })}</span>}
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '1rem' }}>
-                      Logged by {run.loggedByName || run.loggedBy} on {new Date(run.runDate).toLocaleString()}
+                      {t('production.runs.loggedBy', { name: run.loggedByName || run.loggedBy, date: new Date(run.runDate).toLocaleString() })}
                     </span>
                   </div>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--text-dim)' }}>{run.id}</span>
                 </div>
 
                 <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-                  <div style={{ fontWeight: 600, color: 'var(--text-main)', marginBottom: '0.25rem' }}>Materials Consumed:</div>
+                  <div style={{ fontWeight: 600, color: 'var(--text-main)', marginBottom: '0.25rem' }}>{t('production.runs.consumed')}</div>
                   {run.materialsConsumed && run.materialsConsumed.length > 0 ? (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                       {run.materialsConsumed.map((m) => (
@@ -296,13 +298,13 @@ export const JobDetail: React.FC = () => {
                             fontSize: '0.75rem'
                           }}
                         >
-                          {m.itemName || 'Material'}: {formatQty(m.quantityConsumed)} {m.unitOfMeasure}
-                          {m.plannedQuantity != null && ` (plan ${formatQty(m.plannedQuantity)})`}
+                          {m.itemName || t('common.material')}: {formatQty(m.quantityConsumed)} {m.unitOfMeasure}
+                          {m.plannedQuantity != null && t('production.runs.plan', { qty: formatQty(m.plannedQuantity) })}
                         </span>
                       ))}
                     </div>
                   ) : (
-                    <span style={{ fontStyle: 'italic', color: 'var(--text-dim)' }}>No materials deducted</span>
+                    <span style={{ fontStyle: 'italic', color: 'var(--text-dim)' }}>{t('production.runs.noMaterials')}</span>
                   )}
                 </div>
               </div>
@@ -324,8 +326,8 @@ export const JobDetail: React.FC = () => {
             setToast({
               id: Date.now().toString(),
               type: 'success',
-              title: 'Production Run Logged',
-              message: 'Output and raw material deductions recorded successfully.'
+              title: t('production.runs.logged.title'),
+              message: t('production.runs.logged.message')
             });
           }}
         />

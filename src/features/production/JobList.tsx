@@ -11,6 +11,10 @@ import { DateRangeFilter } from '../../components/common/DateRangeFilter';
 import { invalidateAfter } from '../../api/invalidation';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { JobFormModal } from './JobFormModal';
+import { t } from '../../i18n';
+import { statusLabel } from '../../i18n/labels';
+
+const JOB_STATUSES = ['Pending', 'In Progress', 'On Hold', 'Completed', 'Cancelled'] as const;
 
 export const JobList: React.FC = () => {
   const { isOwner } = useAuth();
@@ -39,17 +43,17 @@ export const JobList: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-            <Hammer size={24} color="#38bdf8" /> Production Jobs
+            <Hammer size={24} color="#38bdf8" /> {t('production.title')}
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginTop: '0.25rem' }}>
-            Track units of work, fabrication sessions, and job lifecycle progress.
+            {t('production.subtitle')}
           </p>
         </div>
 
         {/* Owner Create Action */}
         {isOwner && (
           <button onClick={() => setIsCreateModalOpen(true)} className="btn btn-primary">
-            <Plus size={16} /> Create Production Job
+            <Plus size={16} /> {t('production.create')}
           </button>
         )}
       </div>
@@ -61,7 +65,7 @@ export const JobList: React.FC = () => {
           <input
             type="text"
             className="form-input"
-            placeholder="Search jobs by description, customer, or finished good..."
+            placeholder={t('production.searchPlaceholder')}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -71,20 +75,16 @@ export const JobList: React.FC = () => {
           />
         </div>
 
-        <DateRangeFilter label="Created:" from={created.from} to={created.to} onChange={(r) => { setCreated(r); setPage(0); }} />
+        <DateRangeFilter label={t('production.createdFilter')} from={created.from} to={created.to} onChange={(r) => { setCreated(r); setPage(0); }} />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>Status:</span>
+          <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>{t('production.statusFilter')}</span>
           <select className="form-select" value={statusFilter} onChange={(e) => {
             setStatusFilter(e.target.value);
             setPage(0);
           }} style={{ width: '160px' }}>
-            <option value="all">All Statuses</option>
-            <option value="Pending">Pending</option>
-            <option value="In Progress">In Progress</option>
-            <option value="On Hold">On Hold</option>
-            <option value="Completed">Completed</option>
-            <option value="Cancelled">Cancelled</option>
+            <option value="all">{t('production.allStatuses')}</option>
+            {JOB_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
           </select>
         </div>
       </div>
@@ -92,21 +92,21 @@ export const JobList: React.FC = () => {
       {/* Jobs Table */}
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {isLoading ? (
-          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading production jobs...</div>
+          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('production.loadingList')}</div>
         ) : jobs.length === 0 ? (
-          <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>No production jobs match your filter criteria.</div>
+          <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('production.noneMatch')}</div>
         ) : (
           <div className="data-table-container">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Job ID</th>
-                  <th>Description</th>
-                  <th>Status</th>
-                  <th>Progress (Units)</th>
-                  <th>Customer / Order</th>
-                  <th>Target Completion</th>
-                  <th>Actions</th>
+                  <th>{t('production.col.id')}</th>
+                  <th>{t('common.description')}</th>
+                  <th>{t('common.status')}</th>
+                  <th>{t('production.col.progress')}</th>
+                  <th>{t('production.col.customerOrder')}</th>
+                  <th>{t('production.col.targetCompletion')}</th>
+                  <th>{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -120,7 +120,7 @@ export const JobList: React.FC = () => {
                           {job.description}
                         </Link>
                         {job.finishedGoodName && (
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Output: {job.finishedGoodName}</div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{t('production.output', { name: job.finishedGoodName })}</div>
                         )}
                       </td>
                       <td>
@@ -147,13 +147,13 @@ export const JobList: React.FC = () => {
                         {job.customerName ? (
                           <span>{job.customerName}</span>
                         ) : (
-                          <span style={{ color: 'var(--text-dim)', fontStyle: 'italic' }}>Speculative Stock</span>
+                          <span style={{ color: 'var(--text-dim)', fontStyle: 'italic' }}>{t('production.speculative')}</span>
                         )}
                       </td>
                       <td>{job.targetCompletionDate}</td>
                       <td>
                         <Link to={`/production/${job.id}`} className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}>
-                          Details & Runs
+                          {t('production.detailsRuns')}
                         </Link>
                       </td>
                     </tr>
@@ -176,8 +176,8 @@ export const JobList: React.FC = () => {
             setToast({
               id: Date.now().toString(),
               type: 'success',
-              title: 'Job Created',
-              message: 'New production job successfully logged.'
+              title: t('production.created.title'),
+              message: t('production.created.message')
             });
           }}
         />

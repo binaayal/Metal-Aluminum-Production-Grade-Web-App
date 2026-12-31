@@ -15,6 +15,7 @@ const RULES = new Map<string, 'public' | 'signedIn' | Permission>([
   ['POST /api/auth/login', 'public'],
   ['POST /api/auth/logout', 'public'],
   ['POST /api/auth/password', 'signedIn'], // your own password; needs the current one
+  ['PUT /api/auth/locale', 'signedIn'], // your own display language
   ['POST /api/client-errors', 'public'], // browser crash reports: small, rate limited, logged only
   ['GET /api/auth/me', 'signedIn'],
   ['GET /api/finance/accounts', 'viewFinance'],

@@ -8,6 +8,7 @@ import { invalidateAfter } from '../../api/invalidation';
 import * as ordersApi from '../../api/orders';
 import { formatQty } from '../../api/purchasing';
 import type { Job } from '../../types/domain';
+import { t, tc } from '../../i18n';
 
 // Materials held for the units this job still has to make
 export const JobMaterialsPanel: React.FC<{ job: Job; setToast: (t: ToastMessage) => void }> = ({ job, setToast }) => {
@@ -23,9 +24,9 @@ export const JobMaterialsPanel: React.FC<{ job: Job; setToast: (t: ToastMessage)
       const after = await ordersApi.reserveJobMaterials(job.id);
       invalidateAfter(queryClient, 'job');
       invalidateAfter(queryClient, 'stockMovement');
-      setToast({ id: Date.now().toString(), type: after.fullyReserved ? 'success' : 'info', title: after.fullyReserved ? 'Materials reserved' : 'Partly reserved', message: after.fullyReserved ? 'Everything the rest of this job needs is held.' : 'Some materials are still short.' });
+      setToast({ id: Date.now().toString(), type: after.fullyReserved ? 'success' : 'info', title: after.fullyReserved ? t('production.materials.reserved') : t('production.materials.partly'), message: after.fullyReserved ? t('production.materials.reservedMessage') : t('production.materials.partlyMessage') });
     } catch (err: any) {
-      setToast({ id: Date.now().toString(), type: 'error', title: 'Not reserved', message: err.message });
+      setToast({ id: Date.now().toString(), type: 'error', title: t('production.materials.notReserved'), message: err.message });
     }
   };
 
@@ -33,25 +34,25 @@ export const JobMaterialsPanel: React.FC<{ job: Job; setToast: (t: ToastMessage)
     <div className="glass-panel" style={{ padding: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
         <h2 style={{ fontSize: '1.125rem', fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <Lock size={18} color="#c084fc" /> Materials held for this job
+          <Lock size={18} color="#c084fc" /> {t('production.materials.title')}
         </h2>
         {can('manageOperations') && open && !m.fullyReserved && (
-          <button className="btn btn-primary" style={{ fontSize: '0.8125rem' }} onClick={reserve}><Lock size={14} /> Reserve materials</button>
+          <button className="btn btn-primary" style={{ fontSize: '0.8125rem' }} onClick={reserve}><Lock size={14} /> {t('production.materials.reserve')}</button>
         )}
       </div>
-      <p className="form-hint" style={{ marginTop: 0 }}>For the {m.remainingUnits} unit{m.remainingUnits === 1 ? '' : 's'} still to make, scrap allowance included. Runs use these first.</p>
+      <p className="form-hint" style={{ marginTop: 0 }}>{tc('production.materials.hint', m.remainingUnits)}</p>
       <div className="data-table-container">
         <table className="data-table responsive-table">
           <thead>
-            <tr><th>Material</th><th style={{ textAlign: 'right' }}>Needed</th><th style={{ textAlign: 'right' }}>Held</th><th style={{ textAlign: 'right' }}>Short</th></tr>
+            <tr><th>{t('common.material')}</th><th style={{ textAlign: 'right' }}>{t('production.materials.needed')}</th><th style={{ textAlign: 'right' }}>{t('production.materials.held')}</th><th style={{ textAlign: 'right' }}>{t('production.materials.short')}</th></tr>
           </thead>
           <tbody>
             {m.materials.map((x) => (
               <tr key={x.materialId}>
-                <td data-label="Material" style={{ fontWeight: 600 }}><Link to={`/inventory/${x.materialId}`} style={{ color: 'var(--text-main)' }}>{x.materialName}</Link></td>
-                <td data-label="Needed" style={{ textAlign: 'right' }}>{formatQty(x.needed)} {x.unitOfMeasure}</td>
-                <td data-label="Held" style={{ textAlign: 'right', fontWeight: 600 }}>{formatQty(x.held)}</td>
-                <td data-label="Short" style={{ textAlign: 'right', color: x.short > 0 ? '#f87171' : undefined }}>{formatQty(x.short)}</td>
+                <td data-label={t('common.material')} style={{ fontWeight: 600 }}><Link to={`/inventory/${x.materialId}`} style={{ color: 'var(--text-main)' }}>{x.materialName}</Link></td>
+                <td data-label={t('production.materials.needed')} style={{ textAlign: 'right' }}>{formatQty(x.needed)} {x.unitOfMeasure}</td>
+                <td data-label={t('production.materials.held')} style={{ textAlign: 'right', fontWeight: 600 }}>{formatQty(x.held)}</td>
+                <td data-label={t('production.materials.short')} style={{ textAlign: 'right', color: x.short > 0 ? '#f87171' : undefined }}>{formatQty(x.short)}</td>
               </tr>
             ))}
           </tbody>
@@ -59,7 +60,7 @@ export const JobMaterialsPanel: React.FC<{ job: Job; setToast: (t: ToastMessage)
       </div>
       {!m.fullyReserved && open && (
         <p className="form-hint" style={{ marginTop: '0.75rem' }}>
-          Short materials can be ordered under <Link to="/purchasing" style={{ color: '#38bdf8' }}>Purchasing</Link>; reserve again once they arrive.
+          {t('production.materials.orderShortBefore')}<Link to="/purchasing" style={{ color: '#38bdf8' }}>{t('nav.purchasing')}</Link>{t('production.materials.orderShortAfter')}
         </p>
       )}
     </div>

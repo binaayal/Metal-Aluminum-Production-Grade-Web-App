@@ -5,6 +5,7 @@ import { formatETB } from '../../api/money';
 import { localDate } from '../../api/dates';
 import * as financeApi from '../../api/finance';
 import type { FinanceEntry, PaymentMethod } from '../../api/finance';
+import { t } from '../../i18n';
 
 // Pay back one or more approved out-of-pocket claims from one account
 export const PayClaimsModal: React.FC<{ claims: FinanceEntry[]; onClose: () => void; onDone: (count: number) => void }> = ({ claims, onClose, onDone }) => {
@@ -20,7 +21,7 @@ export const PayClaimsModal: React.FC<{ claims: FinanceEntry[]; onClose: () => v
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!accountId) return setError('Choose the account the money is paid from.');
+    if (!accountId) return setError(t('fin.claims.chooseAccount'));
     setSubmitting(true);
     setError('');
     try {
@@ -34,34 +35,34 @@ export const PayClaimsModal: React.FC<{ claims: FinanceEntry[]; onClose: () => v
   };
 
   return (
-    <Modal isOpen onClose={onClose} title={claims.length === 1 ? 'Pay back claim' : `Pay back ${claims.length} claims`}>
+    <Modal isOpen onClose={onClose} title={claims.length === 1 ? t('fin.claims.titleOne') : t('fin.claims.titleMany', { count: claims.length })}>
       {error && <div className="form-error-banner">{error}</div>}
       <p className="form-hint" style={{ marginBottom: '1rem' }}>
-        {formatETB(total)} to {people}. It counts as spent on the payment date.
+        {t('fin.claims.explain', { amount: formatETB(total), people })}
       </p>
       <form onSubmit={submit}>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="claim-account">Paid from</label>
+            <label className="form-label" htmlFor="claim-account">{t('fin.entry.paidFrom')}</label>
             <select id="claim-account" className="form-select" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              <option value="">Choose account</option>
+              <option value="">{t('orders.pay.chooseAccountOption')}</option>
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="claim-date">Payment date</label>
+            <label className="form-label" htmlFor="claim-date">{t('fin.claims.paymentDate')}</label>
             <input id="claim-date" type="date" className="form-input" min={latestSpend} max={localDate(0)} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
           </div>
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="claim-method">Payment method</label>
+          <label className="form-label" htmlFor="claim-method">{t('orders.pay.method')}</label>
           <select id="claim-method" className="form-select" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
             {Object.entries(financeApi.PAYMENT_METHOD_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
         <div className="form-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Paying…' : `Pay ${formatETB(total)}`}</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>{t('common.cancel')}</button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('fin.claims.paying') : t('fin.claims.pay', { amount: formatETB(total) })}</button>
         </div>
       </form>
     </Modal>

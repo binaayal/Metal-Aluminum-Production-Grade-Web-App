@@ -7,6 +7,7 @@ export interface User {
   role: Role;
   active: boolean;
   lastLoginAt?: string | null;
+  locale?: 'en' | 'am'; // display language, kept on the account
 }
 
 export type JobStatus = 'Pending' | 'In Progress' | 'On Hold' | 'Completed' | 'Cancelled';

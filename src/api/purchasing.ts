@@ -1,4 +1,5 @@
 import { apiGet, apiPatch, apiPost, pageParams } from './client';
+import { labelMap } from '../i18n';
 
 export type PurchaseOrderStatus = 'draft' | 'sent' | 'partially_received' | 'received' | 'closed' | 'cancelled';
 
@@ -85,14 +86,15 @@ export const sendPurchaseOrder = (id: string) => apiPost<PurchaseOrder>(`/api/pu
 export const cancelPurchaseOrder = (id: string, reason: string) => apiPost<PurchaseOrder>(`/api/purchasing/orders/${id}/cancel`, { reason });
 export const closePurchaseOrder = (id: string, reason: string) => apiPost<PurchaseOrder>(`/api/purchasing/orders/${id}/close`, { reason });
 
-export const PO_STATUS_LABEL: Record<PurchaseOrderStatus, string> = {
-  draft: 'draft',
-  sent: 'sent',
-  partially_received: 'partly received',
-  received: 'received',
-  closed: 'closed short',
-  cancelled: 'cancelled'
-};
+// In the current language (status.* keys)
+export const PO_STATUS_LABEL: Record<PurchaseOrderStatus, string> = labelMap<PurchaseOrderStatus>({
+  draft: 'status.draft',
+  sent: 'status.sent',
+  partially_received: 'status.partially_received',
+  received: 'status.received',
+  closed: 'status.closed',
+  cancelled: 'status.cancelled'
+});
 
 export const PO_STATUS_BADGE: Record<PurchaseOrderStatus, string> = {
   draft: 'badge-on_hold',

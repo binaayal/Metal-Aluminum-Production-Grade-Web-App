@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Camera, FileText, X } from 'lucide-react';
 import * as financeApi from '../../api/finance';
+import { t } from '../../i18n';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -21,7 +22,7 @@ export const ReceiptPicker: React.FC<Props> = ({ receiptIds, onChange, max = 5 }
     e.target.value = '';
     if (!file) return;
     if (file.size > MAX_BYTES) {
-      setError('Receipts can be at most 5 MB.');
+      setError(t('fin.receipt.tooBig'));
       return;
     }
     setUploading(true);
@@ -39,25 +40,25 @@ export const ReceiptPicker: React.FC<Props> = ({ receiptIds, onChange, max = 5 }
 
   return (
     <div className="form-group">
-      <span className="form-label">Receipt photos</span>
+      <span className="form-label">{t('fin.receipt.photos')}</span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
         {receiptIds.map((id) => (
           <span key={id} className="badge badge-completed" style={{ textTransform: 'none' }}>
-            <FileText size={12} /> {names[id] || 'receipt'}
-            <button type="button" aria-label="Remove receipt" className="btn btn-ghost" style={{ padding: 0 }} onClick={() => onChange(receiptIds.filter((r) => r !== id))}>
+            <FileText size={12} /> {names[id] || t('fin.receipt.fallback')}
+            <button type="button" aria-label={t('fin.receipt.remove')} className="btn btn-ghost" style={{ padding: 0 }} onClick={() => onChange(receiptIds.filter((r) => r !== id))}>
               <X size={12} />
             </button>
           </span>
         ))}
         {receiptIds.length < max && (
           <label className="btn btn-secondary" style={{ cursor: uploading ? 'wait' : 'pointer', fontSize: '0.8125rem' }}>
-            <Camera size={14} /> {uploading ? 'Uploading...' : 'Add photo or PDF'}
+            <Camera size={14} /> {uploading ? t('fin.receipt.uploading') : t('fin.receipt.add')}
             {/* capture opens the camera directly on phones */}
             <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" hidden disabled={uploading} onChange={pick} />
           </label>
         )}
       </div>
-      <span className="form-hint">JPEG, PNG, WebP or PDF, up to 5 MB.</span>
+      <span className="form-hint">{t('fin.receipt.hint')}</span>
       {error && <span className="form-error">{error}</span>}
     </div>
   );
@@ -65,12 +66,12 @@ export const ReceiptPicker: React.FC<Props> = ({ receiptIds, onChange, max = 5 }
 
 export const ReceiptLinks: React.FC<{ ids: string[] }> = ({ ids }) =>
   ids.length === 0 ? (
-    <span className="form-hint">none</span>
+    <span className="form-hint">{t('fin.receipt.none')}</span>
   ) : (
     <span style={{ display: 'inline-flex', gap: '0.375rem' }}>
       {ids.map((id, i) => (
         <a key={id} href={financeApi.receiptUrl(id)} target="_blank" rel="noreferrer" style={{ color: '#38bdf8', fontSize: '0.8125rem' }}>
-          Receipt {ids.length > 1 ? i + 1 : ''}
+          {t('fin.receipt.link', { n: ids.length > 1 ? i + 1 : '' }).trim()}
         </a>
       ))}
     </span>

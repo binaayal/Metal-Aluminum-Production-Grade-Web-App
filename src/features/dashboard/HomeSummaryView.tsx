@@ -17,6 +17,8 @@ import * as productionApi from '../../api/production';
 import * as inventoryApi from '../../api/inventory';
 import * as reportsApi from '../../api/reports';
 import { StatusBadge } from '../../components/common/Badge';
+import { t } from '../../i18n';
+import { ITEM_TYPE_LABELS } from '../../i18n/labels';
 
 // Most critical low-stock items shown on the dashboard; the rest are one click away
 const LOW_STOCK_PREVIEW = 10;
@@ -56,9 +58,9 @@ export const HomeSummaryView: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
       {/* Top Welcome & KPI Header */}
       <div>
-        <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-main)' }}>Operational Overview</h1>
+        <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-main)' }}>{t('dashboard.title')}</h1>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginTop: '0.25rem' }}>
-          Current snapshot of production lines, raw material stock alerts, and customer fulfillment.
+          {t('dashboard.subtitle')}
         </p>
       </div>
 
@@ -68,7 +70,7 @@ export const HomeSummaryView: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '1.25rem' }}>
         <div className="glass-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>IN PROGRESS JOBS</span>
+            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>{t('dashboard.kpi.inProgress')}</span>
             <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'rgba(56, 189, 248, 0.15)', color: '#38bdf8' }}>
               <Hammer size={20} />
             </div>
@@ -77,13 +79,13 @@ export const HomeSummaryView: React.FC = () => {
             {summaryLoading ? '...' : summary?.jobs.inProgress ?? 0}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
-            {summary?.jobs.pending ?? 0} Pending | {summary?.jobs.onHold ?? 0} On Hold
+            {t('dashboard.kpi.jobsBreakdown', { pending: summary?.jobs.pending ?? 0, onHold: summary?.jobs.onHold ?? 0 })}
           </div>
         </div>
 
         <div className="glass-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>LOW STOCK ALERTS</span>
+            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>{t('dashboard.kpi.lowStock')}</span>
             <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'rgba(244, 63, 94, 0.15)', color: '#f87171' }}>
               <AlertTriangle size={20} />
             </div>
@@ -92,13 +94,13 @@ export const HomeSummaryView: React.FC = () => {
             {summaryLoading ? '...' : lowStockCount}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
-            {lowStockCount > 0 ? 'Requires stock reorder' : 'All items optimal'}
+            {lowStockCount > 0 ? t('dashboard.kpi.reorder') : t('dashboard.kpi.allOptimal')}
           </div>
         </div>
 
         <div className="glass-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>ACTIVE ORDERS</span>
+            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>{t('dashboard.kpi.activeOrders')}</span>
             <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'rgba(99, 102, 241, 0.15)', color: '#818cf8' }}>
               <ShoppingBag size={20} />
             </div>
@@ -107,13 +109,13 @@ export const HomeSummaryView: React.FC = () => {
             {summaryLoading ? '...' : orderCounts?.active ?? 0}
           </div>
           <div style={{ fontSize: '0.75rem', color: orderCounts?.overdue ? '#f87171' : 'var(--text-dim)', marginTop: '0.25rem' }}>
-            {orderCounts?.overdue ?? 0} overdue | {orderCounts?.dueSoon ?? 0} due within 7 days
+            {t('dashboard.kpi.ordersBreakdown', { overdue: orderCounts?.overdue ?? 0, dueSoon: orderCounts?.dueSoon ?? 0 })}
           </div>
         </div>
 
         <div className="glass-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>FULFILLMENT RATE</span>
+            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>{t('dashboard.kpi.fulfillment')}</span>
             <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.15)', color: '#34d399' }}>
               <TrendingUp size={20} />
             </div>
@@ -122,7 +124,7 @@ export const HomeSummaryView: React.FC = () => {
             {summaryLoading ? '...' : fulfillmentRate === null ? '—' : `${fulfillmentRate.toFixed(1)}%`}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
-            {orderCounts?.fulfilled ?? 0} of {orderCounts?.nonCancelled ?? 0} orders fulfilled
+            {t('dashboard.kpi.fulfilledOf', { fulfilled: orderCounts?.fulfilled ?? 0, total: orderCounts?.nonCancelled ?? 0 })}
           </div>
         </div>
       </div>
@@ -132,28 +134,28 @@ export const HomeSummaryView: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <CalendarClock size={20} color={orderCounts?.overdue ? '#f87171' : '#fbbf24'} />
-            <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)' }}>Orders Due Soon &amp; Overdue</h2>
+            <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)' }}>{t('dashboard.due.title')}</h2>
           </div>
           <Link to="/orders" className="btn btn-ghost" style={{ fontSize: '0.8125rem', gap: '0.25rem' }}>
-            All Orders <ArrowRight size={14} />
+            {t('dashboard.due.all')} <ArrowRight size={14} />
           </Link>
         </div>
 
         {summaryLoading ? (
-          <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading orders...</div>
+          <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('dashboard.due.loading')}</div>
         ) : dueOrders.length === 0 ? (
           <div style={{ padding: '1rem', color: '#34d399', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem' }}>
-            <CheckCircle2 size={18} /> No active orders are overdue or due in the next 7 days.
+            <CheckCircle2 size={18} /> {t('dashboard.due.none')}
           </div>
         ) : (
           <div className="data-table-container">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Customer</th>
-                  <th>Status</th>
-                  <th>Requested Delivery</th>
-                  <th>Due</th>
+                  <th>{t('common.customer')}</th>
+                  <th>{t('common.status')}</th>
+                  <th>{t('dashboard.due.requested')}</th>
+                  <th>{t('dashboard.due.due')}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -167,14 +169,14 @@ export const HomeSummaryView: React.FC = () => {
                     <td>{order.requestedDeliveryDate}</td>
                     <td>
                       {order.overdue ? (
-                        <span className="badge badge-cancelled">Overdue</span>
+                        <span className="badge badge-cancelled">{t('dashboard.due.overdue')}</span>
                       ) : (
-                        <span className="badge badge-pending">Due soon</span>
+                        <span className="badge badge-pending">{t('dashboard.due.soon')}</span>
                       )}
                     </td>
                     <td>
                       <Link to={`/orders/${order.id}`} className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}>
-                        View
+                        {t('common.view')}
                       </Link>
                     </td>
                   </tr>
@@ -192,36 +194,36 @@ export const HomeSummaryView: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <AlertTriangle size={20} color="#f87171" />
-              <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)' }}>Low-Stock Material Alerts</h2>
+              <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)' }}>{t('dashboard.low.title')}</h2>
             </div>
             <Link to="/inventory" className="btn btn-ghost" style={{ fontSize: '0.8125rem', gap: '0.25rem' }}>
-              Inventory Module <ArrowRight size={14} />
+              {t('dashboard.low.module')} <ArrowRight size={14} />
             </Link>
           </div>
 
           {lowStockLoading ? (
-            <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading inventory data...</div>
+            <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('dashboard.low.loading')}</div>
           ) : lowStockItems.length === 0 ? (
             <div style={{ padding: '1.5rem', textAlign: 'center', color: '#34d399', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
-              <CheckCircle2 size={18} /> All raw materials and finished goods are above low-stock thresholds.
+              <CheckCircle2 size={18} /> {t('dashboard.low.none')}
             </div>
           ) : (
             <div className="data-table-container">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Item Name</th>
-                    <th>Type</th>
-                    <th>Current Stock</th>
-                    <th>Threshold</th>
-                    <th>Status</th>
+                    <th>{t('dashboard.low.itemName')}</th>
+                    <th>{t('dashboard.low.type')}</th>
+                    <th>{t('dashboard.low.current')}</th>
+                    <th>{t('dashboard.low.threshold')}</th>
+                    <th>{t('common.status')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {lowStockItems.map((item) => (
                     <tr key={item.id}>
                       <td style={{ fontWeight: 600 }}>{item.name}</td>
-                      <td style={{ textTransform: 'capitalize' }}>{item.itemType.replace('_', ' ')}</td>
+                      <td>{ITEM_TYPE_LABELS[item.itemType]}</td>
                       <td style={{ color: '#f87171', fontWeight: 700 }}>
                         {item.currentStock} {item.unitOfMeasure}
                       </td>
@@ -229,7 +231,7 @@ export const HomeSummaryView: React.FC = () => {
                         {item.lowStockThreshold} {item.unitOfMeasure}
                       </td>
                       <td>
-                        <span className="badge badge-cancelled">Reorder Needed</span>
+                        <span className="badge badge-cancelled">{t('dashboard.low.reorder')}</span>
                       </td>
                     </tr>
                   ))}
@@ -237,7 +239,7 @@ export const HomeSummaryView: React.FC = () => {
               </table>
               {lowStockCount > lowStockItems.length && (
                 <Link to="/inventory?lowStock=1" className="btn btn-ghost" style={{ fontSize: '0.8125rem', gap: '0.25rem', marginTop: '0.75rem' }}>
-                  View all {lowStockCount} low-stock items <ArrowRight size={14} />
+                  {t('dashboard.low.viewAll', { count: lowStockCount })} <ArrowRight size={14} />
                 </Link>
               )}
             </div>
@@ -249,17 +251,17 @@ export const HomeSummaryView: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Clock size={20} color="#38bdf8" />
-              <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)' }}>Active Production Jobs</h2>
+              <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)' }}>{t('dashboard.jobs.title')}</h2>
             </div>
             <Link to="/production" className="btn btn-ghost" style={{ fontSize: '0.8125rem', gap: '0.25rem' }}>
-              All Jobs <ArrowRight size={14} />
+              {t('dashboard.jobs.all')} <ArrowRight size={14} />
             </Link>
           </div>
 
           {jobsLoading ? (
-            <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading jobs...</div>
+            <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('dashboard.jobs.loading')}</div>
           ) : activeJobs.length === 0 ? (
-            <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>No active production jobs.</div>
+            <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('dashboard.jobs.none')}</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               {activeJobs.slice(0, 4).map((job) => (
@@ -283,11 +285,11 @@ export const HomeSummaryView: React.FC = () => {
                       <StatusBadge status={job.status} />
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                      Target: {job.targetQuantity} units | Produced: {job.producedQuantity} units | Target Date: {job.targetCompletionDate}
+                      {t('dashboard.jobs.line', { target: job.targetQuantity, produced: job.producedQuantity, date: job.targetCompletionDate })}
                     </div>
                   </div>
                   <Link to={`/production/${job.id}`} className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}>
-                    View
+                    {t('common.view')}
                   </Link>
                 </div>
               ))}

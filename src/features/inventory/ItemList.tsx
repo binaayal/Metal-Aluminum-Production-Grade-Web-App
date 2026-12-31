@@ -10,6 +10,8 @@ import { invalidateAfter } from '../../api/invalidation';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { InventoryFormModal } from './InventoryFormModal';
 import { MovementFormModal } from './MovementFormModal';
+import { t } from '../../i18n';
+import { ITEM_TYPE_LABELS } from '../../i18n/labels';
 
 export const ItemList: React.FC = () => {
   const { isOwner, can } = useAuth();
@@ -42,21 +44,21 @@ export const ItemList: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-            <Boxes size={24} color="#38bdf8" /> Inventory & Stock Catalog
+            <Boxes size={24} color="#38bdf8" /> {t('inventory.title')}
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginTop: '0.25rem' }}>
-            Raw materials intake, finished goods catalog, and append-only stock movement tracking.
+            {t('inventory.subtitle')}
           </p>
         </div>
 
         {can('logProduction') && (
           <div style={{ display: 'flex', gap: '0.75rem' }}>
             <button onClick={() => setMovementModalItemId('general')} className="btn btn-secondary">
-              <Plus size={16} /> Record Stock Movement
+              <Plus size={16} /> {t('inventory.recordMovement')}
             </button>
             {isOwner && (
               <button onClick={() => setIsItemModalOpen(true)} className="btn btn-primary">
-                <Plus size={16} /> Add Catalog Item
+                <Plus size={16} /> {t('inventory.addItem')}
               </button>
             )}
           </div>
@@ -70,7 +72,7 @@ export const ItemList: React.FC = () => {
           <input
             type="text"
             className="form-input"
-            placeholder="Search items by name or unit..."
+            placeholder={t('inventory.searchPlaceholder')}
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(0); }}
             style={{ width: '100%' }}
@@ -79,11 +81,11 @@ export const ItemList: React.FC = () => {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>Type:</span>
+            <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>{t('inventory.typeFilter')}</span>
             <select className="form-select" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(0); }} style={{ width: '160px' }}>
-              <option value="all">All Types</option>
-              <option value="raw_material">Raw Materials</option>
-              <option value="finished_good">Finished Goods</option>
+              <option value="all">{t('inventory.allTypes')}</option>
+              <option value="raw_material">{t('inventory.rawMaterials')}</option>
+              <option value="finished_good">{t('inventory.finishedGoods')}</option>
             </select>
           </div>
 
@@ -93,7 +95,7 @@ export const ItemList: React.FC = () => {
               checked={belowThreshold}
               onChange={(e) => { setBelowThreshold(e.target.checked); setPage(0); }}
             />
-            Show Low Stock Only
+            {t('inventory.lowOnly')}
           </label>
         </div>
       </div>
@@ -101,20 +103,20 @@ export const ItemList: React.FC = () => {
       {/* Inventory Items Table */}
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {isLoading ? (
-          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading inventory catalog...</div>
+          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('inventory.loadingList')}</div>
         ) : items.length === 0 ? (
-          <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>No inventory items match your filter.</div>
+          <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('inventory.noneMatch')}</div>
         ) : (
           <div className="data-table-container">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Item Name</th>
-                  <th>Category</th>
-                  <th>Current Derived Stock</th>
-                  <th>Low Stock Threshold</th>
-                  <th>Stock Status</th>
-                  <th>Audit Trail</th>
+                  <th>{t('inventory.col.name')}</th>
+                  <th>{t('inventory.col.category')}</th>
+                  <th>{t('inventory.col.stock')}</th>
+                  <th>{t('inventory.col.threshold')}</th>
+                  <th>{t('inventory.col.status')}</th>
+                  <th>{t('inventory.col.audit')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -138,13 +140,13 @@ export const ItemList: React.FC = () => {
                             fontWeight: 600
                           }}
                         >
-                          {item.itemType.replace('_', ' ')}
+                          {ITEM_TYPE_LABELS[item.itemType]}
                         </span>
                       </td>
                       <td style={{ fontWeight: 700, fontSize: '1rem', color: isLow ? '#f87171' : 'var(--text-main)' }}>
                         {item.currentStock} {item.unitOfMeasure}
                         {(item.reservedStock ?? 0) > 0 && (
-                          <div className="form-hint" style={{ fontWeight: 400 }}>{item.reservedStock} reserved · {item.availableStock} available</div>
+                          <div className="form-hint" style={{ fontWeight: 400 }}>{t('inventory.reservedAvailable', { reserved: item.reservedStock ?? 0, available: item.availableStock ?? 0 })}</div>
                         )}
                       </td>
                       <td>
@@ -153,15 +155,15 @@ export const ItemList: React.FC = () => {
                       <td>
                         {isLow ? (
                           <span className="badge badge-cancelled" style={{ gap: '0.25rem' }}>
-                            <AlertTriangle size={12} /> Low Stock Alert
+                            <AlertTriangle size={12} /> {t('inventory.lowAlert')}
                           </span>
                         ) : (
-                          <span className="badge badge-completed">Optimal Stock</span>
+                          <span className="badge badge-completed">{t('inventory.optimal')}</span>
                         )}
                       </td>
                       <td>
                         <Link to={`/inventory/${item.id}`} className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}>
-                          Movement Log
+                          {t('inventory.movementLog')}
                         </Link>
                       </td>
                     </tr>
@@ -184,8 +186,8 @@ export const ItemList: React.FC = () => {
             setToast({
               id: Date.now().toString(),
               type: 'success',
-              title: 'Item Created',
-              message: 'New inventory item added to catalog.'
+              title: t('inventory.created.title'),
+              message: t('inventory.created.message')
             });
           }}
         />
@@ -201,8 +203,8 @@ export const ItemList: React.FC = () => {
             setToast({
               id: Date.now().toString(),
               type: 'success',
-              title: 'Movement Recorded',
-              message: 'Stock movement logged and derived stock recalculated.'
+              title: t('inventory.movementRecorded'),
+              message: t('inventory.movementRecordedMessage')
             });
           }}
         />

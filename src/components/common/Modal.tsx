@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { t } from '../../i18n';
 
 interface ModalProps {
   isOpen: boolean;
@@ -26,7 +27,7 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
           <h3 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)' }}>{title}</h3>
-          <button className="btn btn-ghost" onClick={onClose} style={{ padding: '0.25rem' }}>
+          <button className="btn btn-ghost" onClick={onClose} aria-label={t('common.close')} style={{ padding: '0.25rem' }}>
             <X size={18} />
           </button>
         </div>

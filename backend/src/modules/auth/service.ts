@@ -8,8 +8,12 @@ export interface SessionUser {
   email: string;
   role: string;
   active: boolean;
+  locale: string;
   passwordChangedAt: Date | null;
 }
+
+export const LOCALES = ['en', 'am'] as const;
+export type Locale = (typeof LOCALES)[number];
 
 export interface LoginMeta {
   ip?: string;
@@ -53,6 +57,7 @@ export async function authenticateUser(email: string, password: string, meta: Lo
     email: user!.email,
     role: user!.role,
     active: user!.active,
+    locale: user!.locale,
     passwordChangedAt: user!.passwordChangedAt,
   };
 }
@@ -89,6 +94,12 @@ export async function getUserById(id: string): Promise<SessionUser | null> {
     email: user.email,
     role: user.role,
     active: user.active,
+    locale: user.locale,
     passwordChangedAt: user.passwordChangedAt,
   };
+}
+
+/** Your own display language; kept on your account so it follows you to any device. */
+export async function setOwnLocale(userId: string, locale: Locale): Promise<void> {
+  await prisma.user.update({ where: { id: userId }, data: { locale } });
 }

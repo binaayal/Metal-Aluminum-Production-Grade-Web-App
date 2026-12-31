@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Modal } from '../../components/common/Modal';
 import { CreateInventoryItemInput, CreateInventoryItemSchema } from '../../schemas/validation';
 import * as inventoryApi from '../../api/inventory';
+import { t, tMaybe } from '../../i18n';
 
 interface Props {
   isOpen: boolean;
@@ -37,14 +38,14 @@ export const InventoryFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess
       onSuccess();
       onClose();
     } catch (err: any) {
-      setServerError(err.message || 'Failed to create inventory item');
+      setServerError(err.message || t('inventory.form.failed'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Add Catalog Inventory Item">
+    <Modal isOpen={isOpen} onClose={onClose} title={t('inventory.form.title')}>
       {serverError && (
         <div style={{ padding: '0.75rem', backgroundColor: 'rgba(244,63,94,0.15)', color: '#f87171', borderRadius: 'var(--radius-md)', marginBottom: '1rem', fontSize: '0.8125rem' }}>
           {serverError}
@@ -53,39 +54,39 @@ export const InventoryFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess
 
       <form onSubmit={handleSubmit(onSubmit)}>
         <div className="form-group">
-          <label className="form-label">Item Name</label>
+          <label className="form-label">{t('inventory.form.name')}</label>
           <input
             type="text"
             className="form-input"
-            placeholder="e.g. Aluminum Sheet 6061 3mm (4x8ft)"
+            placeholder={t('inventory.form.namePlaceholder')}
             {...register('name')}
           />
-          {errors.name && <span className="form-error">{errors.name.message}</span>}
+          {errors.name && <span className="form-error">{tMaybe(errors.name.message)}</span>}
         </div>
 
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label">Item Type Category</label>
+            <label className="form-label">{t('inventory.form.type')}</label>
             <select className="form-select" {...register('itemType')}>
-              <option value="raw_material">Raw Material (Stock intake / consumed)</option>
-              <option value="finished_good">Finished Good (Manufactured product)</option>
+              <option value="raw_material">{t('inventory.form.typeRaw')}</option>
+              <option value="finished_good">{t('inventory.form.typeFinished')}</option>
             </select>
           </div>
 
           <div className="form-group">
-            <label className="form-label">Unit of Measure</label>
+            <label className="form-label">{t('inventory.form.unit')}</label>
             <input
               type="text"
               className="form-input"
-              placeholder="e.g. sheets, bars, kg, units"
+              placeholder={t('inventory.form.unitPlaceholder')}
               {...register('unitOfMeasure')}
             />
-            {errors.unitOfMeasure && <span className="form-error">{errors.unitOfMeasure.message}</span>}
+            {errors.unitOfMeasure && <span className="form-error">{tMaybe(errors.unitOfMeasure.message)}</span>}
           </div>
         </div>
 
         <div className="form-group">
-          <label className="form-label">Low Stock Reorder Threshold</label>
+          <label className="form-label">{t('inventory.form.threshold')}</label>
           <input
             type="number"
             min="0"
@@ -93,17 +94,17 @@ export const InventoryFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess
             {...register('lowStockThreshold', { valueAsNumber: true })}
           />
           <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
-            When derived stock drops to or below this threshold, a warning alert will trigger on the dashboard (FR-3.3). Set 0 to turn alerts off for this item.
+            {t('inventory.form.thresholdHint')}
           </span>
-          {errors.lowStockThreshold && <span className="form-error">{errors.lowStockThreshold.message}</span>}
+          {errors.lowStockThreshold && <span className="form-error">{tMaybe(errors.lowStockThreshold.message)}</span>}
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem' }}>
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Adding Item...' : 'Add Item'}
+            {submitting ? t('inventory.form.adding') : t('inventory.form.submit')}
           </button>
         </div>
       </form>

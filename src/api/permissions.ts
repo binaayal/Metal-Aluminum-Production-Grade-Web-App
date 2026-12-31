@@ -19,9 +19,4 @@ export function can(role: Role | undefined, permission: Permission): boolean {
   return !!role && (PERMISSIONS[permission] as readonly Role[]).includes(role);
 }
 
-export const ROLE_LABELS: Record<Role, string> = {
-  owner: 'Owner',
-  finance: 'Finance',
-  staff: 'Staff',
-  viewer: 'Viewer'
-};
+export { ROLE_NAMES as ROLE_LABELS } from '../i18n/labels';

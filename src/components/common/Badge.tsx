@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Role } from '../../types/domain';
+import { ROLE_BADGES, statusLabel } from '../../i18n/labels';
 
 interface BadgeProps {
   status: string;
@@ -11,18 +12,11 @@ export const StatusBadge: React.FC<BadgeProps> = ({ status, className = '' }) =>
   return (
     <span className={`badge badge-${normalized} ${className}`}>
       <span className="badge-dot" />
-      {status}
+      {statusLabel(status)}
     </span>
   );
 };
 
-const ROLE_BADGE_TEXT: Record<Role, string> = {
-  owner: '👑 Owner (Write)',
-  finance: '💰 Finance',
-  staff: '🔧 Staff',
-  viewer: '👁️ Viewer (Read-Only)'
-};
-
 export const RoleBadge: React.FC<{ role: Role }> = ({ role }) => {
-  return <span className={`badge badge-${role}`}>{ROLE_BADGE_TEXT[role]}</span>;
+  return <span className={`badge badge-${role}`}>{ROLE_BADGES[role]}</span>;
 };

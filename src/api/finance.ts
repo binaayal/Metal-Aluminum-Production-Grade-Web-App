@@ -1,5 +1,7 @@
 import type { Totals } from './pricing';
 import { apiGet, apiPatch, apiPost, apiPut, pageParams } from './client';
+import { t } from '../i18n';
+import { ACCOUNT_TYPE_NAMES, PAYMENT_METHOD_NAMES } from '../i18n/labels';
 
 // All amounts are integer santim (see ./money.ts for formatting and parsing).
 
@@ -64,11 +66,7 @@ export interface FinanceEntry {
   budgetImpact?: BudgetImpact;
 }
 
-export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
-  cash: 'Cash',
-  bank: 'Bank',
-  mobile_money: 'Mobile money'
-};
+export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = ACCOUNT_TYPE_NAMES; // in the current language
 
 export const getAccounts = () => apiGet<FinanceAccount[]>('/api/finance/accounts');
 
@@ -101,13 +99,7 @@ export const reverseEntry = (id: string, input: { reason: string; idempotencyKey
   apiPost<FinanceEntry>(`/api/finance/entries/${id}/reverse`, input);
 
 export type PaymentMethod = 'cash' | 'bank_transfer' | 'mobile_money' | 'cheque' | 'other';
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  cash: 'Cash',
-  bank_transfer: 'Bank transfer',
-  mobile_money: 'Mobile money',
-  cheque: 'Cheque',
-  other: 'Other'
-};
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = PAYMENT_METHOD_NAMES; // in the current language
 
 export interface ExpenseCategory {
   id: string;
@@ -200,7 +192,7 @@ export async function uploadReceipt(file: File): Promise<{ id: string; contentTy
   // No Content-Type header: the browser sets the multipart boundary itself
   const response = await fetch('/api/finance/receipts', { method: 'POST', credentials: 'include', body: form });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error?.message || `Upload failed (${response.status})`);
+  if (!response.ok) throw new Error(data?.error?.message || t('common.uploadFailed', { status: response.status }));
   return data;
 }
 

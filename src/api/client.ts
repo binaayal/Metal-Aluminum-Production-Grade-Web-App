@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 // Real API Client — replaces mock wrapper with actual HTTP fetch calls.
 // Uses credentials: 'include' for session cookie per full-stack-design §1.5.
 
@@ -39,11 +40,11 @@ async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     if (data?.error) {
       // Unexpected server errors carry a reference that leads to the server log entry
-      const ref = response.status >= 500 && data.error.requestId ? ` (Reference: ${String(data.error.requestId).slice(0, 8)})` : '';
+      const ref = response.status >= 500 && data.error.requestId ? ` (${t('common.reference')}: ${String(data.error.requestId).slice(0, 8)})` : '';
       throw new ApiRequestError({ ...data.error, message: `${data.error.message}${ref}` }, response.status);
     }
     throw new ApiRequestError(
-      { code: 'UNKNOWN_ERROR', message: `Request failed with status ${response.status}` },
+      { code: 'UNKNOWN_ERROR', message: t('common.requestFailed', { status: response.status }) },
       response.status
     );
   }

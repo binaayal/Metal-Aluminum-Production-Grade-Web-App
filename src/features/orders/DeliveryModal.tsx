@@ -8,6 +8,7 @@ import * as ordersApi from '../../api/orders';
 import * as financeApi from '../../api/finance';
 import { formatQty } from '../../api/purchasing';
 import type { Order } from '../../types/domain';
+import { t } from '../../i18n';
 
 // Record the hand-over; the server fulfils the order in the same step
 export const DeliveryModal: React.FC<{ order: Order; onClose: () => void; onDone: () => void }> = ({ order, onClose, onDone }) => {
@@ -29,7 +30,7 @@ export const DeliveryModal: React.FC<{ order: Order; onClose: () => void; onDone
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!deliveredBy.trim()) return setError('Enter who delivered it.');
+    if (!deliveredBy.trim()) return setError(t('orders.delivery.whoDelivered'));
     setSubmitting(true);
     setError('');
     try {
@@ -43,47 +44,46 @@ export const DeliveryModal: React.FC<{ order: Order; onClose: () => void; onDone
       onDone();
       onClose();
     } catch (err: any) {
-      setError(err.statusCode === 409 ? 'Someone else changed this order. Close and reopen it to see the latest version.' : err.message);
+      setError(err.statusCode === 409 ? t('orders.conflict') : err.message);
       setSubmitting(false);
     }
   };
 
   return (
-    <Modal isOpen onClose={onClose} title={`Deliver to ${order.customerName}`}>
+    <Modal isOpen onClose={onClose} title={t('orders.delivery.title', { customer: order.customerName ?? '' })}>
       {error && <div className="form-error-banner">{error}</div>}
       {missing.length > 0 && (
         <div className="form-error-banner">
-          Not in stock, so the delivery will be refused:{' '}
-          {missing.map((l) => `${formatQty(l.ordered - l.reserved - Math.max(0, l.availableNow))} × ${l.finishedGoodName}`).join(', ')}. Log the production or correct the stock first.
+          {t('orders.delivery.notInStock', { list: missing.map((l) => `${formatQty(l.ordered - l.reserved - Math.max(0, l.availableNow))} × ${l.finishedGoodName}`).join(', ') })}
         </div>
       )}
       {payments && payments.outstanding !== null && payments.outstanding > 0 && (
         <div className="info-banner">
-          {formatETB(payments.outstanding)} is still owed. You can deliver now; the balance stays on Money Owed until it's paid.
+          {t('orders.delivery.stillOwed', { amount: formatETB(payments.outstanding) })}
         </div>
       )}
       <form onSubmit={submit}>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="del-date">Delivered on</label>
+            <label className="form-label" htmlFor="del-date">{t('orders.delivery.on')}</label>
             <input id="del-date" type="date" className="form-input" max={localDate(0)} value={deliveredOn} onChange={(e) => setDeliveredOn(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="del-by">Delivered by</label>
-            <input id="del-by" className="form-input" maxLength={120} placeholder="Driver or staff name" value={deliveredBy} onChange={(e) => setDeliveredBy(e.target.value)} />
+            <label className="form-label" htmlFor="del-by">{t('orders.delivery.by')}</label>
+            <input id="del-by" className="form-input" maxLength={120} placeholder={t('orders.delivery.byPlaceholder')} value={deliveredBy} onChange={(e) => setDeliveredBy(e.target.value)} />
           </div>
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="del-received">Received by (optional)</label>
-          <input id="del-received" className="form-input" maxLength={120} placeholder="Who signed for it at the customer" value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} />
+          <label className="form-label" htmlFor="del-received">{t('orders.delivery.received')}</label>
+          <input id="del-received" className="form-input" maxLength={120} placeholder={t('orders.delivery.receivedPlaceholder')} value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} />
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="del-note">Note (optional)</label>
-          <input id="del-note" className="form-input" placeholder="e.g. delivery note number, site" value={note} onChange={(e) => setNote(e.target.value)} />
+          <label className="form-label" htmlFor="del-note">{t('orders.delivery.note')}</label>
+          <input id="del-note" className="form-input" placeholder={t('orders.delivery.notePlaceholder')} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <div className="form-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Saving…' : 'Record delivery and ship'}</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>{t('common.cancel')}</button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('common.saving') : t('orders.delivery.submit')}</button>
         </div>
       </form>
     </Modal>

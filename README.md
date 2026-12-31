@@ -428,6 +428,15 @@ Quote → order → deposit → production → delivery → balance paid.
 
 ---
 
+## Languages (English / Amharic)
+
+- Everyone chooses English or አማርኛ from the switcher in the header, or on the sign-in page. The choice is saved on their account (`users.locale`, `PUT /api/auth/locale`), so it follows them to any device.
+- Screen text lives in `src/i18n/en/*.ts`, with the Amharic version of each file in `src/i18n/am/`. Screens call `t('key')`, or `tc('key', count)` when the text depends on a number.
+- Adding a key to an English file without its Amharic text fails the type check.
+- `src/i18n/untranslated.test.ts` fails if English is written straight into a screen: visible text, labels, placeholders, toasts or errors. `src/i18n/dictionary.test.ts` checks that every Amharic text exists and keeps the same `{placeholders}`.
+- The Amharic text has not yet been reviewed by a native speaker. Corrections only need edits to `src/i18n/am/`.
+- Names entered by people (customers, items, expense categories) are shown as typed.
+
 ## API Overview
 
 All API routes are prefixed with `/api`. The backend runs on port `4000` by default; the Vite dev server proxies `/api` requests automatically. "Session" means any logged-in user (Owner or Viewer).

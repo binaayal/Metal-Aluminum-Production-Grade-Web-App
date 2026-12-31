@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Modal } from '../../components/common/Modal';
 import { MovementType } from '../../types/domain';
 import * as inventoryApi from '../../api/inventory';
+import { t } from '../../i18n';
 
 interface Props {
   defaultItemId?: string;
@@ -30,7 +31,7 @@ export const MovementFormModal: React.FC<Props> = ({ defaultItemId, isOpen, onCl
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!itemId) {
-      setError('Please select an item');
+      setError(t('inventory.movement.selectItem'));
       return;
     }
     setSubmitting(true);
@@ -55,14 +56,14 @@ export const MovementFormModal: React.FC<Props> = ({ defaultItemId, isOpen, onCl
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to record movement');
+      setError(err.message || t('inventory.movement.failed'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Record Stock Movement (Append-Only Audit Log)">
+    <Modal isOpen={isOpen} onClose={onClose} title={t('inventory.movement.title')}>
       {error && (
         <div style={{ padding: '0.75rem', backgroundColor: 'rgba(244,63,94,0.15)', color: '#f87171', borderRadius: 'var(--radius-md)', marginBottom: '1rem', fontSize: '0.8125rem' }}>
           {error}
@@ -71,12 +72,12 @@ export const MovementFormModal: React.FC<Props> = ({ defaultItemId, isOpen, onCl
 
       <form onSubmit={handleSubmit}>
         <div className="form-group">
-          <label className="form-label">Select Inventory Item</label>
+          <label className="form-label">{t('inventory.movement.item')}</label>
           <select className="form-select" value={itemId} onChange={(e) => setItemId(e.target.value)} required>
-            <option value="">-- Select Item --</option>
+            <option value="">{t('inventory.movement.itemPick')}</option>
             {items.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.name} (Current Derived Stock: {item.currentStock} {item.unitOfMeasure})
+                {t('inventory.movement.itemOption', { name: item.name, stock: item.currentStock, unit: item.unitOfMeasure })}
               </option>
             ))}
           </select>
@@ -84,22 +85,22 @@ export const MovementFormModal: React.FC<Props> = ({ defaultItemId, isOpen, onCl
 
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label">Movement Type Action</label>
+            <label className="form-label">{t('inventory.movement.type')}</label>
             <select
               className="form-select"
               value={movementType}
               onChange={(e) => setMovementType(e.target.value as MovementType)}
             >
-              <option value="receipt">Receipt (Stock intake +)</option>
-              <option value="consumption">Consumption (Used in shop -)</option>
-              <option value="shipment">Shipment (Finished goods shipped -)</option>
-              <option value="adjustment">Adjustment (Scrap/Audit count correction +/-)</option>
+              <option value="receipt">{t('inventory.movement.typeReceipt')}</option>
+              <option value="consumption">{t('inventory.movement.typeConsumption')}</option>
+              <option value="shipment">{t('inventory.movement.typeShipment')}</option>
+              <option value="adjustment">{t('inventory.movement.typeAdjustment')}</option>
             </select>
           </div>
 
           <div className="form-group">
             <label className="form-label">
-              Quantity Value {movementType === 'consumption' || movementType === 'shipment' ? '(Deducted -)' : ''}
+              {t('inventory.movement.quantity')} {movementType === 'consumption' || movementType === 'shipment' ? t('inventory.movement.deducted') : ''}
             </label>
             <input
               type="number"
@@ -113,26 +114,26 @@ export const MovementFormModal: React.FC<Props> = ({ defaultItemId, isOpen, onCl
         </div>
 
         <div className="form-group">
-          <label className="form-label">Audit Notes & Reference</label>
+          <label className="form-label">{t('inventory.movement.notes')}</label>
           <input
             type="text"
             className="form-input"
-            placeholder="e.g. Supplier PO #2026-095 intake / Scrap audit correction"
+            placeholder={t('inventory.movement.notesPlaceholder')}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
         </div>
 
         <div style={{ padding: '0.75rem', backgroundColor: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: 'var(--radius-md)', fontSize: '0.75rem', color: '#38bdf8', marginBottom: '1rem' }}>
-          <strong>Note:</strong> Movements are immutable append-only logs (FR-3.2, NFR-2.3). Stock quantity is always computed as the sum of movements.
+          <strong>{t('inventory.movement.noteLabel')}</strong> {t('inventory.movement.noteText')}
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Recording...' : 'Record Movement'}
+            {submitting ? t('inventory.movement.recording') : t('inventory.movement.submit')}
           </button>
         </div>
       </form>

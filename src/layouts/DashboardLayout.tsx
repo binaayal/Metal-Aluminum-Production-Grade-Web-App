@@ -4,18 +4,20 @@ import { useQueryClient } from '@tanstack/react-query';
 import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck, Truck, Scale, PiggyBank, FileSpreadsheet, FileText, KeyRound, ListChecks, Menu, PackagePlus, X } from 'lucide-react';
 import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { ChangePasswordModal } from '../features/auth/ChangePasswordModal';
+import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
-import { ROLE_LABELS } from '../api/permissions';
 import type { Role } from '../types/domain';
 
-const ROLE_HINTS: Record<Role, string> = {
-  owner: 'You can create, edit, approve and manage users.',
-  finance: 'You can record money in and out and approve others\' entries.',
-  staff: 'You can log production and stock, and submit expenses.',
-  viewer: 'Write forms & edit buttons are restricted.'
-};
+const ROLE_HINTS = labelMap<Role>({
+  owner: 'shell.roleHint.owner',
+  finance: 'shell.roleHint.finance',
+  staff: 'shell.roleHint.staff',
+  viewer: 'shell.roleHint.viewer'
+});
 import { RoleBadge } from '../components/common/Badge';
 import { Toast, ToastMessage } from '../components/common/Toast';
+import { labelMap, t, useLocale } from '../i18n';
+import { ROLE_NAMES } from '../i18n/labels';
 
 export const DashboardLayout: React.FC = () => {
   const { user, isOwner, can, logout } = useAuth();
@@ -35,14 +37,15 @@ export const DashboardLayout: React.FC = () => {
       setToast({
         id: Date.now().toString(),
         type: 'info',
-        title: 'Dashboard Refreshed',
-        message: 'All queries updated to latest operational snapshot.'
+        title: t('shell.refreshed.title'),
+        message: t('shell.refreshed.message')
       });
     }, 300);
   };
 
   // Close the phone drawer whenever the route changes
   const location = useLocation();
+  const locale = useLocale(); // a language change remounts the screen area
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
   const handleLogout = async () => {
@@ -72,7 +75,7 @@ export const DashboardLayout: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
           <button
             className="btn btn-ghost menu-toggle"
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-label={menuOpen ? t('shell.closeMenu') : t('shell.openMenu')}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
             style={{ padding: '0.375rem' }}
@@ -96,10 +99,10 @@ export const DashboardLayout: React.FC = () => {
           </div>
           <div className="brand-text">
             <div style={{ fontWeight: 700, fontSize: '1rem', letterSpacing: '-0.01em', color: 'var(--text-main)' }}>
-              METAL & ALUMINUM WORKS
+              {t('shell.brand')}
             </div>
             <div className="hide-on-phone" style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Facility Operations System v1.0
+              {t('shell.tagline')}
             </div>
           </div>
         </div>
@@ -111,25 +114,27 @@ export const DashboardLayout: React.FC = () => {
             onClick={handleManualRefresh}
             disabled={isRefreshing}
             className="btn btn-secondary"
-            title="Manual Page Refresh (P5 requirement: No live push)"
+            title={t('shell.refreshHint')}
             style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8125rem' }}
           >
             <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
-            <span className="hide-on-phone">{isRefreshing ? 'Refreshing...' : 'Refresh Data'}</span>
+            <span className="hide-on-phone">{isRefreshing ? t('shell.refreshing') : t('shell.refresh')}</span>
           </button>
 
 
 
+          <LanguageSwitcher compact />
+
           {/* User Profile */}
           <div className="user-block" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', borderLeft: '1px solid var(--border-color)', paddingLeft: '1rem' }}>
             <div className="hide-on-phone" style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-main)' }}>{user?.name || 'User'}</div>
+              <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-main)' }}>{user?.name || t('shell.userFallback')}</div>
               <RoleBadge role={user?.role || 'viewer'} />
             </div>
-            <button onClick={() => setChangingPassword(true)} className="btn btn-ghost" title="Change password" aria-label="Change password" style={{ padding: '0.5rem' }}>
+            <button onClick={() => setChangingPassword(true)} className="btn btn-ghost" title={t('shell.changePassword')} aria-label={t('shell.changePassword')} style={{ padding: '0.5rem' }}>
               <KeyRound size={18} />
             </button>
-            <button onClick={handleLogout} className="btn btn-ghost" title="Logout" style={{ padding: '0.5rem' }}>
+            <button onClick={handleLogout} className="btn btn-ghost" title={t('shell.logout')} aria-label={t('shell.logout')} style={{ padding: '0.5rem' }}>
               <LogOut size={18} />
             </button>
           </div>
@@ -141,9 +146,9 @@ export const DashboardLayout: React.FC = () => {
         {/* Sidebar */}
         {/* On phones the sidebar is a drawer; the backdrop closes it */}
         {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} />}
-        <aside className={`sidebar ${menuOpen ? 'open' : ''}`} aria-label="Main navigation">
+        <aside className={`sidebar ${menuOpen ? 'open' : ''}`} aria-label={t('shell.mainNav')}>
           <div style={{ padding: '0 0.75rem 0.5rem 0.75rem', fontSize: '0.6875rem', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-            Modules
+            {t('shell.section.modules')}
           </div>
 
           <NavLink
@@ -153,7 +158,7 @@ export const DashboardLayout: React.FC = () => {
             style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
           >
             <LayoutDashboard size={18} />
-            <span>Dashboard Home</span>
+            <span>{t('nav.home')}</span>
           </NavLink>
 
           <NavLink
@@ -162,7 +167,7 @@ export const DashboardLayout: React.FC = () => {
             style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
           >
             <Hammer size={18} />
-            <span>Production Jobs</span>
+            <span>{t('nav.production')}</span>
           </NavLink>
 
           <NavLink
@@ -171,7 +176,7 @@ export const DashboardLayout: React.FC = () => {
             style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
           >
             <ListChecks size={18} />
-            <span>Recipes</span>
+            <span>{t('nav.recipes')}</span>
           </NavLink>
 
           <NavLink
@@ -180,7 +185,7 @@ export const DashboardLayout: React.FC = () => {
             style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
           >
             <Boxes size={18} />
-            <span>Inventory & Stock</span>
+            <span>{t('nav.inventory')}</span>
           </NavLink>
 
           <NavLink
@@ -189,7 +194,7 @@ export const DashboardLayout: React.FC = () => {
             style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
           >
             <ShoppingBag size={18} />
-            <span>Customer Orders</span>
+            <span>{t('nav.orders')}</span>
           </NavLink>
 
           <NavLink
@@ -198,7 +203,7 @@ export const DashboardLayout: React.FC = () => {
             style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
           >
             <FileText size={18} />
-            <span>Quotes</span>
+            <span>{t('nav.quotes')}</span>
           </NavLink>
 
           <NavLink
@@ -207,7 +212,7 @@ export const DashboardLayout: React.FC = () => {
             style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
           >
             <PackagePlus size={18} />
-            <span>Purchasing</span>
+            <span>{t('nav.purchasing')}</span>
           </NavLink>
 
           <NavLink
@@ -216,13 +221,13 @@ export const DashboardLayout: React.FC = () => {
             style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
           >
             <BarChart3 size={18} />
-            <span>Trend Analytics</span>
+            <span>{t('nav.reports')}</span>
           </NavLink>
 
           {can('addExpense') && (
             <>
               <div style={{ padding: '1rem 0.75rem 0.5rem 0.75rem', fontSize: '0.6875rem', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                Finance
+                {t('shell.section.finance')}
               </div>
               {can('viewFinance') && (
                 <NavLink
@@ -231,7 +236,7 @@ export const DashboardLayout: React.FC = () => {
                   style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
                 >
                   <ArrowDownCircle size={18} />
-                  <span>Money In</span>
+                  <span>{t('nav.moneyIn')}</span>
                 </NavLink>
               )}
               <NavLink
@@ -240,7 +245,7 @@ export const DashboardLayout: React.FC = () => {
                 style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
               >
                 <ArrowUpCircle size={18} />
-                <span>{user?.role === 'staff' ? 'My Expenses' : 'Money Out'}</span>
+                <span>{user?.role === 'staff' ? t('nav.myExpenses') : t('nav.moneyOut')}</span>
               </NavLink>
               {can('approveFinance') && (
                 <NavLink
@@ -249,7 +254,7 @@ export const DashboardLayout: React.FC = () => {
                   style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
                 >
                   <ClipboardCheck size={18} />
-                  <span>Approvals</span>
+                  <span>{t('nav.approvals')}</span>
                 </NavLink>
               )}
               {can('viewFinance') && (
@@ -260,7 +265,7 @@ export const DashboardLayout: React.FC = () => {
                   style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
                 >
                   <Truck size={18} />
-                  <span>Bills & Suppliers</span>
+                  <span>{t('nav.bills')}</span>
                 </NavLink>
                 <NavLink
                   to="/finance/owed"
@@ -268,7 +273,7 @@ export const DashboardLayout: React.FC = () => {
                   style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
                 >
                   <Scale size={18} />
-                  <span>Money Owed</span>
+                  <span>{t('nav.owed')}</span>
                 </NavLink>
                 <NavLink
                   to="/finance/reports"
@@ -276,7 +281,7 @@ export const DashboardLayout: React.FC = () => {
                   style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
                 >
                   <FileSpreadsheet size={18} />
-                  <span>Finance Reports</span>
+                  <span>{t('nav.financeReports')}</span>
                 </NavLink>
                 <NavLink
                   to="/finance/budgets"
@@ -284,7 +289,7 @@ export const DashboardLayout: React.FC = () => {
                   style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
                 >
                   <PiggyBank size={18} />
-                  <span>Budgets</span>
+                  <span>{t('nav.budgets')}</span>
                 </NavLink>
                 </>
               )}
@@ -295,7 +300,7 @@ export const DashboardLayout: React.FC = () => {
                   style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
                 >
                   <Wallet size={18} />
-                  <span>Accounts &amp; Transfers</span>
+                  <span>{t('nav.accounts')}</span>
                 </NavLink>
               )}
             </>
@@ -304,7 +309,7 @@ export const DashboardLayout: React.FC = () => {
           {isOwner && (
             <>
               <div style={{ padding: '1rem 0.75rem 0.5rem 0.75rem', fontSize: '0.6875rem', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                Administration
+                {t('shell.section.admin')}
               </div>
               <NavLink
                 to="/admin/users"
@@ -312,7 +317,7 @@ export const DashboardLayout: React.FC = () => {
                 style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
               >
                 <Users size={18} />
-                <span>User Management</span>
+                <span>{t('nav.users')}</span>
               </NavLink>
             </>
           )}
@@ -320,7 +325,7 @@ export const DashboardLayout: React.FC = () => {
           <div style={{ marginTop: 'auto', padding: '1rem 0.75rem', borderTop: '1px solid var(--border-color)', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: isOwner ? '#fbbf24' : '#94a3b8', fontWeight: 600 }}>
               <ShieldAlert size={14} />
-              {user ? `${ROLE_LABELS[user.role]} Mode` : ''}
+              {user ? t('shell.roleMode', { role: ROLE_NAMES[user.role] }) : ''}
             </div>
             <div style={{ marginTop: '0.25rem', fontSize: '0.6875rem', color: 'var(--text-dim)' }}>
               {user ? ROLE_HINTS[user.role] : ''}
@@ -332,8 +337,8 @@ export const DashboardLayout: React.FC = () => {
         <main className="app-main">
           {/* Screens load on first visit; the frame stays put meanwhile */}
           {/* A crash in one screen keeps the menu working; moving to another screen clears it */}
-          <ErrorBoundary where="screen" key={location.pathname}>
-            <Suspense fallback={<div className="empty-state">Loading…</div>}>
+          <ErrorBoundary where="screen" key={`${locale}:${location.pathname}`}>
+            <Suspense fallback={<div className="empty-state">{t('common.loading')}</div>}>
               <Outlet context={{ setToast }} />
             </Suspense>
           </ErrorBoundary>
@@ -344,7 +349,7 @@ export const DashboardLayout: React.FC = () => {
       {changingPassword && (
         <ChangePasswordModal
           onClose={() => setChangingPassword(false)}
-          onDone={() => setToast({ id: Date.now().toString(), type: 'success', title: 'Password changed', message: 'Other devices have been signed out.' })}
+          onDone={() => setToast({ id: Date.now().toString(), type: 'success', title: t('shell.passwordChanged.title'), message: t('shell.passwordChanged.message') })}
         />
       )}
     </div>

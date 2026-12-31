@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { AlertTriangle, CheckCircle, Info, X } from 'lucide-react';
+import { t } from '../../i18n';
 
 export interface ToastMessage {
   id: string;
@@ -69,7 +70,7 @@ export const Toast: React.FC<ToastProps> = ({ toast, onClose }) => {
         <div style={{ fontWeight: 600, fontSize: '0.875rem', color: 'var(--text-main)' }}>{toast.title}</div>
         {toast.message && <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>{toast.message}</div>}
       </div>
-      <button onClick={onClose} className="btn btn-ghost" style={{ padding: 0, marginLeft: '0.5rem' }}>
+      <button onClick={onClose} className="btn btn-ghost" aria-label={t('common.close')} style={{ padding: 0, marginLeft: '0.5rem' }}>
         <X size={16} />
       </button>
     </div>

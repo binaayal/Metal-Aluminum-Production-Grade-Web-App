@@ -2,6 +2,8 @@ import React from 'react';
 import { History } from 'lucide-react';
 import type { StatusEvent } from '../../types/domain';
 import { StatusBadge } from './Badge';
+import { t } from '../../i18n';
+import { statusLabel } from '../../i18n/labels';
 
 interface StatusTimelineProps {
   events: StatusEvent[];
@@ -15,10 +17,10 @@ export const StatusTimeline: React.FC<StatusTimelineProps> = ({ events, currentS
   return (
   <div className="glass-panel" style={{ padding: '1.5rem' }}>
     <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-      <History size={18} color="#38bdf8" /> Status History
+      <History size={18} color="#38bdf8" /> {t('timeline.title')}
     </h2>
     {events.length === 0 ? (
-      <div style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>No status changes recorded.</div>
+      <div style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>{t('timeline.empty')}</div>
     ) : (
       <ol className="status-timeline">
         {[...events].reverse().map((event, i) => (
@@ -30,7 +32,7 @@ export const StatusTimeline: React.FC<StatusTimelineProps> = ({ events, currentS
                   <span style={{ color: 'var(--text-dim)' }}>→</span>
                 </>
               ) : (
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Created as</span>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>{t('timeline.createdAs')}</span>
               )}
               <StatusBadge status={event.toStatus} />
             </div>
@@ -40,7 +42,7 @@ export const StatusTimeline: React.FC<StatusTimelineProps> = ({ events, currentS
                   {new Date(event.changedAt).toLocaleString()} · {event.changedByName}
                 </>
               ) : (
-                <span title="Reconstructed for a record older than the history log">time and actor not recorded (before history tracking)</span>
+                <span title={t('timeline.reconstructedHint')}>{t('timeline.notRecorded')}</span>
               )}
             </div>
           </li>
@@ -49,7 +51,7 @@ export const StatusTimeline: React.FC<StatusTimelineProps> = ({ events, currentS
     )}
     {incomplete && (
       <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '1rem' }}>
-        Earlier status changes (to {currentStatus}) happened before history was recorded.
+        {t('timeline.earlier', { status: statusLabel(currentStatus) })}
       </div>
     )}
   </div>

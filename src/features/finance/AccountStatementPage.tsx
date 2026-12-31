@@ -5,18 +5,19 @@ import { AlertTriangle, ArrowLeft, Download, Printer, ScrollText } from 'lucide-
 import { formatETB } from '../../api/money';
 import { localDate } from '../../api/dates';
 import * as financeApi from '../../api/finance';
+import { t, type MessageKey } from '../../i18n';
 
 // Quick ranges, all as YYYY-MM-DD in local (Addis Ababa) dates
-function ranges(): Array<[string, string, string]> {
+function ranges(): Array<[MessageKey, string, string]> {
   const today = localDate(0);
   const [y, m] = today.split('-').map(Number);
   const pad = (n: number) => String(n).padStart(2, '0');
   const lastMonthEnd = new Date(Date.UTC(y, m - 1, 0));
   const lastMonthStart = `${lastMonthEnd.getUTCFullYear()}-${pad(lastMonthEnd.getUTCMonth() + 1)}-01`;
   return [
-    ['This month', `${y}-${pad(m)}-01`, today],
-    ['Last month', lastMonthStart, lastMonthEnd.toISOString().slice(0, 10)],
-    ['This year', `${y}-01-01`, today]
+    ['fin.st.thisMonth', `${y}-${pad(m)}-01`, today],
+    ['fin.st.lastMonth', lastMonthStart, lastMonthEnd.toISOString().slice(0, 10)],
+    ['fin.st.thisYear', `${y}-01-01`, today]
   ];
 }
 
@@ -34,42 +35,42 @@ export const AccountStatementPage: React.FC = () => {
       <div className="page-header no-print">
         <div>
           <Link to="/finance/accounts" className="btn btn-ghost" style={{ padding: '0.25rem 0.5rem', marginBottom: '0.5rem' }}>
-            <ArrowLeft size={14} /> Accounts
+            <ArrowLeft size={14} /> {t('fin.st.accounts')}
           </Link>
           <h1 className="page-title">
-            <ScrollText size={24} color="#38bdf8" /> {s ? s.account.name : 'Account'} statement
+            <ScrollText size={24} color="#38bdf8" /> {t('fin.st.title', { account: s ? s.account.name : t('fin.st.accountFallback') })}
           </h1>
-          <p className="page-subtitle">Opening balance, every posted movement with a running balance, and the closing balance.</p>
+          <p className="page-subtitle">{t('fin.st.subtitle')}</p>
         </div>
         {s && (
           <div className="page-actions">
             <a className="btn btn-secondary" href={financeApi.accountStatementCsvUrl(s.account.id, s.from, s.to)} download>
-              <Download size={16} /> CSV
+              <Download size={16} /> {t('common.downloadCsv')}
             </a>
             <button className="btn btn-secondary" onClick={() => window.print()}>
-              <Printer size={16} /> Print / PDF
+              <Printer size={16} /> {t('quotes.detail.print')}
             </button>
           </div>
         )}
       </div>
 
       <div className="filter-bar no-print">
-        {ranges().map(([label, f, t]) => (
-          <button key={label} className={`btn ${from === f && to === t ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setRange([f, t])}>
-            {label}
+        {ranges().map(([label, f, end]) => (
+          <button key={label} className={`btn ${from === f && to === end ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setRange([f, end])}>
+            {t(label)}
           </button>
         ))}
         <label className="filter-check">
-          From <input type="date" className="form-input" aria-label="From" value={from} onChange={(e) => setRange([e.target.value, to])} />
+          {t('common.from')} <input type="date" className="form-input" aria-label={t('common.from')} value={from} onChange={(e) => setRange([e.target.value, to])} />
         </label>
         <label className="filter-check">
-          To <input type="date" className="form-input" aria-label="To" value={to} onChange={(e) => setRange([from, e.target.value])} />
+          {t('common.to')} <input type="date" className="form-input" aria-label={t('common.to')} value={to} onChange={(e) => setRange([from, e.target.value])} />
         </label>
       </div>
 
-      {from > to && <div className="form-error-banner">The end date is before the start date.</div>}
+      {from > to && <div className="form-error-banner">{t('fin.st.endBeforeStart')}</div>}
       {error && <div className="form-error-banner">{(error as Error).message}</div>}
-      {isLoading && <div className="empty-state">Loading…</div>}
+      {isLoading && <div className="empty-state">{t('common.loading')}</div>}
 
       {s && (
         <div className="glass-panel print-doc" style={{ padding: '1.5rem' }}>
@@ -77,28 +78,28 @@ export const AccountStatementPage: React.FC = () => {
             <div>
               <div style={{ fontWeight: 800, fontSize: '1.125rem' }}>{s.account.name}</div>
               <div className="form-hint">
-                {financeApi.ACCOUNT_TYPE_LABELS[s.account.type]} · opened {s.account.openingDate}
+                {t('fin.st.opened', { type: financeApi.ACCOUNT_TYPE_LABELS[s.account.type], date: s.account.openingDate })}
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontWeight: 700 }}>Statement {s.from} to {s.to}</div>
-              <div className="form-hint">METAL &amp; ALUMINUM WORKS</div>
+              <div style={{ fontWeight: 700 }}>{t('fin.st.period', { from: s.from, to: s.to })}</div>
+              <div className="form-hint">{t('shell.brand')}</div>
             </div>
           </div>
 
           {!s.balanced && (
             <div className="form-error-banner" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <AlertTriangle size={16} /> The lines don't add up to the closing balance. Don't rely on this statement; report it.
+              <AlertTriangle size={16} /> {t('fin.st.unbalanced')}
             </div>
           )}
 
           <div className="stat-strip" style={{ marginBottom: '1rem' }}>
             {(
               [
-                ['Opening balance', s.opening],
-                ['Money in', s.moneyIn],
-                ['Money out', s.moneyOut],
-                ['Closing balance', s.closing]
+                [t('fin.st.openingBalance'), s.opening],
+                [t('fin.st.moneyIn'), s.moneyIn],
+                [t('fin.st.moneyOut'), s.moneyOut],
+                [t('fin.st.closingBalance'), s.closing]
               ] as const
             ).map(([label, value]) => (
               <div key={label} className="stat-cell">
@@ -109,37 +110,37 @@ export const AccountStatementPage: React.FC = () => {
           </div>
 
           {s.lines.length === 0 ? (
-            <div className="empty-state">No movements in this period.</div>
+            <div className="empty-state">{t('fin.st.none')}</div>
           ) : (
             <div className="data-table-container">
               <table className="data-table responsive-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Type</th>
-                    <th>Details</th>
-                    <th style={{ textAlign: 'right' }}>In</th>
-                    <th style={{ textAlign: 'right' }}>Out</th>
-                    <th style={{ textAlign: 'right' }}>Balance</th>
+                    <th>{t('common.date')}</th>
+                    <th>{t('fin.st.type')}</th>
+                    <th>{t('fin.st.details')}</th>
+                    <th style={{ textAlign: 'right' }}>{t('fin.st.in')}</th>
+                    <th style={{ textAlign: 'right' }}>{t('fin.st.out')}</th>
+                    <th style={{ textAlign: 'right' }}>{t('fin.acct.balance')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td data-label="Date">{s.from}</td>
-                    <td data-label="Type" colSpan={4} className="form-hint">Brought forward</td>
-                    <td data-label="Balance" className="money" style={{ textAlign: 'right', fontWeight: 600 }}>{formatETB(s.opening)}</td>
+                    <td data-label={t('common.date')}>{s.from}</td>
+                    <td data-label={t('fin.st.type')} colSpan={4} className="form-hint">{t('fin.st.broughtForward')}</td>
+                    <td data-label={t('fin.acct.balance')} className="money" style={{ textAlign: 'right', fontWeight: 600 }}>{formatETB(s.opening)}</td>
                   </tr>
                   {s.lines.map((l, i) => (
                     <tr key={l.entryId ?? `opening-${i}`}>
-                      <td data-label="Date">{l.date}</td>
-                      <td data-label="Type" style={{ fontWeight: 600 }}>{l.type}</td>
-                      <td data-label="Details">
+                      <td data-label={t('common.date')}>{l.date}</td>
+                      <td data-label={t('fin.st.type')} style={{ fontWeight: 600 }}>{l.type}</td>
+                      <td data-label={t('fin.st.details')}>
                         {l.detail}
                         {l.note && <div className="form-hint">{l.note}</div>}
                       </td>
-                      <td data-label="In" className="money" style={{ textAlign: 'right', color: l.moneyIn ? '#34d399' : undefined }}>{l.moneyIn ? formatETB(l.moneyIn) : ''}</td>
-                      <td data-label="Out" className="money" style={{ textAlign: 'right', color: l.moneyOut ? '#f87171' : undefined }}>{l.moneyOut ? formatETB(l.moneyOut) : ''}</td>
-                      <td data-label="Balance" className="money" style={{ textAlign: 'right', fontWeight: 600 }}>{formatETB(l.balance)}</td>
+                      <td data-label={t('fin.st.in')} className="money" style={{ textAlign: 'right', color: l.moneyIn ? '#34d399' : undefined }}>{l.moneyIn ? formatETB(l.moneyIn) : ''}</td>
+                      <td data-label={t('fin.st.out')} className="money" style={{ textAlign: 'right', color: l.moneyOut ? '#f87171' : undefined }}>{l.moneyOut ? formatETB(l.moneyOut) : ''}</td>
+                      <td data-label={t('fin.acct.balance')} className="money" style={{ textAlign: 'right', fontWeight: 600 }}>{formatETB(l.balance)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -147,7 +148,7 @@ export const AccountStatementPage: React.FC = () => {
             </div>
           )}
           {s.currentBalance !== null && s.to < localDate(0) && (
-            <p className="form-hint no-print" style={{ marginTop: '0.75rem' }}>Balance today: {formatETB(s.currentBalance)}</p>
+            <p className="form-hint no-print" style={{ marginTop: '0.75rem' }}>{t('fin.st.today', { amount: formatETB(s.currentBalance) })}</p>
           )}
         </div>
       )}

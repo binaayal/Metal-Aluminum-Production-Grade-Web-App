@@ -31,6 +31,7 @@ model User {
   active            Boolean   @default(true)
   passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz // sessions started before this are signed out
   lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz
+  locale            String    @default("en") @db.VarChar(5) // display language: en | am
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 

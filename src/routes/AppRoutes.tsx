@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RequireAuth } from '../features/auth/RequireAuth';
+import { t } from '../i18n';
 
 // Each screen is its own chunk, loaded when first opened (smaller first download)
 const HomeSummaryView = lazy(() => import('../features/dashboard/HomeSummaryView').then((m) => ({ default: m.HomeSummaryView })));
@@ -30,7 +31,7 @@ const BillsPage = lazy(() => import('../features/finance/BillsPage').then((m) =>
 const OwedPage = lazy(() => import('../features/finance/OwedPage').then((m) => ({ default: m.OwedPage })));
 const FinanceReportsPage = lazy(() => import('../features/finance/FinanceReportsPage').then((m) => ({ default: m.FinanceReportsPage })));
 
-const PageLoading: React.FC = () => <div className="empty-state">Loading…</div>;
+const PageLoading: React.FC = () => <div className="empty-state">{t('common.loading')}</div>;
 
 export const AppRoutes: React.FC = () => {
   return (

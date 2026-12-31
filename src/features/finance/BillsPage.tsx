@@ -12,6 +12,8 @@ import * as financeApi from '../../api/finance';
 import type { DueItem, SupplierBill } from '../../api/finance';
 import { Money } from './EntryTable';
 import { ReceiptPicker } from './ReceiptPicker';
+import { t } from '../../i18n';
+import { statusLabel } from '../../i18n/labels';
 
 type Prefill = { supplierId?: string; categoryId?: string; subcategoryId?: string; recurringBillId?: string; periodMonth?: string; dueDate?: string };
 
@@ -38,7 +40,7 @@ const BillModal: React.FC<{ prefill?: Prefill; onClose: () => void; onDone: () =
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amount = parseETB(amountText);
-    if (!amount) return setError('Enter the bill amount, e.g. 1,840.00');
+    if (!amount) return setError(t('bills.amountInvalid'));
     setSubmitting(true);
     setError('');
     try {
@@ -65,16 +67,16 @@ const BillModal: React.FC<{ prefill?: Prefill; onClose: () => void; onDone: () =
   };
 
   return (
-    <Modal isOpen onClose={onClose} title={prefill.periodMonth ? `Enter bill for ${prefill.periodMonth}` : 'Enter supplier bill'}>
+    <Modal isOpen onClose={onClose} title={prefill.periodMonth ? t('bills.enterFor', { month: prefill.periodMonth }) : t('bills.enterTitle')}>
       <p className="form-hint" style={{ marginBottom: '1rem' }}>
-        A bill records what you owe. It becomes money out only when you pay it, so it is never counted twice.
+        {t('bills.hint')}
       </p>
       {error && <div className="form-error-banner">{error}</div>}
       <form onSubmit={submit}>
         <div className="form-group">
-          <label className="form-label" htmlFor="bill-supplier">Supplier</label>
+          <label className="form-label" htmlFor="bill-supplier">{t('common.supplier')}</label>
           <select id="bill-supplier" className="form-select" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)} disabled={!!prefill.recurringBillId}>
-            <option value="">Choose supplier</option>
+            <option value="">{t('bills.chooseSupplier')}</option>
             {suppliers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -84,9 +86,9 @@ const BillModal: React.FC<{ prefill?: Prefill; onClose: () => void; onDone: () =
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="bill-category">Category</label>
+            <label className="form-label" htmlFor="bill-category">{t('common.category')}</label>
             <select id="bill-category" className="form-select" required value={categoryId} disabled={!!prefill.recurringBillId} onChange={(e) => { setCategoryId(e.target.value); setSubcategoryId(''); }}>
-              <option value="">Choose category</option>
+              <option value="">{t('fin.out.chooseCategoryOption')}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -95,9 +97,9 @@ const BillModal: React.FC<{ prefill?: Prefill; onClose: () => void; onDone: () =
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="bill-subcategory">Subcategory</label>
+            <label className="form-label" htmlFor="bill-subcategory">{t('common.subcategory')}</label>
             <select id="bill-subcategory" className="form-select" required value={subcategoryId} disabled={!category || !!prefill.recurringBillId} onChange={(e) => setSubcategoryId(e.target.value)}>
-              <option value="">Choose subcategory</option>
+              <option value="">{t('fin.out.chooseSubcategoryOption')}</option>
               {(category?.subcategories || []).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -108,34 +110,34 @@ const BillModal: React.FC<{ prefill?: Prefill; onClose: () => void; onDone: () =
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="bill-amount">Amount (ETB)</label>
+            <label className="form-label" htmlFor="bill-amount">{t('orders.pay.amount', { currency: t('common.currency') })}</label>
             <input id="bill-amount" className="form-input" inputMode="decimal" required placeholder="0.00" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="bill-ref">Reference (optional)</label>
-            <input id="bill-ref" className="form-input" placeholder="Invoice number" value={reference} onChange={(e) => setReference(e.target.value)} />
+            <label className="form-label" htmlFor="bill-ref">{t('bills.reference')}</label>
+            <input id="bill-ref" className="form-input" placeholder={t('purchasing.bill.invoiceNo')} value={reference} onChange={(e) => setReference(e.target.value)} />
           </div>
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="bill-date">Bill date</label>
+            <label className="form-label" htmlFor="bill-date">{t('bills.billDate')}</label>
             <input id="bill-date" type="date" className="form-input" required value={billDate} onChange={(e) => setBillDate(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="bill-due">Due date</label>
+            <label className="form-label" htmlFor="bill-due">{t('purchasing.bill.dueDate')}</label>
             <input id="bill-due" type="date" className="form-input" required min={billDate} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </div>
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="bill-desc">Description {category?.requiresDescription ? '(required)' : '(optional)'}</label>
+          <label className="form-label" htmlFor="bill-desc">{category?.requiresDescription ? t('fin.out.descRequired') : t('fin.out.descOptional')}</label>
           <input id="bill-desc" className="form-input" required={category?.requiresDescription} value={description} onChange={(e) => setDescription(e.target.value)} />
         </div>
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Saving...' : 'Save bill'}
+            {submitting ? t('common.saving') : t('bills.save')}
           </button>
         </div>
       </form>
@@ -157,8 +159,8 @@ export const PayBillModal: React.FC<{ bill: SupplierBill; onClose: () => void; o
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amount = parseETB(amountText);
-    if (!amount) return setError('Enter the amount paid.');
-    if (amount > bill.remaining) return setError(`Only ${formatETB(bill.remaining)} is left to pay.`);
+    if (!amount) return setError(t('bills.pay.amountRequired'));
+    if (amount > bill.remaining) return setError(t('bills.pay.tooMuch', { amount: formatETB(bill.remaining) }));
     setSubmitting(true);
     setError('');
     try {
@@ -172,27 +174,27 @@ export const PayBillModal: React.FC<{ bill: SupplierBill; onClose: () => void; o
     }
   };
   return (
-    <Modal isOpen onClose={onClose} title={`Pay ${bill.supplierName}`}>
+    <Modal isOpen onClose={onClose} title={t('bills.pay.title', { supplier: bill.supplierName })}>
       <p className="form-hint" style={{ marginBottom: '1rem' }}>
-        Bill {formatETB(bill.amount)}, paid {formatETB(bill.paid)}, left {formatETB(bill.remaining)}. Paying creates one money-out entry.
+        {t('bills.pay.hint', { amount: formatETB(bill.amount), paid: formatETB(bill.paid), left: formatETB(bill.remaining) })}
       </p>
       {error && <div className="form-error-banner">{error}</div>}
       <form onSubmit={submit}>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="pay-amount">Amount (ETB)</label>
+            <label className="form-label" htmlFor="pay-amount">{t('orders.pay.amount', { currency: t('common.currency') })}</label>
             <input id="pay-amount" className="form-input" inputMode="decimal" required value={amountText} onChange={(e) => setAmountText(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="pay-date">Date paid</label>
+            <label className="form-label" htmlFor="pay-date">{t('fin.out.datePaid')}</label>
             <input id="pay-date" type="date" className="form-input" required value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
           </div>
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="pay-account">Paid from</label>
+            <label className="form-label" htmlFor="pay-account">{t('fin.entry.paidFrom')}</label>
             <select id="pay-account" className="form-select" required value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              <option value="">Choose account</option>
+              <option value="">{t('orders.pay.chooseAccountOption')}</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -201,17 +203,17 @@ export const PayBillModal: React.FC<{ bill: SupplierBill; onClose: () => void; o
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="pay-by">Paid by (person)</label>
+            <label className="form-label" htmlFor="pay-by">{t('fin.out.paidBy')}</label>
             <input id="pay-by" className="form-input" required minLength={2} value={paidBy} onChange={(e) => setPaidBy(e.target.value)} />
           </div>
         </div>
         <ReceiptPicker receiptIds={receiptIds} onChange={setReceiptIds} />
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Paying...' : 'Record payment'}
+            {submitting ? t('fin.claims.paying') : t('orders.pay.submit')}
           </button>
         </div>
       </form>
@@ -223,7 +225,7 @@ const VoidBillModal: React.FC<{ bill: SupplierBill; onClose: () => void; onDone:
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   return (
-    <Modal isOpen onClose={onClose} title="Void bill">
+    <Modal isOpen onClose={onClose} title={t('bills.void.title')}>
       {error && <div className="form-error-banner">{error}</div>}
       <form
         onSubmit={(e) => {
@@ -232,12 +234,12 @@ const VoidBillModal: React.FC<{ bill: SupplierBill; onClose: () => void; onDone:
         }}
       >
         <div className="form-group">
-          <label className="form-label" htmlFor="void-reason">Why is this bill void?</label>
+          <label className="form-label" htmlFor="void-reason">{t('bills.void.why')}</label>
           <textarea id="void-reason" className="form-input" rows={2} required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} />
         </div>
         <div className="form-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn btn-danger">Void bill</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="submit" className="btn btn-danger">{t('bills.void.submit')}</button>
         </div>
       </form>
     </Modal>
@@ -256,9 +258,9 @@ const RecurringModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({
   const [error, setError] = useState('');
   const category = categories.find((c) => c.id === categoryId);
   return (
-    <Modal isOpen onClose={onClose} title="Add recurring bill">
+    <Modal isOpen onClose={onClose} title={t('bills.rec.title')}>
       <p className="form-hint" style={{ marginBottom: '1rem' }}>
-        Electricity, water, rent, internet... The bill for each month is listed when due; someone enters the actual amount. Nothing is posted automatically.
+        {t('bills.rec.hint')}
       </p>
       {error && <div className="form-error-banner">{error}</div>}
       <form
@@ -269,46 +271,46 @@ const RecurringModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({
       >
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="rec-name">Name</label>
-            <input id="rec-name" className="form-input" required minLength={2} placeholder="e.g. Workshop electricity" value={name} onChange={(e) => setName(e.target.value)} />
+            <label className="form-label" htmlFor="rec-name">{t('common.name')}</label>
+            <input id="rec-name" className="form-input" required minLength={2} placeholder={t('bills.rec.namePlaceholder')} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="rec-supplier">Supplier</label>
+            <label className="form-label" htmlFor="rec-supplier">{t('common.supplier')}</label>
             <select id="rec-supplier" className="form-select" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-              <option value="">Choose supplier</option>
+              <option value="">{t('bills.chooseSupplier')}</option>
               {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="rec-category">Category</label>
+            <label className="form-label" htmlFor="rec-category">{t('common.category')}</label>
             <select id="rec-category" className="form-select" required value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setSubcategoryId(''); }}>
-              <option value="">Choose category</option>
+              <option value="">{t('fin.out.chooseCategoryOption')}</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="rec-subcategory">Subcategory</label>
+            <label className="form-label" htmlFor="rec-subcategory">{t('common.subcategory')}</label>
             <select id="rec-subcategory" className="form-select" required disabled={!category} value={subcategoryId} onChange={(e) => setSubcategoryId(e.target.value)}>
-              <option value="">Choose subcategory</option>
+              <option value="">{t('fin.out.chooseSubcategoryOption')}</option>
               {(category?.subcategories || []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="rec-due">Due on day (of the following month)</label>
+            <label className="form-label" htmlFor="rec-due">{t('bills.rec.dueDay')}</label>
             <input id="rec-due" type="number" min={1} max={28} className="form-input" required value={dueDay} onChange={(e) => setDueDay(Number(e.target.value))} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="rec-start">First billing month</label>
+            <label className="form-label" htmlFor="rec-start">{t('bills.rec.startMonth')}</label>
             <input id="rec-start" type="month" className="form-input" required value={startMonth} onChange={(e) => setStartMonth(e.target.value)} />
           </div>
         </div>
         <div className="form-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn btn-primary">Add schedule</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="submit" className="btn btn-primary">{t('bills.rec.submit')}</button>
         </div>
       </form>
     </Modal>
@@ -319,29 +321,29 @@ const DueList: React.FC<{ title: string; items: DueItem[]; onPay: (b: SupplierBi
   <div>
     <h3 className="section-title" style={{ fontSize: '1rem' }}>{title}</h3>
     {items.length === 0 ? (
-      <div className="form-hint" style={{ marginBottom: '1rem' }}>None.</div>
+      <div className="form-hint" style={{ marginBottom: '1rem' }}>{t('bills.due.none')}</div>
     ) : (
       <div className="data-table-container">
         <table className="data-table responsive-table">
           <thead>
-            <tr><th>Due</th><th>Supplier</th><th>What</th><th style={{ textAlign: 'right' }}>Amount</th><th></th></tr>
+            <tr><th>{t('purchasing.bills.due')}</th><th>{t('common.supplier')}</th><th>{t('bills.what')}</th><th style={{ textAlign: 'right' }}>{t('common.amount')}</th><th></th></tr>
           </thead>
           <tbody>
             {items.map((item) =>
               item.kind === 'bill' ? (
                 <tr key={item.bill.id}>
-                  <td data-label="Due">{item.dueDate}</td>
-                  <td data-label="Supplier" style={{ fontWeight: 600 }}>{item.bill.supplierName}</td>
-                  <td data-label="What">{item.bill.categoryName} / {item.bill.subcategoryName} {item.bill.reference && <span className="form-hint">· {item.bill.reference}</span>}</td>
-                  <td data-label="Amount" style={{ textAlign: 'right' }}><Money santim={item.bill.remaining} /></td>
-                  <td style={{ textAlign: 'right' }}>{canEdit && <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }} onClick={() => onPay(item.bill)}>Pay</button>}</td>
+                  <td data-label={t('purchasing.bills.due')}>{item.dueDate}</td>
+                  <td data-label={t('common.supplier')} style={{ fontWeight: 600 }}>{item.bill.supplierName}</td>
+                  <td data-label={t('bills.what')}>{item.bill.categoryName} / {item.bill.subcategoryName} {item.bill.reference && <span className="form-hint">· {item.bill.reference}</span>}</td>
+                  <td data-label={t('common.amount')} style={{ textAlign: 'right' }}><Money santim={item.bill.remaining} /></td>
+                  <td style={{ textAlign: 'right' }}>{canEdit && <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }} onClick={() => onPay(item.bill)}>{t('purchasing.bills.pay')}</button>}</td>
                 </tr>
               ) : (
                 <tr key={`${item.recurring.id}-${item.recurring.periodMonth}`}>
-                  <td data-label="Due">{item.dueDate}</td>
-                  <td data-label="Supplier" style={{ fontWeight: 600 }}>{item.recurring.supplierName}</td>
-                  <td data-label="What">{item.recurring.name} for {item.recurring.periodMonth} <span className="badge badge-pending">Not entered</span></td>
-                  <td data-label="Amount" style={{ textAlign: 'right' }}><span className="form-hint">enter actual amount</span></td>
+                  <td data-label={t('purchasing.bills.due')}>{item.dueDate}</td>
+                  <td data-label={t('common.supplier')} style={{ fontWeight: 600 }}>{item.recurring.supplierName}</td>
+                  <td data-label={t('bills.what')}>{t('bills.due.recurringFor', { name: item.recurring.name, month: item.recurring.periodMonth })} <span className="badge badge-pending">{t('bills.due.notEntered')}</span></td>
+                  <td data-label={t('common.amount')} style={{ textAlign: 'right' }}><span className="form-hint">{t('bills.due.enterActual')}</span></td>
                   <td style={{ textAlign: 'right' }}>
                     {canEdit && (
                       <button
@@ -349,7 +351,7 @@ const DueList: React.FC<{ title: string; items: DueItem[]; onPay: (b: SupplierBi
                         style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}
                         onClick={() => onEnter({ supplierId: item.recurring.supplierId, categoryId: item.recurring.categoryId, subcategoryId: item.recurring.subcategoryId, recurringBillId: item.recurring.id, periodMonth: item.recurring.periodMonth, dueDate: item.dueDate })}
                       >
-                        Enter bill
+                        {t('bills.enter')}
                       </button>
                     )}
                   </td>
@@ -383,28 +385,28 @@ export const BillsPage: React.FC = () => {
 
   const done = (title: string) => () => {
     invalidateAfter(queryClient, 'finance');
-    setToast({ id: Date.now().toString(), type: 'success', title, message: 'Saved.' });
+    setToast({ id: Date.now().toString(), type: 'success', title, message: t('fin.savedMessage') });
   };
-  const fail = (err: any) => setToast({ id: Date.now().toString(), type: 'error', title: 'Not saved', message: err.message });
+  const fail = (err: any) => setToast({ id: Date.now().toString(), type: 'error', title: t('common.notSaved'), message: err.message });
 
   return (
     <div className="page">
       <div className="page-header">
         <div>
-          <h1 className="page-title"><Truck size={24} color="#c084fc" /> Bills &amp; Suppliers</h1>
-          <p className="page-subtitle">What you owe suppliers, what's due, and recurring bills like electricity and rent.</p>
+          <h1 className="page-title"><Truck size={24} color="#c084fc" /> {t('bills.title')}</h1>
+          <p className="page-subtitle">{t('bills.subtitle')}</p>
         </div>
         {canEdit && (
           <div className="page-actions">
-            <button className="btn btn-primary" onClick={() => setBillModal({})}><Plus size={16} /> Enter bill</button>
+            <button className="btn btn-primary" onClick={() => setBillModal({})}><Plus size={16} /> {t('bills.enter')}</button>
           </div>
         )}
       </div>
 
       <div className="tabs" role="tablist">
-        {([['due', 'Due', CalendarClock], ['bills', 'All bills', FileText], ['suppliers', 'Suppliers', Truck], ['recurring', 'Recurring', Repeat]] as const).map(([id, label, Icon]) => (
+        {([['due', 'bills.tab.due', CalendarClock], ['bills', 'bills.tab.all', FileText], ['suppliers', 'bills.tab.suppliers', Truck], ['recurring', 'bills.tab.recurring', Repeat]] as const).map(([id, label, Icon]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={`btn ${tab === id ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTab(id)}>
-            <Icon size={14} /> {label}
+            <Icon size={14} /> {t(label)}
             {id === 'due' && due && due.overdue.length > 0 && <span className="badge badge-cancelled" style={{ marginLeft: '0.25rem' }}>{due.overdue.length}</span>}
           </button>
         ))}
@@ -413,46 +415,46 @@ export const BillsPage: React.FC = () => {
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {tab === 'due' && due && (
           <>
-            <DueList title={`Overdue (as of ${due.today})`} items={due.overdue} onPay={setPaying} onEnter={setBillModal} canEdit={canEdit} />
-            <DueList title="Due in the next 7 days" items={due.dueSoon} onPay={setPaying} onEnter={setBillModal} canEdit={canEdit} />
+            <DueList title={t('bills.overdueAsOf', { date: due.today })} items={due.overdue} onPay={setPaying} onEnter={setBillModal} canEdit={canEdit} />
+            <DueList title={t('bills.dueSoon')} items={due.dueSoon} onPay={setPaying} onEnter={setBillModal} canEdit={canEdit} />
           </>
         )}
 
         {tab === 'bills' && (
           <>
             <div style={{ marginBottom: '1rem' }}>
-              <select className="form-select" aria-label="Bill status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)} style={{ width: '180px' }}>
-                <option value="unpaid">Unpaid</option>
-                <option value="paid">Paid</option>
-                <option value="voided">Void</option>
-                <option value="">All</option>
+              <select className="form-select" aria-label={t('bills.statusFilter')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)} style={{ width: '180px' }}>
+                <option value="unpaid">{t('bills.filter.unpaid')}</option>
+                <option value="paid">{t('bills.filter.paid')}</option>
+                <option value="voided">{t('bills.filter.void')}</option>
+                <option value="">{t('common.all')}</option>
               </select>
             </div>
             {bills.length === 0 ? (
-              <div className="empty-state">No bills.</div>
+              <div className="empty-state">{t('bills.none')}</div>
             ) : (
               <div className="data-table-container">
                 <table className="data-table responsive-table">
                   <thead>
-                    <tr><th>Due</th><th>Supplier</th><th>What</th><th style={{ textAlign: 'right' }}>Amount</th><th style={{ textAlign: 'right' }}>Left</th><th>Status</th><th></th></tr>
+                    <tr><th>{t('purchasing.bills.due')}</th><th>{t('common.supplier')}</th><th>{t('bills.what')}</th><th style={{ textAlign: 'right' }}>{t('common.amount')}</th><th style={{ textAlign: 'right' }}>{t('bills.left')}</th><th>{t('common.status')}</th><th></th></tr>
                   </thead>
                   <tbody>
                     {bills.map((b) => (
                       <tr key={b.id}>
-                        <td data-label="Due">{b.dueDate}</td>
-                        <td data-label="Supplier" style={{ fontWeight: 600 }}>{b.supplierName}</td>
-                        <td data-label="What">
+                        <td data-label={t('purchasing.bills.due')}>{b.dueDate}</td>
+                        <td data-label={t('common.supplier')} style={{ fontWeight: 600 }}>{b.supplierName}</td>
+                        <td data-label={t('bills.what')}>
                           {b.categoryName} / {b.subcategoryName}
-                          <div className="form-hint">{[b.reference, b.periodMonth && `period ${b.periodMonth}`, b.voidReason && `void: ${b.voidReason}`].filter(Boolean).join(' · ')}</div>
+                          <div className="form-hint">{[b.reference, b.periodMonth && t('bills.period', { month: b.periodMonth }), b.voidReason && t('bills.voidReason', { reason: b.voidReason })].filter(Boolean).join(' · ')}</div>
                         </td>
-                        <td data-label="Amount" style={{ textAlign: 'right' }}><Money santim={b.amount} /></td>
-                        <td data-label="Left" style={{ textAlign: 'right' }}><Money santim={b.remaining} /></td>
-                        <td data-label="Status"><span className={`badge ${STATUS_BADGE[b.status]}`}>{b.status}</span></td>
+                        <td data-label={t('common.amount')} style={{ textAlign: 'right' }}><Money santim={b.amount} /></td>
+                        <td data-label={t('bills.left')} style={{ textAlign: 'right' }}><Money santim={b.remaining} /></td>
+                        <td data-label={t('common.status')}><span className={`badge ${STATUS_BADGE[b.status]}`}>{statusLabel(b.status)}</span></td>
                         <td style={{ textAlign: 'right' }}>
                           {canEdit && (b.status === 'open' || b.status === 'overdue') && (
                             <span style={{ display: 'inline-flex', gap: '0.25rem' }}>
-                              <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }} onClick={() => setPaying(b)}>Pay</button>
-                              {b.paid === 0 && <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => setVoiding(b)}>Void</button>}
+                              <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }} onClick={() => setPaying(b)}>{t('purchasing.bills.pay')}</button>
+                              {b.paid === 0 && <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => setVoiding(b)}>{t('bills.void')}</button>}
                             </span>
                           )}
                         </td>
@@ -472,23 +474,23 @@ export const BillsPage: React.FC = () => {
                 style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}
                 onSubmit={(e) => {
                   e.preventDefault();
-                  financeApi.createSupplier({ name: supplierName }).then(() => { setSupplierName(''); done('Supplier added')(); }, fail);
+                  financeApi.createSupplier({ name: supplierName }).then(() => { setSupplierName(''); done(t('bills.supplierAdded'))(); }, fail);
                 }}
               >
-                <input className="form-input" aria-label="New supplier name" placeholder="New supplier name" required minLength={2} value={supplierName} onChange={(e) => setSupplierName(e.target.value)} style={{ maxWidth: '320px' }} />
-                <button type="submit" className="btn btn-secondary"><Plus size={14} /> Add supplier</button>
+                <input className="form-input" aria-label={t('bills.newSupplier')} placeholder={t('bills.newSupplier')} required minLength={2} value={supplierName} onChange={(e) => setSupplierName(e.target.value)} style={{ maxWidth: '320px' }} />
+                <button type="submit" className="btn btn-secondary"><Plus size={14} /> {t('bills.addSupplier')}</button>
               </form>
             )}
             {suppliers.length === 0 ? (
-              <div className="empty-state">No suppliers yet.</div>
+              <div className="empty-state">{t('bills.noSuppliers')}</div>
             ) : (
               <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.5rem' }}>
                 {suppliers.map((s) => (
                   <li key={s.id} className="category-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', opacity: s.active ? 1 : 0.6 }}>
                     <span style={{ fontWeight: 600 }}>{s.name}</span>
                     {canEdit && (
-                      <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => financeApi.updateSupplier(s.id, { active: !s.active }).then(done(s.active ? 'Supplier deactivated' : 'Supplier reactivated'), fail)}>
-                        {s.active ? 'Deactivate' : 'Reactivate'}
+                      <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => financeApi.updateSupplier(s.id, { active: !s.active }).then(done(s.active ? t('bills.supplierDeactivated') : t('bills.supplierReactivated')), fail)}>
+                        {s.active ? t('admin.deactivate') : t('admin.reactivate')}
                       </button>
                     )}
                   </li>
@@ -502,21 +504,21 @@ export const BillsPage: React.FC = () => {
           <>
             {canEdit && (
               <button className="btn btn-secondary" style={{ marginBottom: '1rem' }} onClick={() => setAddingRecurring(true)}>
-                <Plus size={14} /> Add recurring bill
+                <Plus size={14} /> {t('bills.rec.add')}
               </button>
             )}
             {recurring.length === 0 ? (
-              <div className="empty-state">No recurring bills.</div>
+              <div className="empty-state">{t('bills.rec.none')}</div>
             ) : (
               <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.5rem' }}>
                 {recurring.map((r) => (
                   <li key={r.id} className="category-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', opacity: r.active ? 1 : 0.6 }}>
                     <span>
-                      <strong>{r.name}</strong> <span className="form-hint">· {r.supplierName} · {r.categoryName} / {r.subcategoryName} · due day {r.dueDay} of the following month · since {r.startMonth}</span>
+                      <strong>{r.name}</strong> <span className="form-hint">{t('bills.rec.line', { supplier: r.supplierName, category: r.categoryName, subcategory: r.subcategoryName, day: r.dueDay, month: r.startMonth })}</span>
                     </span>
                     {canEdit && (
-                      <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => financeApi.setRecurringActive(r.id, !r.active).then(done('Schedule updated'), fail)}>
-                        {r.active ? 'Stop' : 'Resume'}
+                      <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => financeApi.setRecurringActive(r.id, !r.active).then(done(t('bills.rec.updated')), fail)}>
+                        {r.active ? t('bills.rec.stop') : t('bills.rec.resume')}
                       </button>
                     )}
                   </li>
@@ -527,10 +529,10 @@ export const BillsPage: React.FC = () => {
         )}
       </div>
 
-      {billModal && <BillModal prefill={billModal} onClose={() => setBillModal(null)} onDone={done('Bill saved')} />}
-      {paying && <PayBillModal bill={paying} onClose={() => setPaying(null)} onDone={done('Payment recorded')} />}
-      {voiding && <VoidBillModal bill={voiding} onClose={() => setVoiding(null)} onDone={done('Bill voided')} />}
-      {addingRecurring && <RecurringModal onClose={() => setAddingRecurring(false)} onDone={done('Recurring bill added')} />}
+      {billModal && <BillModal prefill={billModal} onClose={() => setBillModal(null)} onDone={done(t('bills.saved'))} />}
+      {paying && <PayBillModal bill={paying} onClose={() => setPaying(null)} onDone={done(t('orders.pay.recorded'))} />}
+      {voiding && <VoidBillModal bill={voiding} onClose={() => setVoiding(null)} onDone={done(t('bills.voided'))} />}
+      {addingRecurring && <RecurringModal onClose={() => setAddingRecurring(false)} onDone={done(t('bills.rec.added'))} />}
     </div>
   );
 };

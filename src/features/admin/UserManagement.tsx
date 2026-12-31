@@ -10,8 +10,9 @@ import { useAuth } from '../../context/AuthContext';
 import { ROLE_LABELS } from '../../api/permissions';
 import { PasswordRules } from '../../components/common/PasswordRules';
 import type { Role } from '../../types/domain';
+import { labelMap, t } from '../../i18n';
 
-const REASON: Record<usersApi.LoginEvent['reason'], string> = { ok: 'signed in', bad_password: 'wrong password', unknown_email: 'unknown email', inactive: 'deactivated account' };
+const REASON = labelMap<usersApi.LoginEvent['reason']>({ ok: 'admin.reason.ok', bad_password: 'admin.reason.bad_password', unknown_email: 'admin.reason.unknown_email', inactive: 'admin.reason.inactive' });
 
 // Recent sign-in attempts, so the owner can spot guessing or a shared account
 const SignInHistory: React.FC = () => {
@@ -19,23 +20,23 @@ const SignInHistory: React.FC = () => {
   return (
     <div className="glass-panel" style={{ padding: '1.5rem' }}>
       <h2 style={{ fontSize: '1.125rem', fontWeight: 600, margin: '0 0 1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-        <History size={18} color="#38bdf8" /> Recent sign-ins
+        <History size={18} color="#38bdf8" /> {t('admin.signins.title')}
       </h2>
       {events.length === 0 ? (
-        <div className="empty-state">No sign-in attempts recorded yet.</div>
+        <div className="empty-state">{t('admin.signins.none')}</div>
       ) : (
         <div className="data-table-container">
           <table className="data-table responsive-table">
             <thead>
-              <tr><th>When</th><th>Account</th><th>Result</th><th>From</th></tr>
+              <tr><th>{t('admin.signins.when')}</th><th>{t('admin.signins.account')}</th><th>{t('admin.signins.result')}</th><th>{t('admin.signins.from')}</th></tr>
             </thead>
             <tbody>
               {events.map((e) => (
                 <tr key={e.id}>
-                  <td data-label="When">{new Date(e.createdAt).toLocaleString()}</td>
-                  <td data-label="Account">{e.userName ?? e.email}{e.userName && <div className="form-hint">{e.email}</div>}</td>
-                  <td data-label="Result"><span className={`badge ${e.success ? 'badge-completed' : 'badge-cancelled'}`}>{REASON[e.reason] ?? e.reason}</span></td>
-                  <td data-label="From" className="form-hint">{e.ip ?? '—'}{e.userAgent && <div title={e.userAgent}>{e.userAgent.slice(0, 60)}</div>}</td>
+                  <td data-label={t('admin.signins.when')}>{new Date(e.createdAt).toLocaleString()}</td>
+                  <td data-label={t('admin.signins.account')}>{e.userName ?? e.email}{e.userName && <div className="form-hint">{e.email}</div>}</td>
+                  <td data-label={t('admin.signins.result')}><span className={`badge ${e.success ? 'badge-completed' : 'badge-cancelled'}`}>{REASON[e.reason] ?? e.reason}</span></td>
+                  <td data-label={t('admin.signins.from')} className="form-hint">{e.ip ?? '—'}{e.userAgent && <div title={e.userAgent}>{e.userAgent.slice(0, 60)}</div>}</td>
                 </tr>
               ))}
             </tbody>
@@ -64,18 +65,18 @@ const ResetPasswordModal: React.FC<{ user: { id: string; name: string }; onClose
     }
   };
   return (
-    <Modal isOpen onClose={onClose} title={`New password for ${user.name}`}>
+    <Modal isOpen onClose={onClose} title={t('admin.reset.title', { name: user.name })}>
       {error && <div className="form-error-banner">{error}</div>}
       <form onSubmit={submit} autoComplete="off">
         <div className="form-group">
-          <label className="form-label" htmlFor="reset-pw">New password</label>
+          <label className="form-label" htmlFor="reset-pw">{t('auth.changePassword.new')}</label>
           <input id="reset-pw" type="password" className="form-input" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           <PasswordRules value={password} />
         </div>
-        <p className="form-hint">They will be signed out on every device and must use this password next time. Tell them to change it.</p>
+        <p className="form-hint">{t('admin.reset.hint')}</p>
         <div className="form-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Saving…' : 'Set password'}</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>{t('common.cancel')}</button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('common.saving') : t('admin.reset.submit')}</button>
         </div>
       </form>
     </Modal>
@@ -117,15 +118,15 @@ export const UserManagement: React.FC = () => {
       setToast({
         id: Date.now().toString(),
         type: 'success',
-        title: 'User Provisioned',
-        message: `${name} has been granted ${role} access.`
+        title: t('admin.created.title'),
+        message: t('admin.created.message', { name, role: ROLE_LABELS[role] })
       });
     } catch (err: any) {
       if (err.fields) {
         const fieldMsgs = Object.entries(err.fields).map(([k, v]) => `${k}: ${v}`).join(' | ');
         setError(`${err.message} - ${fieldMsgs}`);
       } else {
-        setError(err.message || 'Failed to create user');
+        setError(err.message || t('admin.createFailed'));
       }
     } finally {
       setSubmitting(false);
@@ -136,9 +137,9 @@ export const UserManagement: React.FC = () => {
     try {
       await usersApi.updateUser(userId, { role: newRole });
       await queryClient.invalidateQueries({ queryKey: ['users'] });
-      setToast({ id: Date.now().toString(), type: 'info', title: 'Role Updated', message: `Role changed to ${ROLE_LABELS[newRole]}. It applies on their next request.` });
+      setToast({ id: Date.now().toString(), type: 'info', title: t('admin.roleUpdated'), message: t('admin.roleUpdatedMessage', { role: ROLE_LABELS[newRole] }) });
     } catch (err: any) {
-      setToast({ id: Date.now().toString(), type: 'error', title: 'Update Failed', message: err.message || 'Failed to change role' });
+      setToast({ id: Date.now().toString(), type: 'error', title: t('admin.updateFailed'), message: err.message || t('admin.roleFailed') });
     }
   };
 
@@ -149,14 +150,14 @@ export const UserManagement: React.FC = () => {
       setToast({
         id: Date.now().toString(),
         type: 'info',
-        title: 'User Updated',
-        message: `Account status updated.`
+        title: t('admin.userUpdated'),
+        message: t('admin.userUpdatedMessage')
       });
     } catch (err: any) {
       setToast({
         id: Date.now().toString(),
         type: 'error',
-        title: 'Update Error',
+        title: t('admin.updateError'),
         message: err.message
       });
     }
@@ -168,33 +169,33 @@ export const UserManagement: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-            <Users size={24} color="#38bdf8" /> User Account Management
+            <Users size={24} color="#38bdf8" /> {t('admin.title')}
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginTop: '0.25rem' }}>
-            Provision Owner (Write) and Viewer (Read-only) user access (§1 System Admin decision).
+            {t('admin.subtitle')}
           </p>
         </div>
 
         <button onClick={() => setIsModalOpen(true)} className="btn btn-primary">
-          <Plus size={16} /> Provision User Account
+          <Plus size={16} /> {t('admin.provision')}
         </button>
       </div>
 
       {/* Users Table */}
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {isLoading ? (
-          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading users...</div>
+          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('admin.loading')}</div>
         ) : (
           <div className="data-table-container">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Full Name</th>
-                  <th>Email Address</th>
-                  <th>Role Tier</th>
-                  <th>Account Status</th>
-                  <th>Last sign-in</th>
-                  <th>Actions</th>
+                  <th>{t('admin.col.name')}</th>
+                  <th>{t('admin.col.email')}</th>
+                  <th>{t('admin.col.role')}</th>
+                  <th>{t('admin.col.status')}</th>
+                  <th>{t('admin.col.lastSignIn')}</th>
+                  <th>{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -208,7 +209,7 @@ export const UserManagement: React.FC = () => {
                       ) : (
                         <select
                           className="form-select"
-                          aria-label={`Role for ${u.email}`}
+                          aria-label={t('admin.roleFor', { email: u.email })}
                           value={u.role}
                           onChange={(e) => handleRoleChange(u.id, e.target.value as Role)}
                           style={{ width: '130px', padding: '0.25rem 0.5rem', fontSize: '0.8125rem' }}
@@ -223,16 +224,16 @@ export const UserManagement: React.FC = () => {
                     </td>
                     <td>
                       {u.active ? (
-                        <span className="badge badge-completed">Active</span>
+                        <span className="badge badge-completed">{t('common.active')}</span>
                       ) : (
-                        <span className="badge badge-cancelled">Deactivated</span>
+                        <span className="badge badge-cancelled">{t('admin.deactivated')}</span>
                       )}
                     </td>
-                    <td className="form-hint">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : 'never'}</td>
+                    <td className="form-hint">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : t('admin.never')}</td>
                     <td>
                       {u.id === currentUser?.id ? (
                         // Backend also rejects self-deactivation; owners can't lock themselves out
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>You</span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>{t('admin.you')}</span>
                       ) : (
                         <span style={{ display: 'inline-flex', gap: '0.25rem', flexWrap: 'wrap' }}>
                           <button
@@ -240,10 +241,10 @@ export const UserManagement: React.FC = () => {
                             className={`btn ${u.active ? 'btn-danger' : 'btn-secondary'}`}
                             style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
                           >
-                            {u.active ? 'Deactivate' : 'Reactivate'}
+                            {u.active ? t('admin.deactivate') : t('admin.reactivate')}
                           </button>
                           <button className="btn btn-ghost" style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }} onClick={() => setResetting({ id: u.id, name: u.name })}>
-                            Reset password
+                            {t('admin.resetPassword')}
                           </button>
                         </span>
                       )}
@@ -262,13 +263,13 @@ export const UserManagement: React.FC = () => {
         <ResetPasswordModal
           user={resetting}
           onClose={() => setResetting(null)}
-          onDone={() => setToast({ id: Date.now().toString(), type: 'success', title: 'Password reset', message: `${resetting.name} has been signed out everywhere. Give them the new password in person.` })}
+          onDone={() => setToast({ id: Date.now().toString(), type: 'success', title: t('admin.passwordReset'), message: t('admin.passwordResetMessage', { name: resetting.name }) })}
         />
       )}
 
       {/* Provision User Modal */}
       {isModalOpen && (
-        <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Provision User Account">
+        <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={t('admin.provision')}>
           {error && (
             <div style={{ padding: '0.75rem', backgroundColor: 'rgba(244,63,94,0.15)', color: '#f87171', borderRadius: 'var(--radius-md)', marginBottom: '1rem', fontSize: '0.8125rem' }}>
               {error}
@@ -277,31 +278,31 @@ export const UserManagement: React.FC = () => {
 
           <form onSubmit={handleCreateUser} autoComplete="off">
             <div className="form-group">
-              <label className="form-label">Full Name</label>
+              <label className="form-label">{t('admin.col.name')}</label>
               <input
                 type="text"
                 required
                 className="form-input"
-                placeholder="e.g. Sarah Jenkins"
+                placeholder={t('admin.form.namePlaceholder')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
 
             <div className="form-group">
-              <label className="form-label">Email Address</label>
+              <label className="form-label">{t('admin.col.email')}</label>
               <input
                 type="email"
                 required
                 className="form-input"
-                placeholder="s.jenkins@metalworks.com"
+                placeholder={t('admin.form.emailPlaceholder')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
 
             <div className="form-group">
-              <label className="form-label">Initial Password</label>
+              <label className="form-label">{t('admin.form.password')}</label>
               <input
                 type="password"
                 required
@@ -314,25 +315,25 @@ export const UserManagement: React.FC = () => {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Role Assignment</label>
+              <label className="form-label">{t('admin.form.role')}</label>
               <select
                 className="form-select"
                 value={role}
                 onChange={(e) => setRole(e.target.value as any)}
               >
-                <option value="owner">Owner (everything, including users, orders, jobs and finance)</option>
-                <option value="finance">Finance (money in/out, transfers, approvals; not their own)</option>
-                <option value="staff">Staff (log production runs and stock; submit expenses for approval)</option>
-                <option value="viewer">Viewer (read-only operations screens)</option>
+                <option value="owner">{t('admin.form.role.owner')}</option>
+                <option value="finance">{t('admin.form.role.finance')}</option>
+                <option value="staff">{t('admin.form.role.staff')}</option>
+                <option value="viewer">{t('admin.form.role.viewer')}</option>
               </select>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem' }}>
               <button type="button" className="btn btn-secondary" onClick={() => setIsModalOpen(false)} disabled={submitting}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? 'Provisioning...' : 'Provision Account'}
+                {submitting ? t('admin.form.provisioning') : t('admin.form.submit')}
               </button>
             </div>
           </form>

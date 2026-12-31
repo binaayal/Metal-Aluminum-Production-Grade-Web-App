@@ -1,18 +1,20 @@
 import { z } from 'zod';
 
+// Messages are i18n keys (src/i18n/en/validation.ts); forms show them with tMaybe()
+
 export const LoginSchema = z.object({
-  email: z.string().email('Valid email address is required'),
-  password: z.string().min(1, 'Password is required')
+  email: z.string().email('validation.email'),
+  password: z.string().min(1, 'validation.passwordRequired')
 });
 
 export type LoginInput = z.infer<typeof LoginSchema>;
 
 export const CreateJobSchema = z.object({
-  description: z.string().min(3, 'Description must be at least 3 characters'),
-  targetQuantity: z.number({ error: 'Target quantity is required' }).int().positive('Target quantity must be greater than 0'),
+  description: z.string().min(3, 'validation.descriptionMin'),
+  targetQuantity: z.number({ error: 'validation.targetQuantityRequired' }).int().positive('validation.targetQuantityPositive'),
   orderId: z.string().nullable().optional(),
   finishedGoodId: z.string().nullable().optional(),
-  targetCompletionDate: z.string().min(1, 'Target completion date is required')
+  targetCompletionDate: z.string().min(1, 'validation.targetDateRequired')
 });
 
 export type CreateJobInput = z.infer<typeof CreateJobSchema>;
@@ -27,12 +29,12 @@ export const UpdateJobSchema = z.object({
 export type UpdateJobInput = z.infer<typeof UpdateJobSchema>;
 
 export const MaterialConsumptionSchema = z.object({
-  itemId: z.string().min(1, 'Select a material'),
-  quantity: z.number({ error: 'Quantity is required' }).positive('Quantity must be greater than 0')
+  itemId: z.string().min(1, 'validation.selectMaterial'),
+  quantity: z.number({ error: 'validation.quantityRequired' }).positive('validation.quantityPositive')
 });
 
 export const LogProductionRunSchema = z.object({
-  quantityProduced: z.number({ error: 'Quantity produced is required' }).int().nonnegative('Quantity produced cannot be negative'),
+  quantityProduced: z.number({ error: 'validation.quantityProducedRequired' }).int().nonnegative('validation.quantityProducedNegative'),
   quantityRejected: z.number().int().nonnegative().optional(),
   materialsConsumed: z.array(MaterialConsumptionSchema)
 });
@@ -40,32 +42,32 @@ export const LogProductionRunSchema = z.object({
 export type LogProductionRunInput = z.infer<typeof LogProductionRunSchema>;
 
 export const CreateInventoryItemSchema = z.object({
-  name: z.string().min(2, 'Item name must be at least 2 characters'),
+  name: z.string().min(2, 'validation.itemNameMin'),
   itemType: z.enum(['raw_material', 'finished_good']),
-  unitOfMeasure: z.string().min(1, 'Unit of measure is required (e.g., kg, sheets, units)'),
-  lowStockThreshold: z.number({ error: 'Low stock threshold is required' }).nonnegative('Threshold cannot be negative')
+  unitOfMeasure: z.string().min(1, 'validation.unitRequired'),
+  lowStockThreshold: z.number({ error: 'validation.thresholdRequired' }).nonnegative('validation.thresholdNegative')
 });
 
 export type CreateInventoryItemInput = z.infer<typeof CreateInventoryItemSchema>;
 
 export const RecordMovementSchema = z.object({
-  itemId: z.string().min(1, 'Select an item'),
+  itemId: z.string().min(1, 'validation.selectItem'),
   movementType: z.enum(['receipt', 'consumption', 'adjustment', 'shipment']),
-  quantity: z.number({ error: 'Quantity is required' }).refine((val) => val !== 0, {
-    message: 'Quantity cannot be 0'
+  quantity: z.number({ error: 'validation.quantityRequired' }).refine((val) => val !== 0, {
+    message: 'validation.quantityNotZero'
   }),
   notes: z.string().optional()
 }).superRefine((data, ctx) => {
   if (data.movementType === 'receipt' && data.quantity <= 0) {
     ctx.addIssue({
       code: 'custom',
-      message: 'Receipt quantity must be positive (> 0)',
+      message: 'validation.receiptPositive',
       path: ['quantity']
     });
   } else if ((data.movementType === 'consumption' || data.movementType === 'shipment') && data.quantity >= 0) {
     ctx.addIssue({
       code: 'custom',
-      message: `${data.movementType === 'consumption' ? 'Consumption' : 'Shipment'} quantity must be negative (< 0)`,
+      message: data.movementType === 'consumption' ? 'validation.consumptionNegative' : 'validation.shipmentNegative',
       path: ['quantity']
     });
   }
@@ -74,16 +76,16 @@ export const RecordMovementSchema = z.object({
 export type RecordMovementInput = z.infer<typeof RecordMovementSchema>;
 
 export const OrderLineItemSchema = z.object({
-  finishedGoodId: z.string().min(1, 'Select a finished good'),
-  quantity: z.number({ error: 'Quantity is required' }).int().positive('Quantity must be greater than 0'),
+  finishedGoodId: z.string().min(1, 'validation.selectFinishedGood'),
+  quantity: z.number({ error: 'validation.quantityRequired' }).int().positive('validation.quantityPositive'),
   unitPrice: z.number().int().nonnegative().optional(), // santim, excluding VAT
   specNotes: z.string().optional()
 });
 
 export const CreateOrderSchema = z.object({
-  customerId: z.string().min(1, 'Select a customer'),
-  lineItems: z.array(OrderLineItemSchema).min(1, 'At least one line item is required'),
-  requestedDeliveryDate: z.string().min(1, 'Requested delivery date is required'),
+  customerId: z.string().min(1, 'validation.selectCustomer'),
+  lineItems: z.array(OrderLineItemSchema).min(1, 'validation.lineItemRequired'),
+  requestedDeliveryDate: z.string().min(1, 'validation.deliveryDateRequired'),
   price: z.number().int().positive().optional(), // Phase 1 single total (legacy)
   vatRateBp: z.number().int().min(0).max(10000).optional(),
   depositPercent: z.number().int().min(0).max(100).optional()
@@ -100,16 +102,16 @@ export const UpdateOrderSchema = z.object({
 export type UpdateOrderInput = z.infer<typeof UpdateOrderSchema>;
 
 export const CreateCustomerSchema = z.object({
-  name: z.string().min(2, 'Customer name is required'),
-  contactInfo: z.string().min(3, 'Contact info is required (email or phone)')
+  name: z.string().min(2, 'validation.customerNameRequired'),
+  contactInfo: z.string().min(3, 'validation.contactRequired')
 });
 
 export type CreateCustomerInput = z.infer<typeof CreateCustomerSchema>;
 
 export const CreateUserSchema = z.object({
-  name: z.string().min(2, 'Name is required'),
-  email: z.string().email('Valid email is required'),
-  password: z.string().min(12, 'Password must be at least 12 characters'),
+  name: z.string().min(2, 'validation.nameRequired'),
+  email: z.string().email('validation.email'),
+  password: z.string().min(12, 'validation.passwordMin'),
   role: z.enum(['owner', 'finance', 'staff', 'viewer'])
 });
 

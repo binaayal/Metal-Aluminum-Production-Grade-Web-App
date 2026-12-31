@@ -3,6 +3,8 @@ import { formatETB } from '../../api/money';
 import type { FinanceEntry } from '../../api/finance';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '../../api/finance';
 import { ReceiptLinks } from './ReceiptPicker';
+import { t } from '../../i18n';
+import { statusLabel } from '../../i18n/labels';
 
 export const Money: React.FC<{ santim: number }> = ({ santim }) => (
   <span className={`money ${santim < 0 ? 'money-negative' : ''}`}>{formatETB(santim)}</span>
@@ -17,10 +19,10 @@ const STATUS_BADGE: Record<FinanceEntry['status'], string> = {
 
 export const EntryStatus: React.FC<{ entry: FinanceEntry }> = ({ entry }) => (
   <span style={{ display: 'inline-flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-    <span className={`badge ${STATUS_BADGE[entry.status]}`}>{entry.status === 'approved' ? 'approved · to pay back' : entry.status}</span>
-    {entry.reimburse && entry.status === 'posted' && <span className="badge badge-on_hold">paid back</span>}
-    {entry.reversalOfId && <span className="badge badge-on_hold">Reversal</span>}
-    {entry.reversedById && <span className="badge badge-cancelled">Reversed</span>}
+    <span className={`badge ${STATUS_BADGE[entry.status]}`}>{entry.status === 'approved' ? t('fin.entry.approvedToPay') : statusLabel(entry.status)}</span>
+    {entry.reimburse && entry.status === 'posted' && <span className="badge badge-on_hold">{t('fin.entry.paidBack')}</span>}
+    {entry.reversalOfId && <span className="badge badge-on_hold">{t('fin.entry.reversal')}</span>}
+    {entry.reversedById && <span className="badge badge-cancelled">{t('fin.entry.reversed')}</span>}
   </span>
 );
 
@@ -36,24 +38,24 @@ export const EntryTable: React.FC<Props> = ({ entries, variant, actions }) => (
     <table className="data-table responsive-table">
       <thead>
         <tr>
-          <th>Date</th>
-          <th>{variant === 'income' ? 'From' : 'Category'}</th>
-          <th>{variant === 'income' ? 'Into' : 'Paid from'}</th>
-          <th style={{ textAlign: 'right' }}>Amount</th>
-          <th>Status</th>
-          <th>Receipt</th>
-          <th>Recorded by</th>
+          <th>{t('common.date')}</th>
+          <th>{variant === 'income' ? t('fin.entry.from') : t('common.category')}</th>
+          <th>{variant === 'income' ? t('fin.entry.into') : t('fin.entry.paidFrom')}</th>
+          <th style={{ textAlign: 'right' }}>{t('common.amount')}</th>
+          <th>{t('common.status')}</th>
+          <th>{t('fin.entry.receipt')}</th>
+          <th>{t('fin.entry.recordedBy')}</th>
           {actions && <th></th>}
         </tr>
       </thead>
       <tbody>
         {entries.map((e) => (
           <tr key={e.id}>
-            <td data-label="Date">{e.businessDate}</td>
-            <td data-label={variant === 'income' ? 'From' : 'Category'}>
+            <td data-label={t('common.date')}>{e.businessDate}</td>
+            <td data-label={variant === 'income' ? t('fin.entry.from') : t('common.category')}>
               {variant === 'income' ? (
                 <>
-                  <div style={{ fontWeight: 600 }}>{e.customerName || 'No customer'}</div>
+                  <div style={{ fontWeight: 600 }}>{e.customerName || t('fin.entry.noCustomer')}</div>
                   <div className="form-hint">{e.paymentMethod ? PAYMENT_METHOD_LABELS[e.paymentMethod as PaymentMethod] : ''}</div>
                 </>
               ) : (
@@ -62,32 +64,32 @@ export const EntryTable: React.FC<Props> = ({ entries, variant, actions }) => (
                     {e.categoryName} / {e.subcategoryName}
                   </div>
                   <div className="form-hint">
-                    {e.supplierName ? `${e.supplierName} · ` : ''}paid by {e.paidBy}
-                    {e.reimburse && ' (own money)'}
+                    {e.supplierName ? `${e.supplierName} · ` : ''}{t('fin.entry.paidBy', { name: e.paidBy ?? '' })}
+                    {e.reimburse && t('fin.entry.ownMoney')}
                   </div>
-                  {e.reimburse && e.spentOn !== e.businessDate && <div className="form-hint">spent {e.spentOn}</div>}
+                  {e.reimburse && e.spentOn !== e.businessDate && <div className="form-hint">{t('fin.entry.spent', { date: e.spentOn ?? '' })}</div>}
                 </>
               )}
               {e.description && <div className="form-hint">{e.description}</div>}
-              {e.rejectionReason && <div className="form-error">Rejected: {e.rejectionReason}</div>}
-              {e.overBudgetReason && <div className="form-hint">Over budget: {e.overBudgetReason}</div>}
+              {e.rejectionReason && <div className="form-error">{t('fin.entry.rejected', { reason: e.rejectionReason })}</div>}
+              {e.overBudgetReason && <div className="form-hint">{t('fin.entry.overBudget', { reason: e.overBudgetReason })}</div>}
             </td>
-            <td data-label={variant === 'income' ? 'Into' : 'Paid from'}>
-              {e.accountName ?? <span className="form-hint">to pay back</span>}
-              {e.reimbursedByName && <div className="form-hint">paid back by {e.reimbursedByName}</div>}
+            <td data-label={variant === 'income' ? t('fin.entry.into') : t('fin.entry.paidFrom')}>
+              {e.accountName ?? <span className="form-hint">{t('fin.entry.toPayBack')}</span>}
+              {e.reimbursedByName && <div className="form-hint">{t('fin.entry.paidBackBy', { name: e.reimbursedByName })}</div>}
             </td>
-            <td data-label="Amount" style={{ textAlign: 'right', fontWeight: 700 }}>
+            <td data-label={t('common.amount')} style={{ textAlign: 'right', fontWeight: 700 }}>
               <Money santim={e.amount} />
             </td>
-            <td data-label="Status">
+            <td data-label={t('common.status')}>
               <EntryStatus entry={e} />
             </td>
-            <td data-label="Receipt">
+            <td data-label={t('fin.entry.receipt')}>
               <ReceiptLinks ids={e.receiptIds} />
             </td>
-            <td data-label="Recorded by" className="form-hint">
+            <td data-label={t('fin.entry.recordedBy')} className="form-hint">
               {e.createdByName}
-              {e.approvedByName && e.approvedBy !== e.createdBy && <div>approved by {e.approvedByName}</div>}
+              {e.approvedByName && e.approvedBy !== e.createdBy && <div>{t('fin.entry.approvedBy', { name: e.approvedByName })}</div>}
             </td>
             {actions && <td style={{ textAlign: 'right' }}>{actions(e)}</td>}
           </tr>

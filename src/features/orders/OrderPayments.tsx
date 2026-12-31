@@ -10,8 +10,10 @@ import { invalidateAfter } from '../../api/invalidation';
 import * as financeApi from '../../api/finance';
 import type { OrderPayments as Summary, PaymentMethod, PaymentPurpose } from '../../api/finance';
 import type { Order } from '../../types/domain';
+import { t } from '../../i18n';
+import { PURPOSE_NAMES } from '../../i18n/labels';
 
-const PURPOSE_LABEL: Record<PaymentPurpose, string> = { deposit: 'Deposit', balance: 'Balance', other: 'Other' };
+const PURPOSE_LABEL: Record<PaymentPurpose, string> = PURPOSE_NAMES;
 
 const RecordPaymentModal: React.FC<{ order: Order; summary: Summary; onClose: () => void; onDone: () => void }> = ({ order, summary, onClose, onDone }) => {
   const { data: accounts = [] } = useQuery({ queryKey: ['finance', 'account-options'], queryFn: financeApi.getAccountOptions });
@@ -30,8 +32,8 @@ const RecordPaymentModal: React.FC<{ order: Order; summary: Summary; onClose: ()
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amount = parseETB(amountText);
-    if (!amount) return setError('Enter an amount greater than zero, e.g. 2,500.00');
-    if (!accountId) return setError('Choose the account that received the money.');
+    if (!amount) return setError(t('orders.pay.amountInvalid'));
+    if (!accountId) return setError(t('orders.pay.chooseAccount'));
     setSubmitting(true);
     setError('');
     try {
@@ -48,35 +50,35 @@ const RecordPaymentModal: React.FC<{ order: Order; summary: Summary; onClose: ()
       onDone();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Could not record the payment');
+      setError(err.message || t('orders.pay.failed'));
       setSubmitting(false);
     }
   };
 
   return (
-    <Modal isOpen onClose={onClose} title={`Payment from ${order.customerName}`}>
+    <Modal isOpen onClose={onClose} title={t('orders.pay.title', { customer: order.customerName ?? '' })}>
       {error && <div className="form-error-banner">{error}</div>}
       <form onSubmit={submit}>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="pay-amount">Amount (ETB)</label>
+            <label className="form-label" htmlFor="pay-amount">{t('orders.pay.amount', { currency: t('common.currency') })}</label>
             <input id="pay-amount" className="form-input" inputMode="decimal" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="pay-date">Date received</label>
+            <label className="form-label" htmlFor="pay-date">{t('orders.pay.date')}</label>
             <input id="pay-date" type="date" className="form-input" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
           </div>
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="pay-account">Received into</label>
+            <label className="form-label" htmlFor="pay-account">{t('orders.pay.into')}</label>
             <select id="pay-account" className="form-select" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              <option value="">Choose account</option>
+              <option value="">{t('orders.pay.chooseAccountOption')}</option>
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="pay-method">Payment method</label>
+            <label className="form-label" htmlFor="pay-method">{t('orders.pay.method')}</label>
             <select id="pay-method" className="form-select" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
               {Object.entries(financeApi.PAYMENT_METHOD_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
@@ -84,22 +86,22 @@ const RecordPaymentModal: React.FC<{ order: Order; summary: Summary; onClose: ()
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="pay-purpose">This payment is</label>
+            <label className="form-label" htmlFor="pay-purpose">{t('orders.pay.purpose')}</label>
             <select id="pay-purpose" className="form-select" value={purpose} onChange={(e) => setPurpose(e.target.value as PaymentPurpose | '')}>
-              <option value="">Automatic ({summary.depositCovered || !summary.depositRequired ? 'balance' : 'deposit'})</option>
-              <option value="deposit">Deposit</option>
-              <option value="balance">Balance</option>
-              <option value="other">Other</option>
+              <option value="">{t('orders.pay.automatic', { purpose: PURPOSE_LABEL[summary.depositCovered || !summary.depositRequired ? 'balance' : 'deposit'] })}</option>
+              <option value="deposit">{PURPOSE_LABEL.deposit}</option>
+              <option value="balance">{PURPOSE_LABEL.balance}</option>
+              <option value="other">{PURPOSE_LABEL.other}</option>
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="pay-note">Note (optional)</label>
-            <input id="pay-note" className="form-input" placeholder="e.g. cheque number" value={description} onChange={(e) => setDescription(e.target.value)} />
+            <label className="form-label" htmlFor="pay-note">{t('orders.pay.note')}</label>
+            <input id="pay-note" className="form-input" placeholder={t('orders.pay.notePlaceholder')} value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
         </div>
         <div className="form-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Recording…' : 'Record payment'}</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>{t('common.cancel')}</button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('orders.pay.recording') : t('orders.pay.submit')}</button>
         </div>
       </form>
     </Modal>
@@ -120,14 +122,14 @@ export const OrderPayments: React.FC<{ order: Order; setToast: (t: ToastMessage)
 
   const credit = s.outstanding !== null && s.outstanding < 0;
   const stats: Array<[string, string, string?]> = [
-    ['Total incl. VAT', s.pricing.total === null ? 'not priced' : formatETB(s.pricing.total)],
-    ['Paid', formatETB(s.paid), '#34d399'],
-    [credit ? 'In credit' : 'Still owed', s.outstanding === null ? '—' : formatETB(Math.abs(s.outstanding)), credit ? '#38bdf8' : s.outstanding ? '#fbbf24' : undefined]
+    [t('orders.pay.totalInclVat'), s.pricing.total === null ? t('orders.pay.notPriced') : formatETB(s.pricing.total)],
+    [t('orders.pay.paid'), formatETB(s.paid), '#34d399'],
+    [credit ? t('orders.pay.inCredit') : t('orders.pay.stillOwed'), s.outstanding === null ? '—' : formatETB(Math.abs(s.outstanding)), credit ? '#38bdf8' : s.outstanding ? '#fbbf24' : undefined]
   ];
   if (s.depositRequired) {
     stats.splice(1, 0, [
-      `Deposit (${s.pricing.depositPercent}%)`,
-      s.depositCovered ? `${formatETB(s.depositRequired)} ✓` : `${formatETB(s.depositOutstanding ?? 0)} due`,
+      t('orders.pay.deposit', { percent: s.pricing.depositPercent }),
+      s.depositCovered ? `${formatETB(s.depositRequired)} ✓` : t('orders.pay.due', { amount: formatETB(s.depositOutstanding ?? 0) }),
       s.depositCovered ? '#34d399' : '#f87171'
     ]);
   }
@@ -138,10 +140,10 @@ export const OrderPayments: React.FC<{ order: Order; setToast: (t: ToastMessage)
     <div className="glass-panel" style={{ padding: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
         <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
-          <Wallet size={18} color="#34d399" /> Payments
+          <Wallet size={18} color="#34d399" /> {t('orders.pay.title2')}
         </h2>
         {can('addMoney') && order.status !== 'Cancelled' && (
-          <button className="btn btn-primary" style={{ fontSize: '0.8125rem' }} onClick={() => setRecording(true)}><Plus size={14} /> Record payment</button>
+          <button className="btn btn-primary" style={{ fontSize: '0.8125rem' }} onClick={() => setRecording(true)}><Plus size={14} /> {t('orders.pay.submit')}</button>
         )}
       </div>
 
@@ -154,26 +156,26 @@ export const OrderPayments: React.FC<{ order: Order; setToast: (t: ToastMessage)
         ))}
       </div>
       {s.depositRequired !== null && s.depositRequired > 0 && !s.depositCovered && order.status === 'Received' && (
-        <p className="form-hint" style={{ marginTop: '0.75rem' }}>Production can start once the deposit is paid.</p>
+        <p className="form-hint" style={{ marginTop: '0.75rem' }}>{t('orders.pay.productionAfterDeposit')}</p>
       )}
       {s.pricing.depositPercent > 0 && s.depositRequired === null && (
-        <p className="form-hint" style={{ marginTop: '0.75rem' }}>Add prices to work out the {s.pricing.depositPercent}% deposit.</p>
+        <p className="form-hint" style={{ marginTop: '0.75rem' }}>{t('orders.pay.addPrices', { percent: s.pricing.depositPercent })}</p>
       )}
 
       {s.payments.length > 0 && (
         <div className="data-table-container" style={{ marginTop: '1rem' }}>
           <table className="data-table responsive-table">
             <thead>
-              <tr><th>Date</th><th>For</th><th>Into</th><th>Note</th><th style={{ textAlign: 'right' }}>Amount</th></tr>
+              <tr><th>{t('common.date')}</th><th>{t('orders.pay.for')}</th><th>{t('orders.pay.intoCol')}</th><th>{t('orders.pay.noteCol')}</th><th style={{ textAlign: 'right' }}>{t('common.amount')}</th></tr>
             </thead>
             <tbody>
               {s.payments.map((p) => (
                 <tr key={p.id}>
-                  <td data-label="Date">{p.businessDate}</td>
-                  <td data-label="For">{p.paymentPurpose ? PURPOSE_LABEL[p.paymentPurpose] : '—'}{p.reversalOfId && ' (reversal)'}</td>
-                  <td data-label="Into">{p.accountName}</td>
-                  <td data-label="Note">{p.description ?? ''}</td>
-                  <td data-label="Amount" className="money" style={{ textAlign: 'right', fontWeight: 600, color: p.amount < 0 ? '#f87171' : undefined }}>{formatETB(p.amount)}</td>
+                  <td data-label={t('common.date')}>{p.businessDate}</td>
+                  <td data-label={t('orders.pay.for')}>{p.paymentPurpose ? PURPOSE_LABEL[p.paymentPurpose] : '—'}{p.reversalOfId && t('orders.pay.reversal')}</td>
+                  <td data-label={t('orders.pay.intoCol')}>{p.accountName}</td>
+                  <td data-label={t('orders.pay.noteCol')}>{p.description ?? ''}</td>
+                  <td data-label={t('common.amount')} className="money" style={{ textAlign: 'right', fontWeight: 600, color: p.amount < 0 ? '#f87171' : undefined }}>{formatETB(p.amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -189,7 +191,7 @@ export const OrderPayments: React.FC<{ order: Order; setToast: (t: ToastMessage)
           onClose={() => setRecording(false)}
           onDone={() => {
             invalidateAfter(queryClient, 'finance');
-            setToast({ id: Date.now().toString(), type: 'success', title: 'Payment recorded', message: order.customerName });
+            setToast({ id: Date.now().toString(), type: 'success', title: t('orders.pay.recorded'), message: order.customerName });
           }}
         />
       )}

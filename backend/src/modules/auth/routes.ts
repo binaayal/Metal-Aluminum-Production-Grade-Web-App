@@ -1,12 +1,14 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { AppError } from '../../lib/errors.js';
-import { authenticateUser, changeOwnPassword, getUserById } from './service.js';
+import { LOCALES, authenticateUser, changeOwnPassword, getUserById, setOwnLocale } from './service.js';
 
 const ChangePasswordBody = z.object({
   currentPassword: z.string().min(1).max(200),
   newPassword: z.string().min(1).max(200),
 });
+
+const LocaleBody = z.object({ locale: z.enum(LOCALES) });
 
 const LoginBodySchema = z.object({
   email: z.string().email(),
@@ -66,6 +68,13 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     request.session.loginAt = changedAt.getTime(); // this session stays signed in
     await request.session.save();
     return reply.code(204).send();
+  });
+
+  // PUT /api/auth/locale — your display language
+  app.put('/api/auth/locale', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { locale } = LocaleBody.parse(request.body);
+    await setOwnLocale(request.session.userId!, locale);
+    return reply.send({ locale });
   });
 
   // POST /api/auth/logout

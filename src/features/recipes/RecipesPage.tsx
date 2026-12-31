@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { ListChecks } from 'lucide-react';
 import * as inventoryApi from '../../api/inventory';
 import * as recipesApi from '../../api/recipes';
+import { t } from '../../i18n';
 
 // Every finished product, with its current recipe (if any)
 export const RecipesPage: React.FC = () => {
@@ -15,30 +16,30 @@ export const RecipesPage: React.FC = () => {
     <div className="page">
       <div className="page-header">
         <div>
-          <h1 className="page-title"><ListChecks size={24} color="#38bdf8" /> Recipes</h1>
-          <p className="page-subtitle">What goes into one unit of each product. Jobs use the recipe to plan materials, and you compare that plan with what was actually used.</p>
+          <h1 className="page-title"><ListChecks size={24} color="#38bdf8" /> {t('recipes.title')}</h1>
+          <p className="page-subtitle">{t('recipes.subtitle')}</p>
         </div>
       </div>
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {isLoading ? (
-          <div className="empty-state">Loading…</div>
+          <div className="empty-state">{t('common.loading')}</div>
         ) : !products || products.items.length === 0 ? (
-          <div className="empty-state">No finished products yet. Add them under Inventory first.</div>
+          <div className="empty-state">{t('recipes.noProducts')}</div>
         ) : (
           <div className="data-table-container">
             <table className="data-table responsive-table">
               <thead>
-                <tr><th>Product</th><th>Recipe</th><th>Materials</th><th>Last changed</th></tr>
+                <tr><th>{t('common.product')}</th><th>{t('recipes.col.recipe')}</th><th>{t('recipes.col.materials')}</th><th>{t('recipes.col.lastChanged')}</th></tr>
               </thead>
               <tbody>
                 {products.items.map((p) => {
                   const r = byProduct.get(p.id);
                   return (
                     <tr key={p.id}>
-                      <td data-label="Product"><Link to={`/recipes/${p.id}`} style={{ fontWeight: 700, color: '#38bdf8' }}>{p.name}</Link></td>
-                      <td data-label="Recipe">{r ? <span className="badge badge-completed">version {r.version}</span> : <span className="form-hint">none</span>}</td>
-                      <td data-label="Materials">{r ? r.lines.map((l) => l.materialName).join(', ') : '—'}</td>
-                      <td data-label="Last changed">{r ? `${r.createdAt.slice(0, 10)} by ${r.createdByName}` : '—'}</td>
+                      <td data-label={t('common.product')}><Link to={`/recipes/${p.id}`} style={{ fontWeight: 700, color: '#38bdf8' }}>{p.name}</Link></td>
+                      <td data-label={t('recipes.col.recipe')}>{r ? <span className="badge badge-completed">{t('recipes.version', { version: r.version })}</span> : <span className="form-hint">{t('recipes.none')}</span>}</td>
+                      <td data-label={t('recipes.col.materials')}>{r ? r.lines.map((l) => l.materialName).join(', ') : '—'}</td>
+                      <td data-label={t('recipes.col.lastChanged')}>{r ? t('recipes.changedBy', { date: r.createdAt.slice(0, 10), name: r.createdByName }) : '—'}</td>
                     </tr>
                   );
                 })}

@@ -18,11 +18,12 @@ import type { GroupBy, ReportRange } from '../../api/reports';
 import * as inventoryApi from '../../api/inventory';
 import * as ordersApi from '../../api/orders';
 import { localDate } from '../../api/dates';
+import { t, type MessageKey } from '../../i18n';
 
-const PRESETS: Array<{ days: number; label: string; groupBy: GroupBy }> = [
-  { days: 30, label: '30 Days', groupBy: 'day' },
-  { days: 90, label: '90 Days', groupBy: 'week' },
-  { days: 365, label: '1 Year', groupBy: 'month' }
+const PRESETS: Array<{ days: number; label: MessageKey; groupBy: GroupBy }> = [
+  { days: 30, label: 'reports.preset.30', groupBy: 'day' },
+  { days: 90, label: 'reports.preset.90', groupBy: 'week' },
+  { days: 365, label: 'reports.preset.365', groupBy: 'month' }
 ];
 
 const tooltipStyle = { backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px', color: '#fff' };
@@ -37,7 +38,7 @@ const FilterSelect: React.FC<{
   <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
     {label}
     <select className="form-select" value={value} onChange={(e) => onChange(e.target.value)} style={{ width: '200px' }}>
-      <option value="">All</option>
+      <option value="">{t('common.all')}</option>
       {options.map((o) => (
         <option key={o.id} value={o.id}>
           {o.name}
@@ -110,17 +111,17 @@ export const ReportsPage: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-            <BarChart3 size={24} color="#38bdf8" /> Historical Trend & Aggregation Analytics
+            <BarChart3 size={24} color="#38bdf8" /> {t('reports.title')}
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginTop: '0.25rem' }}>
-            Aggregated metrics over time for production throughput, material consumption balance, and fulfillment.
+            {t('reports.subtitle')}
           </p>
         </div>
 
         {/* Date Range + Granularity (FR-6.1: 30/90/365 days or a custom range) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', backgroundColor: 'var(--bg-surface)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
           <Calendar size={16} color="var(--text-muted)" />
-          <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>Time Period:</span>
+          <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>{t('reports.period')}</span>
           {PRESETS.map((p) => (
             <button
               key={p.days}
@@ -128,7 +129,7 @@ export const ReportsPage: React.FC = () => {
               className={`btn ${preset === p.days ? 'btn-primary' : 'btn-ghost'}`}
               style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }}
             >
-              {p.label}
+              {t(p.label)}
             </button>
           ))}
           <button
@@ -136,27 +137,27 @@ export const ReportsPage: React.FC = () => {
             className={`btn ${preset === 'custom' ? 'btn-primary' : 'btn-ghost'}`}
             style={{ padding: '0.25rem 0.625rem', fontSize: '0.75rem' }}
           >
-            Custom
+            {t('reports.custom')}
           </button>
           {preset === 'custom' && (
             <>
-              <input type="date" className="form-input" aria-label="From date" value={customFrom} max={customTo} onChange={(e) => setCustomFrom(e.target.value)} style={{ width: '150px', padding: '0.25rem 0.5rem' }} />
-              <span style={{ color: 'var(--text-dim)' }}>to</span>
-              <input type="date" className="form-input" aria-label="To date" value={customTo} min={customFrom} onChange={(e) => setCustomTo(e.target.value)} style={{ width: '150px', padding: '0.25rem 0.5rem' }} />
+              <input type="date" className="form-input" aria-label={t('reports.fromDate')} value={customFrom} max={customTo} onChange={(e) => setCustomFrom(e.target.value)} style={{ width: '150px', padding: '0.25rem 0.5rem' }} />
+              <span style={{ color: 'var(--text-dim)' }}>{t('common.dateRange.separator')}</span>
+              <input type="date" className="form-input" aria-label={t('reports.toDate')} value={customTo} min={customFrom} onChange={(e) => setCustomTo(e.target.value)} style={{ width: '150px', padding: '0.25rem 0.5rem' }} />
             </>
           )}
-          <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginLeft: '0.5rem' }}>Group by:</span>
-          <select className="form-select" aria-label="Group by" value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)} style={{ width: '110px', padding: '0.25rem 0.5rem' }}>
-            <option value="day">Day</option>
-            <option value="week">Week</option>
-            <option value="month">Month</option>
+          <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginLeft: '0.5rem' }}>{t('reports.groupBy')}</span>
+          <select className="form-select" aria-label={t('reports.groupByLabel')} value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)} style={{ width: '110px', padding: '0.25rem 0.5rem' }}>
+            <option value="day">{t('common.day')}</option>
+            <option value="week">{t('common.week')}</option>
+            <option value="month">{t('common.month')}</option>
           </select>
         </div>
       </div>
 
       {!rangeValid && (
         <div style={{ padding: '0.75rem', backgroundColor: 'rgba(244,63,94,0.15)', color: '#f87171', borderRadius: 'var(--radius-md)', fontSize: '0.8125rem' }}>
-          The start date must be on or before the end date.
+          {t('reports.rangeInvalid')}
         </div>
       )}
 
@@ -165,13 +166,13 @@ export const ReportsPage: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
           <div>
             <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Hammer size={20} color="#38bdf8" /> Production Throughput & Job Completion Rate
+              <Hammer size={20} color="#38bdf8" /> {t('reports.prod.title')}
             </h2>
             <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-              Units produced, jobs completed, and jobs put on hold per period vs average completion time (days).
+              {t('reports.prod.subtitle')}
             </div>
           </div>
-          <FilterSelect label="Product:" value={finishedGoodId} onChange={setFinishedGoodId} options={finishedGoods} />
+          <FilterSelect label={t('reports.prod.filter')} value={finishedGoodId} onChange={setFinishedGoodId} options={finishedGoods} />
         </div>
 
         <div style={{ width: '100%', height: 320 }}>
@@ -183,10 +184,10 @@ export const ReportsPage: React.FC = () => {
               <YAxis yAxisId="right" orientation="right" stroke="#34d399" fontSize={12} />
               <Tooltip contentStyle={tooltipStyle} />
               <Legend />
-              <Bar yAxisId="left" dataKey="unitsProduced" name="Units Produced" fill="#38bdf8" radius={[4, 4, 0, 0]} />
-              <Bar yAxisId="left" dataKey="jobsCompleted" name="Jobs Completed" fill="#818cf8" radius={[4, 4, 0, 0]} />
-              <Bar yAxisId="left" dataKey="onHoldCount" name="Put On Hold" fill="#fb923c" radius={[4, 4, 0, 0]} />
-              <Line yAxisId="right" type="monotone" dataKey="avgCompletionDays" name="Avg Completion Days" stroke="#34d399" strokeWidth={2} />
+              <Bar yAxisId="left" dataKey="unitsProduced" name={t('reports.prod.units')} fill="#38bdf8" radius={[4, 4, 0, 0]} />
+              <Bar yAxisId="left" dataKey="jobsCompleted" name={t('reports.prod.completed')} fill="#818cf8" radius={[4, 4, 0, 0]} />
+              <Bar yAxisId="left" dataKey="onHoldCount" name={t('reports.prod.onHold')} fill="#fb923c" radius={[4, 4, 0, 0]} />
+              <Line yAxisId="right" type="monotone" dataKey="avgCompletionDays" name={t('reports.prod.avgDays')} stroke="#34d399" strokeWidth={2} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
@@ -197,13 +198,13 @@ export const ReportsPage: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
           <div>
             <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Boxes size={20} color="#c084fc" /> Raw Material Intake vs Production Consumption Balance
+              <Boxes size={20} color="#c084fc" /> {t('reports.inv.title')}
             </h2>
             <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-              Receipts intake vs consumption usage to spot recurring low stock patterns.
+              {t('reports.inv.subtitle')}
             </div>
           </div>
-          <FilterSelect label="Material:" value={itemId} onChange={setItemId} options={allItems} />
+          <FilterSelect label={t('reports.inv.filter')} value={itemId} onChange={setItemId} options={allItems} />
         </div>
 
         <div style={{ width: '100%', height: 320 }}>
@@ -214,9 +215,9 @@ export const ReportsPage: React.FC = () => {
               <YAxis stroke="#94a3b8" fontSize={12} />
               <Tooltip contentStyle={tooltipStyle} />
               <Legend />
-              <Line type="monotone" dataKey="received" name="Stock Intake (Received)" stroke="#34d399" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="consumed" name="Production Consumed" stroke="#f87171" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="netChange" name="Net Inventory Delta" stroke="#38bdf8" strokeWidth={2} strokeDasharray="5 5" dot={false} />
+              <Line type="monotone" dataKey="received" name={t('reports.inv.received')} stroke="#34d399" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="consumed" name={t('reports.inv.consumed')} stroke="#f87171" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="netChange" name={t('reports.inv.net')} stroke="#38bdf8" strokeWidth={2} strokeDasharray="5 5" dot={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -227,13 +228,13 @@ export const ReportsPage: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
           <div>
             <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <ShoppingBag size={20} color="#fbbf24" /> Customer Order Volume & On-Time Fulfillment %
+              <ShoppingBag size={20} color="#fbbf24" /> {t('reports.orders.title')}
             </h2>
             <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-              Order volume and cancellations vs share of fulfilled orders delivered on or before the requested date.
+              {t('reports.orders.subtitle')}
             </div>
           </div>
-          <FilterSelect label="Customer:" value={customerId} onChange={setCustomerId} options={customers} />
+          <FilterSelect label={t('reports.orders.filter')} value={customerId} onChange={setCustomerId} options={customers} />
         </div>
 
         <div style={{ width: '100%', height: 320 }}>
@@ -245,9 +246,9 @@ export const ReportsPage: React.FC = () => {
               <YAxis yAxisId="right" orientation="right" domain={[0, 100]} stroke="#fbbf24" fontSize={12} unit="%" />
               <Tooltip contentStyle={tooltipStyle} />
               <Legend />
-              <Bar yAxisId="left" dataKey="orderCount" name="Order Volume" fill="#818cf8" radius={[4, 4, 0, 0]} />
-              <Bar yAxisId="left" dataKey="cancelledCount" name="Cancelled" fill="#f87171" radius={[4, 4, 0, 0]} />
-              <Line yAxisId="right" type="monotone" dataKey="onTimeRate" name="On-Time Delivery Rate %" stroke="#fbbf24" strokeWidth={3} />
+              <Bar yAxisId="left" dataKey="orderCount" name={t('reports.orders.volume')} fill="#818cf8" radius={[4, 4, 0, 0]} />
+              <Bar yAxisId="left" dataKey="cancelledCount" name={t('reports.orders.cancelled')} fill="#f87171" radius={[4, 4, 0, 0]} />
+              <Line yAxisId="right" type="monotone" dataKey="onTimeRate" name={t('reports.orders.onTime')} stroke="#fbbf24" strokeWidth={3} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>

@@ -15,6 +15,8 @@ import type { FinanceEntry, PaymentMethod } from '../../api/finance';
 import { EntryTable } from './EntryTable';
 import { ReceiptPicker } from './ReceiptPicker';
 import { ReverseEntryModal } from './ReverseEntryModal';
+import { t } from '../../i18n';
+import { statusLabel } from '../../i18n/labels';
 
 const IncomeModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ onClose, onDone }) => {
   const { data: accounts = [] } = useQuery({ queryKey: ['finance', 'account-options'], queryFn: financeApi.getAccountOptions });
@@ -40,8 +42,8 @@ const IncomeModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ on
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amount = parseETB(amountText);
-    if (!amount) return setError('Enter an amount greater than zero, e.g. 2,500.00');
-    if (!accountId) return setError('Choose the account that received the money.');
+    if (!amount) return setError(t('orders.pay.amountInvalid'));
+    if (!accountId) return setError(t('orders.pay.chooseAccount'));
     setSubmitting(true);
     setError('');
     try {
@@ -59,31 +61,31 @@ const IncomeModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ on
       onDone();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Could not record the income');
+      setError(err.message || t('fin.in.failed'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Modal isOpen onClose={onClose} title="Record money in">
+    <Modal isOpen onClose={onClose} title={t('fin.in.record')}>
       {error && <div className="form-error-banner">{error}</div>}
       <form onSubmit={submit}>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="in-amount">Amount (ETB)</label>
+            <label className="form-label" htmlFor="in-amount">{t('orders.pay.amount', { currency: t('common.currency') })}</label>
             <input id="in-amount" className="form-input" inputMode="decimal" required placeholder="0.00" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="in-date">Date received</label>
+            <label className="form-label" htmlFor="in-date">{t('orders.pay.date')}</label>
             <input id="in-date" type="date" className="form-input" required value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
           </div>
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="in-account">Received into</label>
+            <label className="form-label" htmlFor="in-account">{t('orders.pay.into')}</label>
             <select id="in-account" className="form-select" required value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              <option value="">Choose account</option>
+              <option value="">{t('orders.pay.chooseAccountOption')}</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -92,7 +94,7 @@ const IncomeModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ on
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="in-method">Payment method</label>
+            <label className="form-label" htmlFor="in-method">{t('orders.pay.method')}</label>
             <select id="in-method" className="form-select" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
               {Object.entries(financeApi.PAYMENT_METHOD_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -104,7 +106,7 @@ const IncomeModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ on
         </div>
         <div className="form-row">
           <div className="form-group">
-            <label className="form-label" htmlFor="in-customer">Customer (optional)</label>
+            <label className="form-label" htmlFor="in-customer">{t('fin.in.customer')}</label>
             <select
               id="in-customer"
               className="form-select"
@@ -114,7 +116,7 @@ const IncomeModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ on
                 setOrderId('');
               }}
             >
-              <option value="">None</option>
+              <option value="">{t('common.none')}</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -123,28 +125,28 @@ const IncomeModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ on
             </select>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="in-order">Order (optional)</label>
+            <label className="form-label" htmlFor="in-order">{t('fin.in.order')}</label>
             <select id="in-order" className="form-select" value={orderId} disabled={!customerId} onChange={(e) => setOrderId(e.target.value)}>
-              <option value="">None</option>
+              <option value="">{t('common.none')}</option>
               {(customerOrders?.items || []).map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.requestedDeliveryDate} · {o.status} · {o.id.slice(0, 8)}
+                  {o.requestedDeliveryDate} · {statusLabel(o.status)} · {o.id.slice(0, 8)}
                 </option>
               ))}
             </select>
           </div>
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="in-desc">Note (optional)</label>
+          <label className="form-label" htmlFor="in-desc">{t('orders.pay.note')}</label>
           <input id="in-desc" className="form-input" value={description} onChange={(e) => setDescription(e.target.value)} />
         </div>
         <ReceiptPicker receiptIds={receiptIds} onChange={setReceiptIds} />
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Recording...' : 'Record money in'}
+            {submitting ? t('orders.pay.recording') : t('fin.in.record')}
           </button>
         </div>
       </form>
@@ -168,7 +170,7 @@ export const MoneyInPage: React.FC = () => {
 
   const done = (title: string) => () => {
     invalidateAfter(queryClient, 'finance');
-    setToast({ id: Date.now().toString(), type: 'success', title, message: 'Saved.' });
+    setToast({ id: Date.now().toString(), type: 'success', title, message: t('fin.savedMessage') });
   };
   const canReverse = (e: FinanceEntry) =>
     can('approveFinance') && e.status === 'posted' && !e.reversalOfId && !e.reversedById && (user?.role === 'owner' || e.createdBy !== user?.id);
@@ -178,23 +180,23 @@ export const MoneyInPage: React.FC = () => {
       <div className="page-header">
         <div>
           <h1 className="page-title">
-            <ArrowDownCircle size={24} color="#34d399" /> Money In
+            <ArrowDownCircle size={24} color="#34d399" /> {t('fin.in.title')}
           </h1>
-          <p className="page-subtitle">Payments received from customers and other income.</p>
+          <p className="page-subtitle">{t('fin.in.subtitle')}</p>
         </div>
         {can('addMoney') && (
           <div className="page-actions">
             <button className="btn btn-primary" onClick={() => setAdding(true)}>
-              <Plus size={16} /> Record money in
+              <Plus size={16} /> {t('fin.in.record')}
             </button>
           </div>
         )}
       </div>
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {isLoading ? (
-          <div className="empty-state">Loading...</div>
+          <div className="empty-state">{t('common.loading')}</div>
         ) : !data || data.items.length === 0 ? (
-          <div className="empty-state">No money in recorded yet.</div>
+          <div className="empty-state">{t('fin.in.none')}</div>
         ) : (
           <EntryTable
             entries={data.items}
@@ -202,7 +204,7 @@ export const MoneyInPage: React.FC = () => {
             actions={(e) =>
               canReverse(e) && (
                 <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => setReversing(e)}>
-                  <Undo2 size={14} /> Reverse
+                  <Undo2 size={14} /> {t('fin.reverse')}
                 </button>
               )
             }
@@ -210,8 +212,8 @@ export const MoneyInPage: React.FC = () => {
         )}
         <Pagination page={page} total={data?.total || 0} onPageChange={setPage} />
       </div>
-      {adding && <IncomeModal onClose={() => setAdding(false)} onDone={done('Money in recorded')} />}
-      {reversing && <ReverseEntryModal entry={reversing} onClose={() => setReversing(null)} onDone={done('Reversal posted')} />}
+      {adding && <IncomeModal onClose={() => setAdding(false)} onDone={done(t('fin.in.recorded'))} />}
+      {reversing && <ReverseEntryModal entry={reversing} onClose={() => setReversing(null)} onDone={done(t('fin.reversalPosted'))} />}
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { isStaleChunkError, reportClientError } from '../../api/errors';
+import { t } from '../../i18n';
 
 interface Props {
   children: React.ReactNode;
@@ -55,17 +56,15 @@ export class ErrorBoundary extends React.Component<Props, State> {
         style={{ padding: '2rem', margin: this.props.fullPage ? '10vh auto' : '0', maxWidth: '560px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'center' }}
       >
         <AlertTriangle size={36} color="#fbbf24" />
-        <h1 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>{stale ? 'A new version is available' : 'Something went wrong on this screen'}</h1>
+        <h1 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>{stale ? t('error.newVersionTitle') : t('error.screenTitle')}</h1>
         <p className="form-hint" style={{ margin: 0 }}>
-          {stale
-            ? 'The app was updated while this page was open. Reload to continue.'
-            : 'Nothing you entered before this point is lost. The problem has been reported. Try again, or go back to the dashboard.'}
+          {stale ? t('error.newVersionBody') : t('error.screenBody')}
         </p>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
           <button className="btn btn-primary" onClick={() => (stale ? window.location.reload() : this.setState({ error: null }))}>
-            <RefreshCw size={16} /> {stale ? 'Reload' : 'Try again'}
+            <RefreshCw size={16} /> {stale ? t('error.reload') : t('error.tryAgain')}
           </button>
-          <a className="btn btn-secondary" href="/">Go to the dashboard</a>
+          <a className="btn btn-secondary" href="/">{t('error.toDashboard')}</a>
         </div>
       </div>
     );

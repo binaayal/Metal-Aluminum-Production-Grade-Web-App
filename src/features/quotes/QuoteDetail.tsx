@@ -12,6 +12,8 @@ import { invalidateAfter } from '../../api/invalidation';
 import * as quotesApi from '../../api/quotes';
 import { QUOTE_BADGE, type Quote } from '../../api/quotes';
 import { QuoteFormModal } from './QuoteFormModal';
+import { t } from '../../i18n';
+import { statusLabel } from '../../i18n/labels';
 
 const AcceptModal: React.FC<{ quote: Quote; onClose: () => void; onAccepted: (orderId: string) => void }> = ({ quote, onClose, onAccepted }) => {
   const [date, setDate] = useState(localDate(14));
@@ -29,20 +31,20 @@ const AcceptModal: React.FC<{ quote: Quote; onClose: () => void; onAccepted: (or
     }
   };
   return (
-    <Modal isOpen onClose={onClose} title={`Customer accepted ${quote.ref}`}>
+    <Modal isOpen onClose={onClose} title={t('quotes.accept.title', { ref: quote.ref })}>
       {error && <div className="form-error-banner">{error}</div>}
       <form onSubmit={submit}>
         <p className="form-hint" style={{ marginBottom: '1rem' }}>
-          This creates an order for {quote.customerName} with the quoted lines and prices ({formatETB(quote.totals.total ?? 0)} incl. VAT).
-          {quote.depositPercent > 0 && ` A ${quote.depositPercent}% deposit (${formatETB(quote.totals.depositRequired ?? 0)}) is due before production starts.`}
+          {t('quotes.accept.creates', { customer: quote.customerName, total: formatETB(quote.totals.total ?? 0) })}
+          {quote.depositPercent > 0 && t('quotes.accept.deposit', { percent: quote.depositPercent, amount: formatETB(quote.totals.depositRequired ?? 0) })}
         </p>
         <div className="form-group">
-          <label className="form-label" htmlFor="accept-delivery">Requested delivery date</label>
+          <label className="form-label" htmlFor="accept-delivery">{t('quotes.accept.delivery')}</label>
           <input id="accept-delivery" type="date" className="form-input" min={localDate(0)} value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
         <div className="form-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Creating order…' : 'Create order'}</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('quotes.accept.creating') : t('quotes.accept.submit')}</button>
         </div>
       </form>
     </Modal>
@@ -59,8 +61,8 @@ export const QuoteDetail: React.FC = () => {
   const [accepting, setAccepting] = useState(false);
   const { data: quote, isLoading, error } = useQuery({ queryKey: ['quote', quoteId], queryFn: () => quotesApi.getQuote(quoteId!), enabled: !!quoteId });
 
-  if (isLoading) return <div className="empty-state">Loading…</div>;
-  if (error || !quote) return <div className="empty-state">Quote not found. <Link to="/quotes">Back to quotes</Link></div>;
+  if (isLoading) return <div className="empty-state">{t('common.loading')}</div>;
+  if (error || !quote) return <div className="empty-state">{t('quotes.detail.notFound')} <Link to="/quotes">{t('quotes.detail.back')}</Link></div>;
 
   const canEdit = can('manageOperations');
   const open = quote.effectiveStatus === 'draft' || quote.effectiveStatus === 'sent';
@@ -70,7 +72,7 @@ export const QuoteDetail: React.FC = () => {
       invalidateAfter(queryClient, 'order');
       setToast({ id: Date.now().toString(), type: 'success', title, message: quote.ref });
     } catch (err: any) {
-      setToast({ id: Date.now().toString(), type: 'error', title: 'Not saved', message: err.message });
+      setToast({ id: Date.now().toString(), type: 'error', title: t('common.notSaved'), message: err.message });
     }
   };
 
@@ -78,74 +80,74 @@ export const QuoteDetail: React.FC = () => {
     <div className="page">
       <div className="page-header no-print">
         <div>
-          <Link to="/quotes" className="btn btn-ghost" style={{ padding: '0.25rem 0.5rem', marginBottom: '0.5rem' }}><ArrowLeft size={14} /> Quotes</Link>
+          <Link to="/quotes" className="btn btn-ghost" style={{ padding: '0.25rem 0.5rem', marginBottom: '0.5rem' }}><ArrowLeft size={14} /> {t('quotes.title')}</Link>
           <h1 className="page-title">
-            {quote.ref} <span className={`badge ${QUOTE_BADGE[quote.effectiveStatus]}`}>{quote.effectiveStatus}</span>
+            {quote.ref} <span className={`badge ${QUOTE_BADGE[quote.effectiveStatus]}`}>{statusLabel(quote.effectiveStatus)}</span>
           </h1>
           <p className="page-subtitle">
-            Created by {quote.createdByName} on {quote.createdAt.slice(0, 10)}
-            {quote.sentAt && ` · sent ${quote.sentAt.slice(0, 10)}`}
-            {quote.decidedAt && ` · ${quote.status} ${quote.decidedAt.slice(0, 10)} by ${quote.decidedByName}`}
+            {t('quotes.detail.createdBy', { name: quote.createdByName, date: quote.createdAt.slice(0, 10) })}
+            {quote.sentAt && t('quotes.detail.sent', { date: quote.sentAt.slice(0, 10) })}
+            {quote.decidedAt && t('quotes.detail.decided', { status: statusLabel(quote.status), date: quote.decidedAt.slice(0, 10), name: quote.decidedByName ?? '' })}
           </p>
         </div>
         <div className="page-actions">
-          <button className="btn btn-secondary" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
+          <button className="btn btn-secondary" onClick={() => window.print()}><Printer size={16} /> {t('quotes.detail.print')}</button>
           {canEdit && quote.effectiveStatus === 'draft' && (
             <>
-              <button className="btn btn-secondary" onClick={() => setEditing(true)}><Pencil size={16} /> Edit</button>
-              <button className="btn btn-secondary" onClick={run('Marked as sent', () => quotesApi.sendQuote(quote.id))}><Send size={16} /> Mark sent</button>
+              <button className="btn btn-secondary" onClick={() => setEditing(true)}><Pencil size={16} /> {t('common.edit')}</button>
+              <button className="btn btn-secondary" onClick={run(t('quotes.detail.markedSent'), () => quotesApi.sendQuote(quote.id))}><Send size={16} /> {t('quotes.detail.markSent')}</button>
             </>
           )}
           {canEdit && open && (
             <>
-              <button className="btn btn-primary" onClick={() => setAccepting(true)}><Check size={16} /> Accepted</button>
-              <button className="btn btn-ghost" onClick={run('Quote rejected', () => quotesApi.rejectQuote(quote.id))}><X size={16} /> Rejected</button>
+              <button className="btn btn-primary" onClick={() => setAccepting(true)}><Check size={16} /> {t('quotes.detail.accepted')}</button>
+              <button className="btn btn-ghost" onClick={run(t('quotes.detail.rejectedToast'), () => quotesApi.rejectQuote(quote.id))}><X size={16} /> {t('quotes.detail.rejected')}</button>
             </>
           )}
           {canEdit && quote.effectiveStatus === 'expired' && (
-            <button className="btn btn-ghost" onClick={run('Quote rejected', () => quotesApi.rejectQuote(quote.id))}><X size={16} /> Close as rejected</button>
+            <button className="btn btn-ghost" onClick={run(t('quotes.detail.rejectedToast'), () => quotesApi.rejectQuote(quote.id))}><X size={16} /> {t('quotes.detail.closeRejected')}</button>
           )}
-          {quote.orderId && <Link className="btn btn-primary" to={`/orders/${quote.orderId}`}>Open order</Link>}
+          {quote.orderId && <Link className="btn btn-primary" to={`/orders/${quote.orderId}`}>{t('quotes.detail.openOrder')}</Link>}
         </div>
       </div>
 
       {quote.effectiveStatus === 'expired' && (
-        <div className="form-error-banner no-print">This quote expired on {quote.validUntil}. Prices may have changed: create a new quote to continue.</div>
+        <div className="form-error-banner no-print">{t('quotes.detail.expired', { date: quote.validUntil })}</div>
       )}
 
       {/* The document the customer receives; printing shows only this */}
       <div className="glass-panel print-doc" style={{ padding: '2rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
           <div>
-            <div style={{ fontWeight: 800, fontSize: '1.25rem', letterSpacing: '-0.01em' }}>METAL &amp; ALUMINUM WORKS</div>
-            <div className="form-hint">Quotation</div>
+            <div style={{ fontWeight: 800, fontSize: '1.25rem', letterSpacing: '-0.01em' }}>{t('shell.brand')}</div>
+            <div className="form-hint">{t('quotes.doc.quotation')}</div>
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontWeight: 800, fontSize: '1.25rem' }}>{quote.ref}</div>
-            <div className="form-hint">Date: {(quote.sentAt ?? quote.createdAt).slice(0, 10)}</div>
-            <div className="form-hint">Valid until: {quote.validUntil}</div>
+            <div className="form-hint">{t('quotes.doc.date', { date: (quote.sentAt ?? quote.createdAt).slice(0, 10) })}</div>
+            <div className="form-hint">{t('quotes.doc.validUntil', { date: quote.validUntil })}</div>
           </div>
         </div>
 
         <div style={{ marginBottom: '1.5rem' }}>
-          <div className="form-hint">Prepared for</div>
+          <div className="form-hint">{t('quotes.doc.preparedFor')}</div>
           <div style={{ fontWeight: 700, fontSize: '1.0625rem' }}>{quote.customerName}</div>
         </div>
 
         <div className="data-table-container">
           <table className="data-table responsive-table">
             <thead>
-              <tr><th>#</th><th>Product</th><th>Specification</th><th style={{ textAlign: 'right' }}>Qty</th><th style={{ textAlign: 'right' }}>Unit price</th><th style={{ textAlign: 'right' }}>Amount</th></tr>
+              <tr><th>#</th><th>{t('common.product')}</th><th>{t('quotes.doc.specification')}</th><th style={{ textAlign: 'right' }}>{t('common.qty')}</th><th style={{ textAlign: 'right' }}>{t('common.unitPrice')}</th><th style={{ textAlign: 'right' }}>{t('common.amount')}</th></tr>
             </thead>
             <tbody>
               {quote.lines.map((l, i) => (
                 <tr key={l.id}>
                   <td data-label="#">{i + 1}</td>
-                  <td data-label="Product" style={{ fontWeight: 600 }}>{l.finishedGoodName}</td>
-                  <td data-label="Specification">{l.specNotes ?? '—'}</td>
-                  <td data-label="Qty" style={{ textAlign: 'right' }}>{l.quantity}</td>
-                  <td data-label="Unit price" style={{ textAlign: 'right' }} className="money">{formatETB(l.unitPrice)}</td>
-                  <td data-label="Amount" style={{ textAlign: 'right', fontWeight: 600 }} className="money">{formatETB(l.lineTotal)}</td>
+                  <td data-label={t('common.product')} style={{ fontWeight: 600 }}>{l.finishedGoodName}</td>
+                  <td data-label={t('quotes.doc.specification')}>{l.specNotes ?? '—'}</td>
+                  <td data-label={t('common.qty')} style={{ textAlign: 'right' }}>{l.quantity}</td>
+                  <td data-label={t('common.unitPrice')} style={{ textAlign: 'right' }} className="money">{formatETB(l.unitPrice)}</td>
+                  <td data-label={t('common.amount')} style={{ textAlign: 'right', fontWeight: 600 }} className="money">{formatETB(l.lineTotal)}</td>
                 </tr>
               ))}
             </tbody>
@@ -157,11 +159,11 @@ export const QuoteDetail: React.FC = () => {
         </div>
 
         <div style={{ marginTop: '1.5rem', fontSize: '0.875rem', display: 'grid', gap: '0.375rem' }}>
-          <div>Prices are in Ethiopian birr and exclude VAT; VAT is shown separately.</div>
+          <div>{t('quotes.doc.pricesNote')}</div>
           {quote.depositPercent > 0 && (
-            <div>A deposit of {quote.depositPercent}% ({formatETB(quote.totals.depositRequired ?? 0)}) is required before production starts. The balance is due on delivery.</div>
+            <div>{t('quotes.doc.depositNote', { percent: quote.depositPercent, amount: formatETB(quote.totals.depositRequired ?? 0) })}</div>
           )}
-          <div>This quotation is valid until {quote.validUntil}.</div>
+          <div>{t('quotes.doc.validNote', { date: quote.validUntil })}</div>
           {quote.notes && <div style={{ whiteSpace: 'pre-wrap', marginTop: '0.5rem' }}>{quote.notes}</div>}
         </div>
       </div>
@@ -173,7 +175,7 @@ export const QuoteDetail: React.FC = () => {
           onClose={() => setAccepting(false)}
           onAccepted={(orderId) => {
             invalidateAfter(queryClient, 'order');
-            setToast({ id: Date.now().toString(), type: 'success', title: 'Order created', message: `From ${quote.ref}` });
+            setToast({ id: Date.now().toString(), type: 'success', title: t('quotes.orderCreated'), message: t('quotes.orderFrom', { ref: quote.ref }) });
             navigate(`/orders/${orderId}`);
           }}
         />

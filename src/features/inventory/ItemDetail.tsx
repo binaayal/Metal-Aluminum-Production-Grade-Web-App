@@ -9,6 +9,8 @@ import { ToastMessage } from '../../components/common/Toast';
 import { MovementFormModal } from './MovementFormModal';
 import { ItemCostPanel } from '../costing/CostPanels';
 import { ReservationsPanel } from './ReservationsPanel';
+import { t } from '../../i18n';
+import { ITEM_TYPE_LABELS, MOVEMENT_LABELS } from '../../i18n/labels';
 
 export const ItemDetail: React.FC = () => {
   const { itemId } = useParams<{ itemId: string }>();
@@ -33,15 +35,15 @@ export const ItemDetail: React.FC = () => {
   });
 
   if (itemLoading) {
-    return <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading item details...</div>;
+    return <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('inventory.detail.loading')}</div>;
   }
 
   if (!item) {
     return (
       <div style={{ padding: '2rem', textAlign: 'center' }}>
-        <h2 style={{ color: 'var(--accent-rose)' }}>Item Not Found</h2>
+        <h2 style={{ color: 'var(--accent-rose)' }}>{t('inventory.detail.notFound')}</h2>
         <Link to="/inventory" className="btn btn-secondary" style={{ marginTop: '1rem' }}>
-          Back to Inventory Catalog
+          {t('inventory.detail.backToCatalog')}
         </Link>
       </div>
     );
@@ -55,9 +57,9 @@ export const ItemDetail: React.FC = () => {
       {/* Top Navigation Bar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <button onClick={() => navigate('/inventory')} className="btn btn-ghost" style={{ gap: '0.375rem' }}>
-          <ArrowLeft size={16} /> Back to Catalog
+          <ArrowLeft size={16} /> {t('inventory.detail.back')}
         </button>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--text-dim)' }}>ID: {item.id}</span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--text-dim)' }}>{t('inventory.detail.id', { id: item.id })}</span>
       </div>
 
       {/* Main Item Card */}
@@ -76,13 +78,13 @@ export const ItemDetail: React.FC = () => {
                   fontWeight: 600
                 }}
               >
-                {item.itemType.replace('_', ' ').toUpperCase()}
+                {ITEM_TYPE_LABELS[item.itemType]}
               </span>
             </div>
 
             <div style={{ display: 'flex', gap: '2rem', marginTop: '1rem', flexWrap: 'wrap' }}>
               <div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Derived Current Stock</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>{t('inventory.detail.stock')}</div>
                 <div style={{ fontSize: '1.75rem', fontWeight: 800, color: isLow ? '#f87171' : '#34d399' }}>
                   {item.currentStock} <span style={{ fontSize: '1rem', fontWeight: 500 }}>{item.unitOfMeasure}</span>
                 </div>
@@ -91,13 +93,13 @@ export const ItemDetail: React.FC = () => {
               {(item.reservedStock ?? 0) > 0 && (
                 <>
                   <div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Reserved</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>{t('inventory.detail.reserved')}</div>
                     <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#c084fc' }}>
                       {item.reservedStock} <span style={{ fontSize: '1rem', fontWeight: 500 }}>{item.unitOfMeasure}</span>
                     </div>
                   </div>
                   <div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Available</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>{t('inventory.detail.available')}</div>
                     <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-main)' }}>
                       {item.availableStock} <span style={{ fontSize: '1rem', fontWeight: 500 }}>{item.unitOfMeasure}</span>
                     </div>
@@ -106,7 +108,7 @@ export const ItemDetail: React.FC = () => {
               )}
 
               <div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Low Stock Threshold</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>{t('inventory.detail.threshold')}</div>
                 <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-main)' }}>
                   {item.lowStockThreshold} <span style={{ fontSize: '1rem', fontWeight: 500 }}>{item.unitOfMeasure}</span>
                 </div>
@@ -116,7 +118,7 @@ export const ItemDetail: React.FC = () => {
 
           {can('logProduction') && (
             <button onClick={() => setIsMovementModalOpen(true)} className="btn btn-primary">
-              <Plus size={16} /> Record Movement for this Item
+              <Plus size={16} /> {t('inventory.detail.recordMovement')}
             </button>
           )}
         </div>
@@ -124,7 +126,7 @@ export const ItemDetail: React.FC = () => {
         {isLow && (
           <div style={{ marginTop: '1.25rem', padding: '0.75rem 1rem', backgroundColor: 'rgba(244, 63, 94, 0.15)', border: '1px solid rgba(244, 63, 94, 0.3)', borderRadius: 'var(--radius-md)', color: '#f87171', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem' }}>
             <AlertTriangle size={18} />
-            <strong>Low Stock Alert:</strong> Stock ({item.currentStock}) is at or below the reorder threshold ({item.lowStockThreshold}).
+            <strong>{t('inventory.detail.lowAlert')}</strong> {t('inventory.detail.lowAlertText', { stock: item.currentStock, threshold: item.lowStockThreshold })}
           </div>
         )}
       </div>
@@ -136,24 +138,24 @@ export const ItemDetail: React.FC = () => {
       {/* Movement Audit Trail Table */}
       <div className="glass-panel" style={{ padding: '1.5rem' }}>
         <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <Boxes size={18} color="#38bdf8" /> Immutable Stock Movement Audit Trail
+          <Boxes size={18} color="#38bdf8" /> {t('inventory.detail.trail')}
         </h2>
 
         {movementsLoading ? (
-          <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>Loading movement logs...</div>
+          <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('inventory.detail.loadingMovements')}</div>
         ) : movements.length === 0 ? (
-          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>No movements logged yet for this item.</div>
+          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('inventory.detail.noMovements')}</div>
         ) : (
           <div className="data-table-container">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Timestamp</th>
-                  <th>Recorded By</th>
-                  <th>Action Type</th>
-                  <th>Quantity Delta</th>
-                  <th>Reference</th>
-                  <th>Notes</th>
+                  <th>{t('inventory.detail.col.time')}</th>
+                  <th>{t('inventory.detail.col.by')}</th>
+                  <th>{t('inventory.detail.col.type')}</th>
+                  <th>{t('inventory.detail.col.delta')}</th>
+                  <th>{t('common.reference')}</th>
+                  <th>{t('common.notes')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -185,14 +187,14 @@ export const ItemDetail: React.FC = () => {
                                 : '#38bdf8'
                           }}
                         >
-                          {m.movementType}
+                          {MOVEMENT_LABELS[m.movementType]}
                         </span>
                       </td>
                       <td style={{ fontWeight: 700, color: isPositive ? '#34d399' : '#f87171' }}>
                         {isPositive ? `+${m.quantity}` : m.quantity} {item.unitOfMeasure}
                       </td>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem' }}>
-                        {m.referenceType ? `${m.referenceType}:${m.referenceId || ''}` : 'manual'}
+                        {m.referenceType ? `${m.referenceType}:${m.referenceId || ''}` : t('inventory.detail.manual')}
                       </td>
                       <td style={{ color: 'var(--text-muted)' }}>{m.notes || '—'}</td>
                     </tr>
@@ -215,8 +217,8 @@ export const ItemDetail: React.FC = () => {
             setToast({
               id: Date.now().toString(),
               type: 'success',
-              title: 'Movement Recorded',
-              message: 'Stock updated and audit trail entry saved.'
+              title: t('inventory.movementRecorded'),
+              message: t('inventory.movementSavedMessage')
             });
           }}
         />
