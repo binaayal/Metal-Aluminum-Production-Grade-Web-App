@@ -1,3 +1,4 @@
+import type { Totals } from './pricing';
 import { apiGet, apiPatch, apiPost, apiPut, pageParams } from './client';
 
 // All amounts are integer santim (see ./money.ts for formatting and parsing).
@@ -31,6 +32,7 @@ export interface FinanceEntry {
   customerId: string | null;
   customerName: string | null;
   orderId: string | null;
+  paymentPurpose: PaymentPurpose | null;
   categoryId: string | null;
   categoryName: string | null;
   subcategoryId: string | null;
@@ -121,10 +123,27 @@ export const createIncome = (input: {
   paymentMethod: PaymentMethod;
   customerId?: string;
   orderId?: string;
+  paymentPurpose?: PaymentPurpose; // order payments; default deposit until covered, then balance
   description?: string;
   receiptIds?: string[];
   idempotencyKey: string;
 }) => apiPost<FinanceEntry>('/api/finance/income', input);
+
+export type PaymentPurpose = 'deposit' | 'balance' | 'other';
+
+export interface OrderPayments {
+  orderId: string;
+  status: string;
+  pricing: Totals;
+  paid: number;
+  outstanding: number | null; // negative = customer in credit
+  depositRequired: number | null;
+  depositOutstanding: number | null;
+  depositCovered: boolean;
+  payments: FinanceEntry[];
+}
+
+export const getOrderPayments = (orderId: string) => apiGet<OrderPayments>(`/api/finance/orders/${orderId}/payments`);
 
 export const createExpense = (input: {
   amount: number;

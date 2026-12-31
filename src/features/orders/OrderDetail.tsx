@@ -7,6 +7,7 @@ import { formatETB, formatSantim, parseETB } from '../../api/money';
 import { bpToPercentText, documentTotals, percentTextToBp } from '../../api/pricing';
 import { PricingSummary } from '../../components/common/PricingSummary';
 import { Modal } from '../../components/common/Modal';
+import { OrderPayments } from './OrderPayments';
 import * as productionApi from '../../api/production';
 import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
@@ -145,7 +146,7 @@ export const OrderDetail: React.FC = () => {
       setToast({
         id: Date.now().toString(),
         type: 'error',
-        title: 'Conflict Error',
+        title: err.statusCode === 409 ? 'Changed by someone else' : 'Status not changed',
         message: err.message || 'Failed to update order status.'
       });
       // Someone else changed it — load the latest version so a retry can succeed
@@ -329,6 +330,8 @@ export const OrderDetail: React.FC = () => {
           </div>
         )}
       </div>
+
+      <OrderPayments order={order} setToast={setToast} />
 
       {/* Linked Production Jobs (FR-4.3) */}
       <div className="glass-panel" style={{ padding: '1.5rem' }}>

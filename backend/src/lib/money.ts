@@ -41,3 +41,7 @@ export const fromDbDate = (d: Date): string => d.toISOString().slice(0, 10);
 
 /** Client-generated key that makes a submission safe to retry (double click, dropped connection). */
 export const idempotencyKey = z.string().min(8, 'Missing idempotency key').max(64);
+
+/** 1234567 → "ETB 12,345.67", for messages written by the server. */
+export const formatETB = (santim: number): string =>
+  `ETB ${(santim / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

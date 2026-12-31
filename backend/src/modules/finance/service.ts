@@ -182,6 +182,7 @@ export async function reverseEntry(
       paymentMethod: original.paymentMethod,
       customerId: original.customerId,
       orderId: original.orderId,
+      paymentPurpose: original.paymentPurpose,
       categoryId: original.categoryId,
       subcategoryId: original.subcategoryId,
       supplierId: original.supplierId,
@@ -238,6 +239,7 @@ export async function createIncome(
     paymentMethod: EntryResponse['paymentMethod'] & string;
     customerId?: string;
     orderId?: string;
+    paymentPurpose?: 'deposit' | 'balance' | 'other';
     description?: string;
     receiptIds?: string[];
     idempotencyKey: string;
@@ -246,6 +248,7 @@ export async function createIncome(
 ): Promise<Created<EntryResponse>> {
   // Customer and order belong to the Orders module: validate through its interface
   let customerId = data.customerId ?? null;
+  let paymentPurpose = data.paymentPurpose ?? null;
   if (data.orderId) {
     const order = await orders.getOrder(data.orderId).catch(() => null);
     if (!order) throw new ValidationError('Order not found.', { orderId: 'Unknown order' });
@@ -253,6 +256,14 @@ export async function createIncome(
       throw new ValidationError('That order belongs to a different customer.', { orderId: 'Different customer' });
     }
     customerId = order.customerId;
+    // Descriptive label only (balances never depend on it): a deposit until the
+    // required deposit is covered, the balance after that
+    if (!paymentPurpose) {
+      const required = order.pricing.depositRequired ?? 0;
+      paymentPurpose = required > 0 && (await repo.orderPaidTotal(order.id)) < required ? 'deposit' : 'balance';
+    }
+  } else if (paymentPurpose) {
+    throw new ValidationError('Only a payment against an order can be a deposit or balance.', { paymentPurpose: 'Choose an order' });
   } else if (customerId && !(await orders.getCustomer(customerId).catch(() => null))) {
     throw new ValidationError('Customer not found.', { customerId: 'Unknown customer' });
   }
@@ -269,6 +280,7 @@ export async function createIncome(
       paymentMethod: data.paymentMethod,
       customerId,
       orderId: data.orderId ?? null,
+      paymentPurpose,
       description: data.description?.trim() || null,
       idempotencyKey: data.idempotencyKey,
       createdBy: actor.id,
@@ -1056,4 +1068,28 @@ export function monthlyReportCsv(r: Awaited<ReturnType<typeof monthlyReport>>): 
     ['Account', 'Opening', 'Money in', 'Money out', 'Transfers in', 'Transfers out', 'Closing'],
     ...r.accounts.map((a) => [a.name, etb(a.opening + a.openedInPeriod), etb(a.moneyIn), etb(a.moneyOut), etb(a.transfersIn), etb(a.transfersOut), etb(a.closing)]),
   ]);
+}
+
+// ── Order payments (Phase 2: deposit → balance) ─────────
+
+/** Net money received against an order. Used by Orders for the deposit gate. */
+export const orderPaidTotal = (orderId: string) => repo.orderPaidTotal(orderId);
+
+/** What an order costs, what's been paid, and whether the deposit is covered. */
+export async function orderPayments(orderId: string) {
+  const order = await orders.getOrder(orderId);
+  const [paid, payments] = await Promise.all([repo.orderPaidTotal(orderId), repo.orderPaymentEntries(orderId)]);
+  const { total, depositRequired } = order.pricing;
+  const owed = order.status === 'Cancelled' ? 0 : total;
+  return {
+    orderId,
+    status: order.status,
+    pricing: order.pricing,
+    paid,
+    outstanding: owed === null ? null : owed - paid, // negative = customer is in credit
+    depositRequired,
+    depositOutstanding: depositRequired === null ? null : Math.max(0, depositRequired - paid),
+    depositCovered: depositRequired !== null && paid >= depositRequired,
+    payments,
+  };
 }

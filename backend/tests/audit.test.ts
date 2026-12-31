@@ -18,7 +18,7 @@ afterAll(async () => {
 });
 
 const newOrder = async () =>
-  (await owner.api('POST', '/api/orders', { customerId, requestedDeliveryDate: '2027-03-01', lineItems: [{ finishedGoodId: fgId, quantity: 1 }] })).body;
+  (await owner.api('POST', '/api/orders', { customerId, requestedDeliveryDate: '2027-03-01', lineItems: [{ finishedGoodId: fgId, quantity: 1 }], depositPercent: 0 })).body;
 const orderHistory = async (id: string) => (await owner.api('GET', `/api/orders/${id}`)).body.statusHistory;
 
 describe('order status audit trail (NFR-2.3)', () => {

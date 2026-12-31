@@ -55,6 +55,7 @@ const IncomeBody = z.object({
   paymentMethod: z.enum(['cash', 'bank_transfer', 'mobile_money', 'cheque', 'other']),
   customerId: z.string().uuid().optional(),
   orderId: z.string().uuid().optional(),
+  paymentPurpose: z.enum(['deposit', 'balance', 'other']).optional(), // default: deposit until covered, then balance
   description: z.string().max(1000).optional(),
   receiptIds,
   idempotencyKey,
@@ -319,6 +320,12 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
   });
 
   // ── What is owed (§1.5) ──
+  // Phase 2: an order's total, deposit, payments and what's still owed
+  app.get('/api/finance/orders/:id/payments', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return finance.orderPayments(idOf(request));
+  });
+
   app.get('/api/finance/owed/customers', async (request) => {
     requirePermission(request, 'viewFinance');
     return finance.customerBalances();

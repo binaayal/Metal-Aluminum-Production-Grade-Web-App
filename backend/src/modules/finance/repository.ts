@@ -109,6 +109,7 @@ function toEntryResponse(e: EntryRow): EntryResponse {
     customerId: e.customerId,
     customerName: e.customer?.name ?? null,
     orderId: e.orderId,
+    paymentPurpose: e.paymentPurpose,
     categoryId: e.categoryId,
     categoryName: e.category?.name ?? null,
     subcategoryId: e.subcategoryId,
@@ -588,6 +589,21 @@ export async function transfersBetween(from: string, to: string) {
     where: { kind: 'transfer', status: 'posted', businessDate: { gte: asDate(from), lte: asDate(to) } },
     include: entryInclude,
     orderBy: { businessDate: 'asc' },
+  });
+  return rows.map(toEntryResponse);
+}
+
+/** Money received against an order: posted income, net of reversals. */
+export async function orderPaidTotal(orderId: string, client: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
+  const r = await client.financeEntry.aggregate({ where: { orderId, kind: 'income', status: 'posted' }, _sum: { amount: true } });
+  return fromDb(r._sum.amount ?? 0n);
+}
+
+export async function orderPaymentEntries(orderId: string): Promise<EntryResponse[]> {
+  const rows = await prisma.financeEntry.findMany({
+    where: { orderId, kind: 'income', status: 'posted' },
+    include: entryInclude,
+    orderBy: [{ businessDate: 'asc' }, { createdAt: 'asc' }],
   });
   return rows.map(toEntryResponse);
 }

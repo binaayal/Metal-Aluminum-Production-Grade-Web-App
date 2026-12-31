@@ -2,6 +2,7 @@ import { NotFoundError, ConflictError, ValidationError } from '../../lib/errors.
 import * as repo from './repository.js';
 import { DEFAULT_DEPOSIT_PERCENT, DEFAULT_QUOTE_VALID_DAYS, DEFAULT_VAT_RATE_BP } from '../../lib/pricing.js';
 import { addDays, businessDay } from '../../lib/dates.js';
+import { formatETB } from '../../lib/money.js';
 import prisma, { Prisma } from '../../lib/prisma.js';
 import type { CustomerResponse, OrderResponse } from './types.js';
 
@@ -78,6 +79,10 @@ export async function updateOrderStatus(
     throw new NotFoundError('Order', orderId);
   }
 
+  if (data.status === 'In Production' && existing.status !== 'In Production') {
+    await requireDeposit(existing);
+  }
+
   const { version, ...updateData } = data;
   const result = await repo.updateOrder(orderId, updateData, version, actorId);
 
@@ -88,6 +93,27 @@ export async function updateOrderStatus(
   }
 
   return result;
+}
+
+/**
+ * Production starts only once the agreed deposit is in (0% waives it). Payments live
+ * in Finance; it's imported lazily because Finance already imports this module.
+ */
+async function requireDeposit(order: OrderResponse): Promise<void> {
+  const { depositPercent, depositRequired } = order.pricing;
+  if (depositPercent === 0 || depositRequired === 0) return;
+  if (depositRequired === null) {
+    throw new ValidationError(
+      `This order needs a ${depositPercent}% deposit before production, but it has no prices yet. Price the order, or set the deposit to 0%.`
+    );
+  }
+  const finance = await import('../finance/index.js');
+  const paid = await finance.orderPaidTotal(order.id);
+  if (paid < depositRequired) {
+    throw new ValidationError(
+      `The deposit isn't paid yet: ${formatETB(paid)} of ${formatETB(depositRequired)} received. Record the payment first, or lower the deposit.`
+    );
+  }
 }
 
 /**

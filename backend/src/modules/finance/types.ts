@@ -30,6 +30,7 @@ export interface EntryResponse {
   customerId: string | null;
   customerName: string | null;
   orderId: string | null;
+  paymentPurpose: 'deposit' | 'balance' | 'other' | null; // order payments only
   categoryId: string | null;
   categoryName: string | null;
   subcategoryId: string | null;
