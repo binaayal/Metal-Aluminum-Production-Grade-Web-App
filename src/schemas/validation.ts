@@ -33,6 +33,7 @@ export const MaterialConsumptionSchema = z.object({
 
 export const LogProductionRunSchema = z.object({
   quantityProduced: z.number({ invalid_type_error: 'Quantity produced is required' }).int().nonnegative('Quantity produced cannot be negative'),
+  quantityRejected: z.number().int().nonnegative().optional(),
   materialsConsumed: z.array(MaterialConsumptionSchema)
 });
 

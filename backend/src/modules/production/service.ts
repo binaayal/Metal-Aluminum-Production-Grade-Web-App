@@ -4,6 +4,7 @@ import * as repo from './repository.js';
 import { recordMovement, getItem } from '../inventory/index.js'; // Cross-module call through barrel
 import * as recipes from './recipes.js';
 import { Prisma } from '../../lib/prisma.js';
+import { scaledQuantity } from '../../lib/pricing.js';
 import type { JobResponse, ProductionRunResponse } from './types.js';
 
 // ── Public Interface (module-interfaces.md) ─────────────
@@ -25,7 +26,62 @@ export async function getJob(id: string): Promise<JobResponse> {
   if (!job) {
     throw new NotFoundError('Job', id);
   }
-  return job;
+  return withMaterialPlan(job);
+}
+
+/** Over or under the recipe by more than this share is flagged on the job. */
+export const VARIANCE_FLAG = 0.1;
+
+/** recipe quantity per unit (incl. scrap) × units, exact to 4 decimals */
+const timesUnits = (perUnit: number, units: number) => Number(scaledQuantity(perUnit) * BigInt(units)) / 10000;
+
+/**
+ * Planned against actual for a job: what the recipe version it follows says for the
+ * good units made so far, next to what the runs actually consumed. Rejected units
+ * used material too, so they show up as over-use, which is the point.
+ */
+async function withMaterialPlan(job: JobResponse): Promise<JobResponse> {
+  const runs = job.productionRuns ?? [];
+  const rejected = runs.reduce((s, r) => s + r.quantityRejected, 0);
+  const made = job.producedQuantity + rejected;
+  const result: JobResponse = { ...job, rejectedQuantity: rejected, scrapRate: made > 0 ? rejected / made : null, materialPlan: null };
+  if (!job.recipeId) return result;
+  const recipe = await recipes.findRecipe(prisma, job.recipeId);
+  if (!recipe) return result;
+  result.recipeLines = recipe.lines.map((l) => ({ materialId: l.materialId, materialName: l.materialName, unitOfMeasure: l.unitOfMeasure, quantityWithScrap: l.quantityWithScrap }));
+
+  // Actual use per material, exact
+  const actual = new Map<string, { name: string; unit: string; scaled: bigint }>();
+  for (const run of runs) {
+    for (const m of run.materialsConsumed) {
+      const a = actual.get(m.itemId) ?? { name: m.itemName, unit: m.unitOfMeasure, scaled: 0n };
+      a.scaled += scaledQuantity(m.quantityConsumed);
+      actual.set(m.itemId, a);
+    }
+  }
+  const row = (materialId: string, name: string, unit: string, perUnit: number) => {
+    const used = Number(actual.get(materialId)?.scaled ?? 0n) / 10000;
+    const plannedForMade = timesUnits(perUnit, job.producedQuantity);
+    const variance = Number(scaledQuantity(used) - scaledQuantity(plannedForMade)) / 10000;
+    const variancePercent = plannedForMade > 0 ? Math.round((variance / plannedForMade) * 1000) / 10 : null;
+    return {
+      materialId,
+      materialName: name,
+      unitOfMeasure: unit,
+      plannedPerUnit: perUnit,
+      plannedForTarget: timesUnits(perUnit, job.targetQuantity),
+      plannedForMade,
+      actual: used,
+      variance,
+      variancePercent,
+      flagged: variancePercent === null ? used > 0 : Math.abs(variance) > plannedForMade * VARIANCE_FLAG,
+    };
+  };
+  const planned = recipe.lines.map((l) => row(l.materialId, l.materialName, l.unitOfMeasure, l.quantityWithScrap));
+  // Materials used that the recipe doesn't list
+  const extra = [...actual.entries()].filter(([id]) => !recipe.lines.some((l) => l.materialId === id)).map(([id, a]) => row(id, a.name, a.unit, 0));
+  result.materialPlan = [...planned, ...extra];
+  return result;
 }
 
 /**
@@ -83,10 +139,15 @@ export async function logProductionRun(
   jobId: string,
   data: {
     quantityProduced: number;
+    quantityRejected?: number;
     materialsConsumed: Array<{ itemId: string; quantity: number }>;
   },
   loggedBy: string
 ): Promise<ProductionRunResponse> {
+  const ids = data.materialsConsumed.map((m) => m.itemId);
+  if (new Set(ids).size !== ids.length) {
+    throw new ValidationError('List each material once per run.', { materialsConsumed: 'Duplicate material' });
+  }
   // Execute everything inside a single transaction
   const result = await prisma.$transaction(async (tx) => {
     // Lock the job row so a concurrent status change can't interleave with this run
@@ -101,12 +162,20 @@ export async function logProductionRun(
       );
     }
 
-    // 1. Create production run + materials
+    // 1. Create production run + materials, each with what the job's recipe planned for
+    //    this run's good units (null when the job has no recipe; 0 when not in it)
+    const recipe = job.recipeId ? await recipes.findRecipe(tx, job.recipeId) : null;
+    const plannedFor = (itemId: string) => {
+      if (!recipe) return null;
+      const line = recipe.lines.find((l) => l.materialId === itemId);
+      return line ? timesUnits(line.quantityWithScrap, data.quantityProduced) : 0;
+    };
     const run = await repo.createProductionRun(tx, {
       jobId,
       loggedBy,
       quantityProduced: data.quantityProduced,
-      materialsConsumed: data.materialsConsumed,
+      quantityRejected: data.quantityRejected ?? 0,
+      materialsConsumed: data.materialsConsumed.map((m) => ({ ...m, plannedQuantity: plannedFor(m.itemId) })),
     });
 
     // 2. For each material consumed: call InventoryService.recordMovement

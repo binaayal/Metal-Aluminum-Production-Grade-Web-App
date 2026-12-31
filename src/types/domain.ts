@@ -22,6 +22,21 @@ export interface MaterialConsumedRecord {
   itemName?: string;
   unitOfMeasure?: string;
   quantityConsumed: number;
+  plannedQuantity?: number | null; // recipe amount for the run's good units; null = no recipe
+}
+
+/** One material on a job: the recipe's plan against what was actually used. */
+export interface MaterialPlanRow {
+  materialId: string;
+  materialName: string;
+  unitOfMeasure: string;
+  plannedPerUnit: number;
+  plannedForTarget: number;
+  plannedForMade: number;
+  actual: number;
+  variance: number;
+  variancePercent: number | null;
+  flagged: boolean;
 }
 
 export interface ProductionRun {
@@ -29,7 +44,8 @@ export interface ProductionRun {
   jobId: string;
   loggedBy: string;
   loggedByName?: string;
-  quantityProduced: number;
+  quantityProduced: number; // good units
+  quantityRejected?: number;
   runDate: string; // ISO String
   materialsConsumed: MaterialConsumedRecord[];
 }
@@ -48,6 +64,10 @@ export interface Job {
   finishedGoodName?: string | null;
   recipeId?: string | null; // the recipe version the job follows
   recipeVersion?: number | null;
+  rejectedQuantity?: number;
+  scrapRate?: number | null;
+  recipeLines?: Array<{ materialId: string; materialName: string; unitOfMeasure: string; quantityWithScrap: number }>;
+  materialPlan?: MaterialPlanRow[] | null;
   createdBy: string;
   createdByName?: string;
   completedAt?: string | null; // null = not completed, or completed before this was recorded

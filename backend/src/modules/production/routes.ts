@@ -21,10 +21,11 @@ const UpdateJobBody = z.object({
 });
 
 const LogRunBody = z.object({
-  quantityProduced: z.number().int().nonnegative(),
+  quantityProduced: z.number().int().nonnegative(), // good units
+  quantityRejected: z.number().int().nonnegative().optional(), // made but scrapped
   materialsConsumed: z.array(z.object({
     itemId: z.string().uuid(),
-    quantity: z.number().positive(),
+    quantity: z.number().positive().refine((q) => Math.round(q * 10000) / 10000 === q, 'Use at most 4 decimal places'),
   })),
 });
 

@@ -19,6 +19,11 @@ export interface JobResponse {
   updatedAt: string;
   productionRuns?: ProductionRunResponse[];
   statusHistory?: StatusEventResponse[];
+  // Detail only
+  rejectedQuantity?: number;
+  scrapRate?: number | null; // rejected ÷ (good + rejected), null before anything is made
+  recipeLines?: Array<{ materialId: string; materialName: string; unitOfMeasure: string; quantityWithScrap: number }>;
+  materialPlan?: MaterialPlanRow[] | null; // null when the job has no recipe
 }
 
 /**
@@ -39,7 +44,8 @@ export interface ProductionRunResponse {
   jobId: string;
   loggedBy: string;
   loggedByName: string;
-  quantityProduced: number;
+  quantityProduced: number; // good units, added to stock
+  quantityRejected: number; // made but scrapped
   runDate: string;
   materialsConsumed: MaterialConsumedResponse[];
 }
@@ -51,4 +57,19 @@ export interface MaterialConsumedResponse {
   itemName: string;
   unitOfMeasure: string;
   quantityConsumed: number;
+  plannedQuantity: number | null; // recipe amount for this run's good units; null = job has no recipe
+}
+
+/** One material on a job: the recipe's plan against what was actually used. */
+export interface MaterialPlanRow {
+  materialId: string;
+  materialName: string;
+  unitOfMeasure: string;
+  plannedPerUnit: number; // incl. scrap allowance; 0 = not in the recipe
+  plannedForTarget: number;
+  plannedForMade: number; // for the good units made so far
+  actual: number;
+  variance: number; // actual − plannedForMade
+  variancePercent: number | null; // null when nothing was planned
+  flagged: boolean; // more than 10% off, or used but not in the recipe
 }

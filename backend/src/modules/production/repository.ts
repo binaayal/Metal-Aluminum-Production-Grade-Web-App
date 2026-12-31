@@ -102,6 +102,7 @@ function buildJobResponse(job: any, producedQuantity: number, includeRuns = fals
       loggedBy: run.loggedBy,
       loggedByName: run.logger?.name || '',
       quantityProduced: run.quantityProduced,
+      quantityRejected: run.quantityRejected ?? 0,
       runDate: run.runDate.toISOString(),
       materialsConsumed: (run.materials || []).map((mat: any) => ({
         id: mat.id,
@@ -110,6 +111,7 @@ function buildJobResponse(job: any, producedQuantity: number, includeRuns = fals
         itemName: mat.item?.name || '',
         unitOfMeasure: mat.item?.unitOfMeasure || '',
         quantityConsumed: Number(mat.quantityConsumed),
+        plannedQuantity: mat.plannedQuantity === null || mat.plannedQuantity === undefined ? null : Number(mat.plannedQuantity),
       })),
     }));
   }
@@ -297,7 +299,8 @@ export async function createProductionRun(
     jobId: string;
     loggedBy: string;
     quantityProduced: number;
-    materialsConsumed: Array<{ itemId: string; quantity: number }>;
+    quantityRejected: number;
+    materialsConsumed: Array<{ itemId: string; quantity: number; plannedQuantity: number | null }>;
   }
 ): Promise<ProductionRunResponse> {
   // Create the production run
@@ -306,6 +309,7 @@ export async function createProductionRun(
       jobId: data.jobId,
       loggedBy: data.loggedBy,
       quantityProduced: data.quantityProduced,
+      quantityRejected: data.quantityRejected,
     },
     include: {
       logger: { select: { name: true } },
@@ -320,6 +324,7 @@ export async function createProductionRun(
         productionRunId: run.id,
         itemId: mat.itemId,
         quantityConsumed: mat.quantity,
+        plannedQuantity: mat.plannedQuantity === null ? null : new Prisma.Decimal(mat.plannedQuantity.toFixed(4)),
       },
       include: {
         item: { select: { name: true, unitOfMeasure: true } },
@@ -334,6 +339,7 @@ export async function createProductionRun(
     loggedBy: run.loggedBy,
     loggedByName: run.logger.name,
     quantityProduced: run.quantityProduced,
+    quantityRejected: run.quantityRejected,
     runDate: run.runDate.toISOString(),
     materialsConsumed: materials.map((mat) => ({
       id: mat.id,
@@ -342,6 +348,7 @@ export async function createProductionRun(
       itemName: mat.item.name,
       unitOfMeasure: mat.item.unitOfMeasure,
       quantityConsumed: Number(mat.quantityConsumed),
+      plannedQuantity: mat.plannedQuantity === null ? null : Number(mat.plannedQuantity),
     })),
   };
 }
@@ -353,14 +360,14 @@ export async function createProductionRun(
 export async function lockJob(
   tx: TxClient,
   id: string
-): Promise<{ id: string; status: string; finishedGoodId: string | null } | null> {
+): Promise<{ id: string; status: string; finishedGoodId: string | null; recipeId: string | null } | null> {
   // status is the DB label (e.g. 'In Progress'), not the Prisma enum key
-  const rows = await tx.$queryRaw<Array<{ id: string; status: string; finished_good_id: string | null }>>`
-    SELECT id, status::text AS status, finished_good_id
+  const rows = await tx.$queryRaw<Array<{ id: string; status: string; finished_good_id: string | null; recipe_id: string | null }>>`
+    SELECT id, status::text AS status, finished_good_id, recipe_id
     FROM production.jobs
     WHERE id = ${id}::uuid
     FOR NO KEY UPDATE
   `;
   if (rows.length === 0) return null;
-  return { id: rows[0].id, status: rows[0].status, finishedGoodId: rows[0].finished_good_id };
+  return { id: rows[0].id, status: rows[0].status, finishedGoodId: rows[0].finished_good_id, recipeId: rows[0].recipe_id };
 }

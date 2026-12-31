@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle, Clock, Hammer, AlertTriangle, Plus, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle, Clock, Hammer, ListChecks, Plus, XCircle } from 'lucide-react';
+import { formatQty } from '../../api/purchasing';
 import * as productionApi from '../../api/production';
 import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
@@ -187,6 +188,57 @@ export const JobDetail: React.FC = () => {
         </div>
       </div>
 
+      {/* Planned against actual (recipe jobs) */}
+      {(job.materialPlan || (job.rejectedQuantity ?? 0) > 0) && (
+        <div className="glass-panel" style={{ padding: '1.5rem' }}>
+          <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', margin: '0 0 1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <ListChecks size={18} color="#38bdf8" /> Planned against actual
+          </h2>
+          <div className="stat-strip" style={{ marginBottom: '1rem' }}>
+            <div className="stat-cell"><div className="form-hint">Good units</div><div style={{ fontWeight: 700, fontSize: '1.0625rem' }}>{job.producedQuantity} of {job.targetQuantity}</div></div>
+            <div className="stat-cell"><div className="form-hint">Rejected units</div><div style={{ fontWeight: 700, fontSize: '1.0625rem', color: job.rejectedQuantity ? '#f87171' : undefined }}>{job.rejectedQuantity ?? 0}</div></div>
+            <div className="stat-cell"><div className="form-hint">Scrap rate</div><div style={{ fontWeight: 700, fontSize: '1.0625rem' }}>{job.scrapRate == null ? '—' : `${(job.scrapRate * 100).toFixed(1)}%`}</div></div>
+          </div>
+          {job.materialPlan && job.materialPlan.length > 0 && (
+            <div className="data-table-container">
+              <table className="data-table responsive-table">
+                <thead>
+                  <tr>
+                    <th>Material</th>
+                    <th style={{ textAlign: 'right' }}>Per unit (incl. scrap)</th>
+                    <th style={{ textAlign: 'right' }}>Plan for target</th>
+                    <th style={{ textAlign: 'right' }}>Plan for good units made</th>
+                    <th style={{ textAlign: 'right' }}>Actually used</th>
+                    <th style={{ textAlign: 'right' }}>Difference</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {job.materialPlan.map((p) => (
+                    <tr key={p.materialId}>
+                      <td data-label="Material" style={{ fontWeight: 600 }}>
+                        {p.materialName}
+                        {p.plannedPerUnit === 0 && <div className="form-hint">not in the recipe</div>}
+                      </td>
+                      <td data-label="Per unit" style={{ textAlign: 'right' }}>{formatQty(p.plannedPerUnit)} {p.unitOfMeasure}</td>
+                      <td data-label="Plan for target" style={{ textAlign: 'right' }}>{formatQty(p.plannedForTarget)}</td>
+                      <td data-label="Plan for made" style={{ textAlign: 'right' }}>{formatQty(p.plannedForMade)}</td>
+                      <td data-label="Used" style={{ textAlign: 'right', fontWeight: 600 }}>{formatQty(p.actual)}</td>
+                      <td data-label="Difference" style={{ textAlign: 'right' }}>
+                        <span className={p.flagged ? 'badge badge-cancelled' : ''} style={p.flagged ? undefined : { color: 'var(--text-muted)' }}>
+                          {p.variance > 0 ? '+' : ''}{formatQty(p.variance)}
+                          {p.variancePercent !== null && ` (${p.variancePercent > 0 ? '+' : ''}${p.variancePercent}%)`}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {job.materialPlan && <p className="form-hint" style={{ marginTop: '0.75rem' }}>Highlighted: more than 10% off the recipe, or used but not in it. Rejected units count as over-use.</p>}
+        </div>
+      )}
+
       {/* Production Run Log History */}
       <div className="glass-panel" style={{ padding: '1.5rem' }}>
         <h2 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -212,8 +264,9 @@ export const JobDetail: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                   <div>
                     <span style={{ fontWeight: 700, fontSize: '0.875rem', color: '#38bdf8' }}>
-                      Session Output: +{run.quantityProduced} units
+                      +{run.quantityProduced} good
                     </span>
+                    {(run.quantityRejected ?? 0) > 0 && <span style={{ fontWeight: 700, fontSize: '0.875rem', color: '#f87171', marginLeft: '0.5rem' }}>{run.quantityRejected} rejected</span>}
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '1rem' }}>
                       Logged by {run.loggedByName || run.loggedBy} on {new Date(run.runDate).toLocaleString()}
                     </span>
@@ -237,7 +290,8 @@ export const JobDetail: React.FC = () => {
                             fontSize: '0.75rem'
                           }}
                         >
-                          {m.itemName || 'Material'}: {m.quantityConsumed} {m.unitOfMeasure}
+                          {m.itemName || 'Material'}: {formatQty(m.quantityConsumed)} {m.unitOfMeasure}
+                          {m.plannedQuantity != null && ` (plan ${formatQty(m.plannedQuantity)})`}
                         </span>
                       ))}
                     </div>
