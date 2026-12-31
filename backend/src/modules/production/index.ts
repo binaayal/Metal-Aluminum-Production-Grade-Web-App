@@ -6,6 +6,10 @@ export {
   updateJob,
   logProductionRun,
   getJobStatus,
+  listCurrentRecipes,
+  getProductRecipes,
+  saveRecipe,
+  retireRecipe,
 } from './service.js';
 
 export type { JobResponse, ProductionRunResponse, MaterialConsumedResponse } from './types.js';

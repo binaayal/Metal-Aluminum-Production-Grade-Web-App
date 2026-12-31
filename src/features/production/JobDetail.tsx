@@ -99,6 +99,16 @@ export const JobDetail: React.FC = () => {
                 <span style={{ color: 'var(--text-dim)' }}>Output Good: </span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{job.finishedGoodName || 'Not catalogued'}</span>
               </div>
+              {job.finishedGoodId && (
+                <div>
+                  <span style={{ color: 'var(--text-dim)' }}>Recipe: </span>
+                  {job.recipeVersion ? (
+                    <Link to={`/recipes/${job.finishedGoodId}`} style={{ fontWeight: 600, color: '#38bdf8' }}>version {job.recipeVersion}</Link>
+                  ) : (
+                    <span className="form-hint">none</span>
+                  )}
+                </div>
+              )}
               <div>
                 <span style={{ color: 'var(--text-dim)' }}>Customer: </span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{job.customerName || 'Speculative Stock'}</span>

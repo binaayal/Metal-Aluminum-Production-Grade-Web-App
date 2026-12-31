@@ -1,7 +1,9 @@
 import prisma from '../../lib/prisma.js';
 import { NotFoundError, ConflictError, ValidationError } from '../../lib/errors.js';
 import * as repo from './repository.js';
-import { recordMovement } from '../inventory/index.js'; // Cross-module call through barrel
+import { recordMovement, getItem } from '../inventory/index.js'; // Cross-module call through barrel
+import * as recipes from './recipes.js';
+import { Prisma } from '../../lib/prisma.js';
 import type { JobResponse, ProductionRunResponse } from './types.js';
 
 // ── Public Interface (module-interfaces.md) ─────────────
@@ -37,7 +39,9 @@ export async function createJob(data: {
   targetCompletionDate: string;
   createdBy: string;
 }): Promise<JobResponse> {
-  return repo.createJob(data);
+  // The job follows the product's recipe as it is now; later versions don't change it
+  const recipeId = data.finishedGoodId ? await currentRecipeId(data.finishedGoodId) : null;
+  return repo.createJob({ ...data, recipeId });
 }
 
 /**
@@ -168,4 +172,74 @@ export async function getJobStatus(jobId: string): Promise<{
     quantityProduced: job.producedQuantity,
     targetQuantity: job.targetQuantity,
   };
+}
+
+// ── Recipes (bill of materials) ─────────────────────────
+
+export const listCurrentRecipes = () => recipes.findCurrentRecipes();
+
+/** The product's current recipe and every earlier version, newest first. */
+export async function getProductRecipes(finishedGoodId: string) {
+  const all = await recipes.findRecipesForProduct(finishedGoodId);
+  return { current: all.find((r) => r.current) ?? null, history: all };
+}
+
+/**
+ * Save a recipe: always a new version. The current one (if any) is superseded in the
+ * same transaction. `replacesVersion` is the version the editor started from (null for
+ * a first recipe), so two people editing at once can't silently overwrite each other.
+ */
+export async function saveRecipe(
+  data: { finishedGoodId: string; replacesVersion: number | null; notes?: string; lines: Array<{ materialId: string; quantityPerUnit: number; scrapBp?: number }> },
+  actorId: string
+) {
+  const product = await getItem(data.finishedGoodId).catch(() => null);
+  if (!product) throw new ValidationError('Product not found.', { finishedGoodId: 'Unknown item' });
+  if (product.itemType !== 'finished_good') throw new ValidationError('Recipes are for finished products.', { finishedGoodId: 'Not a finished good' });
+  const ids = data.lines.map((l) => l.materialId);
+  if (new Set(ids).size !== ids.length) throw new ValidationError('Each material can appear once in a recipe.', { lines: 'Duplicate material' });
+  if (ids.includes(data.finishedGoodId)) throw new ValidationError("A product can't be made from itself.", { lines: 'Product used as a material' });
+  for (const id of ids) {
+    if (!(await getItem(id).catch(() => null))) throw new ValidationError('A material was not found.', { lines: 'Unknown item' });
+  }
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const current = await recipes.lockCurrentRecipe(tx, data.finishedGoodId);
+      if ((current?.version ?? null) !== data.replacesVersion) {
+        throw new ConflictError('The recipe was changed by someone else. Reload it and try again.');
+      }
+      if (current) await recipes.supersede(tx, current.id);
+      const created = await recipes.createRecipe(tx, {
+        finishedGoodId: data.finishedGoodId,
+        version: (await recipes.latestVersion(tx, data.finishedGoodId)) + 1,
+        notes: data.notes?.trim() || null,
+        createdBy: actorId,
+        lines: data.lines.map((l) => ({ ...l, scrapBp: l.scrapBp ?? 0 })),
+      });
+      return (await recipes.findRecipe(tx, created.id))!;
+    });
+  } catch (err) {
+    // Two saves racing: the unique (product, version) / one-current indexes stop the second
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new ConflictError('The recipe was changed by someone else. Reload it and try again.');
+    }
+    throw err;
+  }
+}
+
+/** Stop using a recipe: new jobs for the product get none. Its versions stay on record. */
+export async function retireRecipe(finishedGoodId: string, replacesVersion: number) {
+  return prisma.$transaction(async (tx) => {
+    const current = await recipes.lockCurrentRecipe(tx, finishedGoodId);
+    if (!current) throw new NotFoundError('Recipe');
+    if (current.version !== replacesVersion) throw new ConflictError('The recipe was changed by someone else. Reload it and try again.');
+    await recipes.supersede(tx, current.id);
+    return (await recipes.findRecipe(tx, current.id))!;
+  });
+}
+
+/** The recipe version a new job for this product should follow, if any. */
+export async function currentRecipeId(finishedGoodId: string): Promise<string | null> {
+  return (await recipes.findCurrentRecipeRow(prisma, finishedGoodId))?.id ?? null;
 }

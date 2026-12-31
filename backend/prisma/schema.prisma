@@ -57,6 +57,7 @@ model User {
   purchaseOrdersSent    PurchaseOrder[]    @relation("PurchaseOrderSentBy")
   purchaseOrdersClosed  PurchaseOrder[]    @relation("PurchaseOrderClosedBy")
   goodsReceived         GoodsReceipt[]
+  recipesCreated        Recipe[]
 
   @@map("users")
   @@schema("public")
@@ -96,6 +97,7 @@ model Job {
   targetCompletionDate DateTime  @map("target_completion_date") @db.Date
   orderId              String?   @map("order_id") @db.Uuid
   finishedGoodId       String?   @map("finished_good_id") @db.Uuid
+  recipeId             String?   @map("recipe_id") @db.Uuid // recipe version active when the job was created
   createdBy            String    @map("created_by") @db.Uuid
   // Set only when the job actually moves to Completed; null for jobs completed before
   // this was tracked (never backfilled from updated_at)
@@ -106,6 +108,7 @@ model Job {
   // Relations
   order          Order?           @relation(fields: [orderId], references: [id])
   finishedGood   InventoryItem?   @relation("JobFinishedGood", fields: [finishedGoodId], references: [id])
+  recipe         Recipe?          @relation(fields: [recipeId], references: [id])
   creator        User             @relation("JobCreatedBy", fields: [createdBy], references: [id])
   productionRuns ProductionRun[]
   statusEvents   JobStatusEvent[]
@@ -121,7 +124,8 @@ model ProductionRun {
   id               String   @id @default(uuid()) @db.Uuid
   jobId            String   @map("job_id") @db.Uuid
   loggedBy         String   @map("logged_by") @db.Uuid
-  quantityProduced Int      @map("quantity_produced")
+  quantityProduced Int      @map("quantity_produced") // good units, added to stock
+  quantityRejected Int      @default(0) @map("quantity_rejected") // made but scrapped
   runDate          DateTime @default(now()) @map("run_date") @db.Timestamptz
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
 
@@ -136,16 +140,60 @@ model ProductionRun {
 }
 
 model ProductionRunMaterial {
-  id               String  @id @default(uuid()) @db.Uuid
-  productionRunId  String  @map("production_run_id") @db.Uuid
-  itemId           String  @map("item_id") @db.Uuid
-  quantityConsumed Decimal @map("quantity_consumed") @db.Decimal(12, 4)
+  id               String   @id @default(uuid()) @db.Uuid
+  productionRunId  String   @map("production_run_id") @db.Uuid
+  itemId           String   @map("item_id") @db.Uuid
+  quantityConsumed Decimal  @map("quantity_consumed") @db.Decimal(12, 4)
+  plannedQuantity  Decimal? @map("planned_quantity") @db.Decimal(12, 4) // recipe amount for this run (incl. scrap allowance)
+  unitCost         Decimal? @map("unit_cost") @db.Decimal(18, 4) // santim per unit when logged; null = not costed
+  cost             BigInt? // santim, quantity × unit cost, rounded
+  costSource       String?  @map("cost_source") @db.VarChar(20) // 'purchases' (weighted average) or 'standard'
 
   // Relations
   productionRun ProductionRun @relation(fields: [productionRunId], references: [id])
   item          InventoryItem @relation(fields: [itemId], references: [id])
 
   @@map("production_run_materials")
+  @@schema("production")
+}
+
+/**
+ * A finished product's bill of materials, one row per version. A new version replaces
+ * the old one (superseded_at set); versions and their lines never change, so jobs that
+ * used one stay comparable.
+ */
+model Recipe {
+  id             String    @id @default(uuid()) @db.Uuid
+  finishedGoodId String    @map("finished_good_id") @db.Uuid
+  version        Int
+  notes          String?   @db.Text
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  supersededAt   DateTime? @map("superseded_at") @db.Timestamptz // replaced by a newer version, or retired
+
+  finishedGood InventoryItem @relation("RecipeProduct", fields: [finishedGoodId], references: [id])
+  creator      User          @relation(fields: [createdBy], references: [id])
+  lines        RecipeLine[]
+  jobs         Job[]
+
+  @@unique([finishedGoodId, version])
+  @@map("recipes")
+  @@schema("production")
+}
+
+model RecipeLine {
+  id              String  @id @default(uuid()) @db.Uuid
+  recipeId        String  @map("recipe_id") @db.Uuid
+  position        Int     @default(0)
+  materialId      String  @map("material_id") @db.Uuid
+  quantityPerUnit Decimal @map("quantity_per_unit") @db.Decimal(12, 4) // in the material's unit, per finished unit
+  scrapBp         Int     @default(0) @map("scrap_bp") // expected scrap allowance, basis points (500 = 5%)
+
+  recipe   Recipe        @relation(fields: [recipeId], references: [id])
+  material InventoryItem @relation(fields: [materialId], references: [id])
+
+  @@unique([recipeId, materialId])
+  @@map("recipe_lines")
   @@schema("production")
 }
 
@@ -196,6 +244,7 @@ model InventoryItem {
   itemType          ItemType @map("item_type")
   unitOfMeasure     String   @map("unit_of_measure") @db.VarChar(100)
   lowStockThreshold Decimal  @default(0) @map("low_stock_threshold") @db.Decimal(12, 4)
+  standardCost      BigInt?  @map("standard_cost") // santim per unit; used when there is no purchase history
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -206,6 +255,8 @@ model InventoryItem {
   orderLineItems         OrderLineItem[]
   quoteLineItems         QuoteLineItem[]
   purchaseOrderLines     PurchaseOrderLine[]
+  recipes                Recipe[]                @relation("RecipeProduct")
+  recipeLines            RecipeLine[]
 
   @@map("inventory_items")
   @@schema("inventory")

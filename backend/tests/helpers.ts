@@ -35,7 +35,7 @@ export async function resetDatabase(): Promise<void> {
       purchasing.goods_receipt_lines, purchasing.goods_receipts, purchasing.purchase_order_lines, purchasing.purchase_orders,
       orders.deliveries, orders.quote_line_items, orders.quotes,
       orders.order_line_items, orders.orders, orders.customers,
-      production.production_run_materials, production.production_runs, production.jobs,
+      production.production_run_materials, production.production_runs, production.jobs, production.recipe_lines, production.recipes,
       inventory.stock_movements, inventory.inventory_items,
       finance.entries, finance.supplier_bills, finance.recurring_bills, finance.budgets,
       finance.suppliers, finance.receipts, finance.accounts,

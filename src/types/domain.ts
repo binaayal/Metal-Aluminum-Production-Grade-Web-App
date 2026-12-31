@@ -46,6 +46,8 @@ export interface Job {
   customerName?: string | null;
   finishedGoodId?: string | null;
   finishedGoodName?: string | null;
+  recipeId?: string | null; // the recipe version the job follows
+  recipeVersion?: number | null;
   createdBy: string;
   createdByName?: string;
   completedAt?: string | null; // null = not completed, or completed before this was recorded

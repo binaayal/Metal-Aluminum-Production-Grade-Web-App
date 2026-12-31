@@ -76,6 +76,8 @@ function buildJobResponse(job: any, producedQuantity: number, includeRuns = fals
     customerName: job.order?.customer?.name || null,
     finishedGoodId: job.finishedGoodId || null,
     finishedGoodName: job.finishedGood?.name || null,
+    recipeId: job.recipeId || null,
+    recipeVersion: job.recipe?.version ?? null,
     createdBy: job.createdBy,
     createdByName: job.creator?.name || '',
     completedAt: job.completedAt ? job.completedAt.toISOString() : null,
@@ -119,6 +121,7 @@ const jobIncludeBase = {
   creator: { select: { name: true } },
   order: { include: { customer: { select: { name: true } } } },
   finishedGood: { select: { name: true } },
+  recipe: { select: { version: true } },
 };
 
 const jobIncludeDetail = {
@@ -203,6 +206,7 @@ export async function createJob(data: {
   targetQuantity: number;
   orderId?: string | null;
   finishedGoodId?: string | null;
+  recipeId?: string | null;
   targetCompletionDate: string;
   createdBy: string;
 }): Promise<JobResponse> {
@@ -213,6 +217,7 @@ export async function createJob(data: {
       status: 'Pending',
       orderId: data.orderId || null,
       finishedGoodId: data.finishedGoodId || null,
+      recipeId: data.recipeId || null,
       targetCompletionDate: new Date(data.targetCompletionDate),
       createdBy: data.createdBy,
       statusEvents: { create: { toStatus: 'Pending', changedBy: data.createdBy } },
