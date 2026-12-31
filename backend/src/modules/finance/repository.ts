@@ -453,9 +453,9 @@ export async function findBill(client: TxClient | typeof prisma, id: string, tod
 }
 
 /** Per purchase order: total of its non-voided bills and what has been paid on them. */
-export async function billTotalsByPurchaseOrder(orderIds: string[]) {
+export async function billTotalsByPurchaseOrder(orderIds: string[], client: TxClient | typeof prisma = prisma) {
   if (orderIds.length === 0) return new Map<string, { billed: number; paid: number }>();
-  const rows = await prisma.$queryRaw<Array<{ purchase_order_id: string; billed: bigint; paid: bigint }>>`
+  const rows = await client.$queryRaw<Array<{ purchase_order_id: string; billed: bigint; paid: bigint }>>`
     SELECT b.purchase_order_id,
            SUM(b.amount) AS billed,
            COALESCE(SUM((SELECT SUM(e.amount) FROM finance.entries e WHERE e.bill_id = b.id AND e.status = 'posted')), 0) AS paid
@@ -465,7 +465,8 @@ export async function billTotalsByPurchaseOrder(orderIds: string[]) {
   return new Map(rows.map((r) => [r.purchase_order_id, { billed: fromDb(r.billed), paid: fromDb(r.paid) }]));
 }
 
-export const findBillByKey = (idempotencyKey: string) => prisma.supplierBill.findUnique({ where: { idempotencyKey }, select: { id: true, createdBy: true } });
+export const findBillByKey = (idempotencyKey: string, client: TxClient | typeof prisma = prisma) =>
+  client.supplierBill.findUnique({ where: { idempotencyKey }, select: { id: true, createdBy: true } });
 
 export async function lockBill(tx: TxClient, id: string) {
   await tx.$queryRaw`SELECT id FROM finance.supplier_bills WHERE id = ${id}::uuid FOR UPDATE`;

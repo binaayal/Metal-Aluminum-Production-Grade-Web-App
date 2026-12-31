@@ -13,8 +13,8 @@ type LineInput = { itemId: string; quantity: number; unitPrice: number; notes?: 
 
 const toDate = (d: string) => new Date(`${d}T00:00:00Z`);
 
-async function withBills(rows: Parameters<typeof repo.toOrderResponse>[0][]): Promise<PurchaseOrderResponse[]> {
-  const bills = await finance.billTotalsByPurchaseOrder(rows.map((r) => r.id));
+async function withBills(rows: Parameters<typeof repo.toOrderResponse>[0][], client: Prisma.TransactionClient | typeof prisma = prisma): Promise<PurchaseOrderResponse[]> {
+  const bills = await finance.billTotalsByPurchaseOrder(rows.map((r) => r.id), client);
   return rows.map((r) => repo.toOrderResponse(r, bills.get(r.id)));
 }
 
@@ -30,7 +30,7 @@ export async function listPurchaseOrders(params: { status?: PurchaseOrderStatus 
 export async function getPurchaseOrder(id: string, client: Prisma.TransactionClient | typeof prisma = prisma): Promise<PurchaseOrderResponse> {
   const row = await repo.findOrderRow(client, id);
   if (!row) throw new NotFoundError('Purchase order', id);
-  return (await withBills([row]))[0];
+  return (await withBills([row], client))[0];
 }
 
 /** Supplier, category and items must exist and be usable; checked through their modules. */
@@ -223,43 +223,46 @@ export async function billFromOrder(
   data: { amount?: number; billDate?: string; dueDate: string; reference?: string; idempotencyKey: string },
   actor: { id: string; role: Parameters<typeof finance.createBill>[1]['role'] }
 ) {
-  // A repeated submission is answered by Finance's own replay, before any checks
-  if (await finance.billKeyUsed(data.idempotencyKey)) {
-    const order = await getPurchaseOrder(orderId);
-    return finance.createBill({ supplierId: order.supplierId, categoryId: order.categoryId, subcategoryId: order.subcategoryId, amount: data.amount ?? 1, billDate: data.billDate ?? businessDay(), dueDate: data.dueDate, idempotencyKey: data.idempotencyKey }, actor);
-  }
-  return prisma.$transaction(
-    async (tx) => {
-      await repo.lockOrderForBilling(tx, orderId);
+  // One transaction: the order lock, the checks and Finance writing the bill all share
+  // it, so concurrent bills for an order queue on the lock and can't overbill it
+  return prisma.$transaction(async (tx) => {
+    await repo.lockOrderForBilling(tx, orderId);
+    // A repeated submission (perhaps one that waited on the lock) gets the same bill back
+    if (await finance.billKeyUsed(data.idempotencyKey, tx)) {
       const order = await getPurchaseOrder(orderId, tx);
-      if (order.status === 'draft' || order.status === 'cancelled') {
-        throw new ConflictError(`A ${order.status} order can't be billed.`);
-      }
-      const left = billableTotal(order) - order.billed;
-      const amount = data.amount ?? Math.max(0, order.receivedValue.total - order.billed);
-      if (amount <= 0) throw new ValidationError('Nothing received on this order is waiting to be billed. Enter the amount on the invoice.', { amount: 'Required' });
-      if (amount > left) {
-        throw new ValidationError(`Only ETB ${(Math.max(left, 0) / 100).toFixed(2)} of this order is left to bill.`, { amount: 'More than the order' });
-      }
-      // Finance writes the bill (its own transaction); this lock keeps other bills for the order waiting
       return finance.createBill(
-        {
-          supplierId: order.supplierId,
-          categoryId: order.categoryId,
-          subcategoryId: order.subcategoryId,
-          amount,
-          billDate: data.billDate ?? businessDay(),
-          dueDate: data.dueDate,
-          reference: data.reference,
-          description: `Goods on ${order.ref}`,
-          purchaseOrderId: order.id,
-          idempotencyKey: data.idempotencyKey,
-        },
-        actor
+        { supplierId: order.supplierId, categoryId: order.categoryId, subcategoryId: order.subcategoryId, amount: data.amount ?? 1, billDate: data.billDate ?? businessDay(), dueDate: data.dueDate, idempotencyKey: data.idempotencyKey },
+        actor,
+        tx
       );
-    },
-    { timeout: 15_000 }
-  );
+    }
+    const order = await getPurchaseOrder(orderId, tx);
+    if (order.status === 'draft' || order.status === 'cancelled') {
+      throw new ConflictError(`A ${order.status} order can't be billed.`);
+    }
+    const left = billableTotal(order) - order.billed;
+    const amount = data.amount ?? Math.max(0, order.receivedValue.total - order.billed);
+    if (amount <= 0) throw new ValidationError('Nothing received on this order is waiting to be billed. Enter the amount on the invoice.', { amount: 'Required' });
+    if (amount > left) {
+      throw new ValidationError(`Only ETB ${(Math.max(left, 0) / 100).toFixed(2)} of this order is left to bill.`, { amount: 'More than the order' });
+    }
+    return finance.createBill(
+      {
+        supplierId: order.supplierId,
+        categoryId: order.categoryId,
+        subcategoryId: order.subcategoryId,
+        amount,
+        billDate: data.billDate ?? businessDay(),
+        dueDate: data.dueDate,
+        reference: data.reference,
+        description: `Goods on ${order.ref}`,
+        purchaseOrderId: order.id,
+        idempotencyKey: data.idempotencyKey,
+      },
+      actor,
+      tx
+    );
+  });
 }
 
 /**

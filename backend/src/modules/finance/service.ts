@@ -675,10 +675,10 @@ const toSupplier = (s: { id: string; name: string; contactInfo: string | null; a
 });
 
 /** For other modules: has a bill already been submitted with this key? (a replay, not a new bill) */
-export const billKeyUsed = async (idempotencyKey: string) => !!(await repo.findBillByKey(idempotencyKey));
+export const billKeyUsed = async (idempotencyKey: string, client: TxClient | typeof prisma = prisma) => !!(await repo.findBillByKey(idempotencyKey, client));
 
 /** For other modules (Purchasing): billed and paid per purchase order (voided bills excluded). */
-export const billTotalsByPurchaseOrder = (orderIds: string[]) => repo.billTotalsByPurchaseOrder(orderIds);
+export const billTotalsByPurchaseOrder = (orderIds: string[], client: TxClient | typeof prisma = prisma) => repo.billTotalsByPurchaseOrder(orderIds, client);
 
 /** For other modules (Purchasing): an active supplier, or a validation error. */
 export async function activeSupplier(id: string) {
@@ -741,14 +741,16 @@ export async function createBill(
     purchaseOrderId?: string; // set by Purchasing, which checks the order and the amount
     idempotencyKey: string;
   },
-  actor: Actor
+  actor: Actor,
+  outerTx?: TxClient // run inside the caller's transaction (Purchasing: bill from an order)
 ): Promise<Created<BillResponse>> {
   const today = businessDay();
+  const client = outerTx ?? prisma;
   const replayBill = async () => {
-    const existing = await repo.findBillByKey(data.idempotencyKey);
+    const existing = await repo.findBillByKey(data.idempotencyKey, client);
     if (!existing) return null;
     if (existing.createdBy !== actor.id) throw new ConflictError('This submission key was already used by someone else.');
-    return { record: (await repo.findBill(prisma, existing.id, today))!, replayed: true };
+    return { record: (await repo.findBill(client, existing.id, today))!, replayed: true };
   };
   const replayed = await replayBill();
   if (replayed) return replayed;
@@ -756,31 +758,32 @@ export async function createBill(
   if (!!data.recurringBillId !== !!data.periodMonth) {
     throw new ValidationError('A recurring bill needs both the schedule and the billing period.', { periodMonth: 'Required with a schedule' });
   }
-  try {
-    const record = await prisma.$transaction(async (tx) => {
-      const supplier = await repo.findSupplier(tx, data.supplierId);
-      if (!supplier?.active) throw new ValidationError('Supplier not found.', { supplierId: 'Unknown supplier' });
-      await expenseClassification(tx, data.subcategoryId, data.categoryId, data.description);
-      if (data.recurringBillId && !(await repo.findRecurringBill(tx, data.recurringBillId))) {
-        throw new ValidationError('Recurring bill not found.', { recurringBillId: 'Unknown schedule' });
-      }
-      const bill = await repo.insertBill(tx, {
-        supplierId: data.supplierId,
-        categoryId: data.categoryId,
-        subcategoryId: data.subcategoryId,
-        amount: BigInt(data.amount),
-        billDate: toDbDate(data.billDate),
-        dueDate: toDbDate(data.dueDate),
-        reference: data.reference?.trim() || null,
-        description: data.description?.trim() || null,
-        recurringBillId: data.recurringBillId ?? null,
-        purchaseOrderId: data.purchaseOrderId ?? null,
-        periodMonth: data.periodMonth ? toDbDate(`${data.periodMonth}-01`) : null,
-        idempotencyKey: data.idempotencyKey,
-        createdBy: actor.id,
-      });
-      return (await repo.findBill(tx, bill.id, today))!;
+  const write = async (tx: TxClient) => {
+    const supplier = await repo.findSupplier(tx, data.supplierId);
+    if (!supplier?.active) throw new ValidationError('Supplier not found.', { supplierId: 'Unknown supplier' });
+    await expenseClassification(tx, data.subcategoryId, data.categoryId, data.description);
+    if (data.recurringBillId && !(await repo.findRecurringBill(tx, data.recurringBillId))) {
+      throw new ValidationError('Recurring bill not found.', { recurringBillId: 'Unknown schedule' });
+    }
+    const bill = await repo.insertBill(tx, {
+      supplierId: data.supplierId,
+      categoryId: data.categoryId,
+      subcategoryId: data.subcategoryId,
+      amount: BigInt(data.amount),
+      billDate: toDbDate(data.billDate),
+      dueDate: toDbDate(data.dueDate),
+      reference: data.reference?.trim() || null,
+      description: data.description?.trim() || null,
+      recurringBillId: data.recurringBillId ?? null,
+      purchaseOrderId: data.purchaseOrderId ?? null,
+      periodMonth: data.periodMonth ? toDbDate(`${data.periodMonth}-01`) : null,
+      idempotencyKey: data.idempotencyKey,
+      createdBy: actor.id,
     });
+    return (await repo.findBill(tx, bill.id, today))!;
+  };
+  try {
+    const record = outerTx ? await write(outerTx) : await prisma.$transaction(write);
     return { record, replayed: false };
   } catch (err) {
     if (isUniqueViolation(err, 'idempotency_key')) {
