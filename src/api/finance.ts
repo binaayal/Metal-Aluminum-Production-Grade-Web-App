@@ -5,7 +5,7 @@ import { apiGet, apiPatch, apiPost, apiPut, pageParams } from './client';
 
 export type AccountType = 'cash' | 'bank' | 'mobile_money';
 export type EntryKind = 'income' | 'expense' | 'transfer';
-export type EntryStatus = 'pending' | 'posted' | 'rejected';
+export type EntryStatus = 'pending' | 'approved' | 'posted' | 'rejected'; // approved: a claim awaiting payment
 
 export interface FinanceAccount {
   id: string;
@@ -24,8 +24,8 @@ export interface FinanceEntry {
   status: EntryStatus;
   amount: number;
   businessDate: string;
-  accountId: string;
-  accountName: string;
+  accountId: string | null; // null only on an out-of-pocket claim not yet paid
+  accountName: string | null;
   toAccountId: string | null;
   toAccountName: string | null;
   paymentMethod: string | null;
@@ -52,6 +52,10 @@ export interface FinanceEntry {
   approvedBy: string | null;
   approvedByName: string | null;
   approvedAt: string | null;
+  reimburse: boolean; // paid with someone's own money; the company pays them back
+  spentOn: string | null; // claims: when it was spent (businessDate is the payment date once paid)
+  reimbursedByName: string | null;
+  reimbursedAt: string | null;
   rejectedBy: string | null;
   rejectedByName: string | null;
   rejectedAt: string | null;
@@ -148,7 +152,8 @@ export const getOrderPayments = (orderId: string) => apiGet<OrderPayments>(`/api
 export const createExpense = (input: {
   amount: number;
   businessDate: string;
-  accountId: string;
+  accountId?: string; // required unless reimburse
+  reimburse?: boolean;
   categoryId: string;
   subcategoryId: string;
   supplierId?: string;
@@ -158,6 +163,9 @@ export const createExpense = (input: {
   overBudgetReason?: string;
   idempotencyKey: string;
 }) => apiPost<FinanceEntry>('/api/finance/expenses', input);
+
+export const payClaims = (input: { entryIds: string[]; accountId: string; paidOn: string; paymentMethod?: PaymentMethod }) =>
+  apiPost<{ paid: FinanceEntry[]; replayed: boolean }>('/api/finance/claims/pay', input);
 
 export const approveEntry = (id: string) => apiPost<FinanceEntry>(`/api/finance/entries/${id}/approve`);
 export const rejectEntry = (id: string, reason: string) => apiPost<FinanceEntry>(`/api/finance/entries/${id}/reject`, { reason });

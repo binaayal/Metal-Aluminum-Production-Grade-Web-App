@@ -88,6 +88,7 @@ const entryInclude = {
   creator: { select: { name: true } },
   approver: { select: { name: true } },
   rejecter: { select: { name: true } },
+  reimburser: { select: { name: true } },
   reversedBy: { select: { id: true } },
   receipts: { select: { receiptId: true }, orderBy: { attachedAt: 'asc' } },
 } satisfies Prisma.FinanceEntryInclude;
@@ -102,7 +103,7 @@ function toEntryResponse(e: EntryRow): EntryResponse {
     amount: fromDb(e.amount),
     businessDate: fromDbDate(e.businessDate),
     accountId: e.accountId,
-    accountName: e.account.name,
+    accountName: e.account?.name ?? null,
     toAccountId: e.toAccountId,
     toAccountName: e.toAccount?.name ?? null,
     paymentMethod: e.paymentMethod,
@@ -129,6 +130,10 @@ function toEntryResponse(e: EntryRow): EntryResponse {
     approvedBy: e.approvedBy,
     approvedByName: e.approver?.name ?? null,
     approvedAt: e.approvedAt?.toISOString() ?? null,
+    reimburse: e.reimburse,
+    spentOn: e.spentOn ? fromDbDate(e.spentOn) : null,
+    reimbursedByName: e.reimburser?.name ?? null,
+    reimbursedAt: e.reimbursedAt?.toISOString() ?? null,
     rejectedBy: e.rejectedBy,
     rejectedByName: e.rejecter?.name ?? null,
     rejectedAt: e.rejectedAt?.toISOString() ?? null,
@@ -203,6 +208,20 @@ export async function decideEntry(
   return toEntryResponse(e);
 }
 
+/** Pay back an approved claim: it is posted on the payment date against the paying account. */
+export async function payClaim(
+  tx: TxClient,
+  id: string,
+  data: { accountId: string; paidOn: Date; paymentMethod: Prisma.FinanceEntryUncheckedUpdateInput['paymentMethod']; reimbursedBy: string }
+): Promise<EntryResponse> {
+  const e = await tx.financeEntry.update({
+    where: { id },
+    data: { status: 'posted', accountId: data.accountId, businessDate: data.paidOn, paymentMethod: data.paymentMethod, reimbursedBy: data.reimbursedBy, reimbursedAt: new Date() },
+    include: entryInclude,
+  });
+  return toEntryResponse(e);
+}
+
 // ── Categories and suppliers (lookups) ──────────────────
 
 export async function findCategories(includeInactive: boolean) {
@@ -261,12 +280,13 @@ export function monthRange(date: Date): { start: Date; next: Date } {
 
 /**
  * Per category for one month: spent = posted expenses (reversals net them out),
- * committed = unpaid remainder of open (non-voided) bills dated that month.
+ * committed = unpaid remainder of open (non-voided) bills dated that month, plus approved
+ * claims not yet paid back (by spend month).
  */
 export async function spendingForMonth(client: TxClient | typeof prisma, start: Date, next: Date, categoryId?: string) {
   const byCategory = categoryId ? Prisma.sql`AND category_id = ${categoryId}::uuid` : Prisma.empty;
   const byBillCategory = categoryId ? Prisma.sql`AND b.category_id = ${categoryId}::uuid` : Prisma.empty;
-  const [spent, committed] = await Promise.all([
+  const [spent, committed, claims] = await Promise.all([
     client.$queryRaw<Array<{ category_id: string; total: bigint }>>`
       SELECT category_id, SUM(amount) AS total
       FROM finance.entries
@@ -281,10 +301,18 @@ export async function spendingForMonth(client: TxClient | typeof prisma, start: 
       ) p ON p.bill_id = b.id
       WHERE b.voided_at IS NULL AND b.bill_date >= ${start} AND b.bill_date < ${next} ${byBillCategory}
       GROUP BY b.category_id`,
+    // Approved claims not yet paid back, in the month the money was spent
+    client.$queryRaw<Array<{ category_id: string; total: bigint }>>`
+      SELECT category_id, SUM(amount) AS total
+      FROM finance.entries
+      WHERE kind = 'expense' AND status = 'approved' AND business_date >= ${start} AND business_date < ${next} ${byCategory}
+      GROUP BY category_id`,
   ]);
+  const committedTotals = new Map<string, number>();
+  for (const r of [...committed, ...claims]) committedTotals.set(r.category_id, (committedTotals.get(r.category_id) ?? 0) + fromDb(r.total));
   return {
     spent: new Map(spent.map((r) => [r.category_id, fromDb(r.total)])),
-    committed: new Map(committed.map((r) => [r.category_id, fromDb(r.total)])),
+    committed: committedTotals,
   };
 }
 
@@ -529,9 +557,25 @@ export async function monthlyTotals(from: string, to: string) {
 }
 
 /** Posted entries dated within [from, to] but created after `to` ended: late entries and reversals. */
+/**
+ * When a posted entry took effect: paid back (claims), else approved (staff entries),
+ * else created. A staff expense approved, or a claim paid, after its period has ended
+ * changes that period just like a late entry.
+ */
+function postedWithin(gte: Date, lt?: Date): Prisma.FinanceEntryWhereInput {
+  const range = { gte, ...(lt && { lt }) };
+  return {
+    OR: [
+      { reimbursedAt: range },
+      { reimbursedAt: null, approvedAt: range },
+      { reimbursedAt: null, approvedAt: null, createdAt: range },
+    ],
+  };
+}
+
 export async function lateEntries(from: string, to: string, nextDay: string) {
   const rows = await prisma.financeEntry.findMany({
-    where: { status: 'posted', businessDate: { gte: asDate(from), lte: asDate(to) }, createdAt: { gte: addisMidnight(nextDay) } },
+    where: { status: 'posted', businessDate: { gte: asDate(from), lte: asDate(to) }, ...postedWithin(addisMidnight(nextDay)) },
     include: entryInclude,
     orderBy: { createdAt: 'asc' },
   });
@@ -541,7 +585,7 @@ export async function lateEntries(from: string, to: string, nextDay: string) {
 /** Posted entries created within [from, to] but dated before `from`: they revised an earlier period. */
 export async function entriesChangingEarlierPeriods(from: string, nextDay: string) {
   const rows = await prisma.financeEntry.findMany({
-    where: { status: 'posted', businessDate: { lt: asDate(from) }, createdAt: { gte: addisMidnight(from), lt: addisMidnight(nextDay) } },
+    where: { status: 'posted', businessDate: { lt: asDate(from) }, ...postedWithin(addisMidnight(from), addisMidnight(nextDay)) },
     include: entryInclude,
     orderBy: { businessDate: 'asc' },
   });
@@ -554,7 +598,8 @@ export async function revisedMonths(from: string, to: string): Promise<Set<strin
     SELECT DISTINCT date_trunc('month', e.business_date)::date AS month
     FROM finance.entries e
     WHERE e.status = 'posted' AND e.business_date BETWEEN ${asDate(from)} AND ${asDate(to)}
-      AND e.created_at >= ((date_trunc('month', e.business_date) + interval '1 month')::date::timestamp AT TIME ZONE 'Africa/Addis_Ababa')`;
+      AND COALESCE(e.reimbursed_at, e.approved_at, e.created_at)
+          >= ((date_trunc('month', e.business_date) + interval '1 month')::date::timestamp AT TIME ZONE 'Africa/Addis_Ababa')`;
   return new Set(rows.map((r) => fromDbDate(r.month).slice(0, 7)));
 }
 

@@ -11,6 +11,7 @@ import * as financeApi from '../../api/finance';
 import { formatETB } from '../../api/money';
 import type { FinanceEntry } from '../../api/finance';
 import { EntryTable } from './EntryTable';
+import { PayClaimsModal } from './PayClaimsModal';
 
 const RejectModal: React.FC<{ entry: FinanceEntry; onClose: () => void; onDone: () => void }> = ({ entry, onClose, onDone }) => {
   const [reason, setReason] = useState('');
@@ -93,6 +94,12 @@ export const ApprovalsPage: React.FC = () => {
   const [rejecting, setRejecting] = useState<FinanceEntry | null>(null);
   const [approvingOver, setApprovingOver] = useState<FinanceEntry | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [paying, setPaying] = useState<FinanceEntry[] | null>(null);
+  const { data: toPay } = useQuery({
+    queryKey: ['finance', 'entries', 'approved'],
+    queryFn: () => financeApi.getEntries({ status: 'approved', page: 0 }),
+    staleTime: 15_000
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ['finance', 'entries', 'pending', page],
@@ -104,9 +111,14 @@ export const ApprovalsPage: React.FC = () => {
   const approve = async (entry: FinanceEntry) => {
     setBusy(entry.id);
     try {
-      await financeApi.approveEntry(entry.id);
+      const decided = await financeApi.approveEntry(entry.id);
       refresh();
-      setToast({ id: Date.now().toString(), type: 'success', title: 'Approved', message: 'The expense is now posted.' });
+      setToast({
+        id: Date.now().toString(),
+        type: 'success',
+        title: 'Approved',
+        message: decided.status === 'approved' ? 'Now waiting to be paid back (below).' : 'The expense is now posted.'
+      });
     } catch (err: any) {
       refresh();
       setToast({ id: Date.now().toString(), type: 'error', title: 'Could not approve', message: err.message });
@@ -169,6 +181,37 @@ export const ApprovalsPage: React.FC = () => {
         )}
         <Pagination page={page} total={data?.total || 0} onPageChange={setPage} />
       </div>
+
+      <div className="glass-panel" style={{ padding: '1rem' }}>
+        <h2 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 0.75rem' }}>To pay back</h2>
+        {!toPay || toPay.items.length === 0 ? (
+          <div className="empty-state">No approved claims waiting to be paid back.</div>
+        ) : (
+          <EntryTable
+            entries={toPay.items}
+            variant="expense"
+            actions={(e) =>
+              user?.role !== 'owner' && e.createdBy === user?.id ? (
+                <span className="form-hint">Your claim: someone else pays it</span>
+              ) : (
+                <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }} onClick={() => setPaying([e])}>
+                  Pay back
+                </button>
+              )
+            }
+          />
+        )}
+      </div>
+      {paying && (
+        <PayClaimsModal
+          claims={paying}
+          onClose={() => setPaying(null)}
+          onDone={(n) => {
+            refresh();
+            setToast({ id: Date.now().toString(), type: 'success', title: 'Paid back', message: `${n} claim${n === 1 ? '' : 's'} posted.` });
+          }}
+        />
+      )}
       {approvingOver && (
         <OverBudgetApproveModal
           entry={approvingOver}

@@ -1,7 +1,7 @@
 import prisma, { Prisma } from '../../lib/prisma.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { can, type Role } from '../../lib/permissions.js';
-import { toDbDate } from '../../lib/money.js';
+import { fromDbDate, toDbDate } from '../../lib/money.js';
 import { addDays, businessDay, monthStart, nextMonthStart, weekStart, withDay } from '../../lib/dates.js';
 import { vatOf } from '../../lib/pricing.js';
 import { createHash } from 'node:crypto';
@@ -296,7 +296,8 @@ export async function createExpense(
   data: {
     amount: number;
     businessDate: string;
-    accountId: string;
+    accountId?: string; // required unless reimburse
+    reimburse?: boolean; // paid from someone's own pocket: no account until paid back
     categoryId: string;
     subcategoryId: string;
     supplierId?: string;
@@ -308,8 +309,13 @@ export async function createExpense(
   },
   actor: Actor
 ): Promise<Created<EntryResponse>> {
+  const reimburse = data.reimburse ?? false;
+  if (reimburse && data.accountId) {
+    throw new ValidationError("A claim to be paid back has no paying account yet; it's chosen when it's paid.", { accountId: 'Leave empty for a claim' });
+  }
+  if (!reimburse && !data.accountId) throw new ValidationError('Choose the account the money came from.', { accountId: 'Required' });
   return idempotentEntry(data.idempotencyKey, actor, async (tx) => {
-    await usableAccount(tx, data.accountId, data.businessDate, 'accountId');
+    if (data.accountId) await usableAccount(tx, data.accountId, data.businessDate, 'accountId');
     await expenseClassification(tx, data.subcategoryId, data.categoryId, data.description);
     if (data.supplierId) {
       const supplier = await repo.findSupplier(tx, data.supplierId);
@@ -317,10 +323,12 @@ export async function createExpense(
     }
     const receiptIds = await attachableReceipts(tx, data.receiptIds ?? [], actor);
 
-    // Staff submissions wait for approval and don't affect balances until then (§1.1, §1.4)
-    let status: 'pending' | 'posted' = actor.role === 'staff' ? 'pending' : 'posted';
+    // Staff submissions wait for approval and don't affect balances until then (§1.1, §1.4).
+    // A claim recorded by owner/finance is approved at once but affects nothing until paid.
+    const accepted = reimburse ? 'approved' : 'posted';
+    let status: 'pending' | 'approved' | 'posted' = actor.role === 'staff' ? 'pending' : accepted;
     const reason = data.overBudgetReason?.trim() || null;
-    if (status === 'posted') {
+    if (status !== 'pending') {
       // Over-budget spending needs the owner and a written reason (§1.4a)
       const businessDay = toDbDate(data.businessDate);
       await repo.lockCategoryMonth(tx, data.categoryId, repo.monthRange(businessDay).start);
@@ -335,7 +343,10 @@ export async function createExpense(
       status,
       amount: BigInt(data.amount),
       businessDate: toDbDate(data.businessDate),
-      accountId: data.accountId,
+      accountId: data.accountId ?? null,
+      reimburse,
+      spentOn: reimburse ? toDbDate(data.businessDate) : null,
+      ...(status === 'approved' && { approvedBy: actor.id, approvedAt: new Date() }),
       categoryId: data.categoryId,
       subcategoryId: data.subcategoryId,
       supplierId: data.supplierId ?? null,
@@ -366,8 +377,10 @@ async function decide(id: string, actor: Actor, decision: (tx: TxClient, entry: 
 
 export async function approveEntry(id: string, actor: Actor, overBudgetReason?: string): Promise<EntryResponse> {
   return decide(id, actor, async (tx, entry) => {
-    const account = await repo.findAccountRaw(entry.accountId, tx);
-    if (!account?.active) throw new ValidationError('The paying account has been deactivated; reject this entry instead.');
+    if (entry.accountId) {
+      const account = await repo.findAccountRaw(entry.accountId, tx);
+      if (!account?.active) throw new ValidationError('The paying account has been deactivated; reject this entry instead.');
+    }
     let reason = entry.overBudgetReason;
     if (entry.kind === 'expense' && entry.categoryId) {
       await repo.lockCategoryMonth(tx, entry.categoryId, repo.monthRange(entry.businessDate).start);
@@ -378,7 +391,9 @@ export async function approveEntry(id: string, actor: Actor, overBudgetReason?: 
         if (!reason) throw overBudgetError(impact);
       }
     }
-    return repo.decideEntry(tx, id, { status: 'posted', approvedBy: actor.id, approvedAt: new Date(), overBudgetReason: reason });
+    // A claim is approved now and posted when it's paid back
+    const status = entry.reimburse ? 'approved' : 'posted';
+    return repo.decideEntry(tx, id, { status, approvedBy: actor.id, approvedAt: new Date(), overBudgetReason: reason });
   });
 }
 
@@ -386,6 +401,46 @@ export async function rejectEntry(id: string, reason: string, actor: Actor): Pro
   return decide(id, actor, (tx) =>
     repo.decideEntry(tx, id, { status: 'rejected', rejectedBy: actor.id, rejectedAt: new Date(), rejectionReason: reason.trim() })
   );
+}
+
+// ── Paying claims back (record → approve → pay) ─────────
+
+/**
+ * Pay back one or more approved claims from one account, in one transaction. Each is
+ * posted on the payment date (cash basis). Finance can't pay back their own claim.
+ * Repeating the same request returns the already-paid claims instead of failing.
+ */
+export async function payClaims(
+  data: { entryIds: string[]; accountId: string; paidOn: string; paymentMethod?: EntryResponse['paymentMethod'] & string },
+  actor: Actor
+): Promise<{ paid: EntryResponse[]; replayed: boolean }> {
+  if (data.paidOn > businessDay()) throw new ValidationError("A payment can't be dated in the future.", { paidOn: 'In the future' });
+  const ids = [...new Set(data.entryIds)].sort(); // fixed lock order: no deadlocks between batches
+  return prisma.$transaction(async (tx) => {
+    await usableAccount(tx, data.accountId, data.paidOn, 'accountId');
+    const paidOn = toDbDate(data.paidOn);
+    const paid: EntryResponse[] = [];
+    let replays = 0;
+    for (const id of ids) {
+      const entry = await repo.lockEntry(tx, id);
+      if (!entry || entry.kind !== 'expense' || !entry.reimburse) throw new NotFoundError('Claim', id);
+      const sameRequest =
+        entry.status === 'posted' && entry.reimbursedBy === actor.id && entry.accountId === data.accountId && entry.businessDate.getTime() === paidOn.getTime();
+      if (sameRequest) {
+        replays++;
+        paid.push((await repo.findEntry(id, tx))!);
+        continue;
+      }
+      if (entry.status === 'pending') throw new ConflictError('A claim must be approved before it is paid.');
+      if (entry.status !== 'approved') throw new ConflictError(`This claim was already ${entry.status === 'posted' ? 'paid' : entry.status}.`);
+      if (actor.role !== 'owner' && entry.createdBy === actor.id) throw new ForbiddenError('You cannot pay back your own claim; ask the owner or another finance user.');
+      if (paidOn < entry.spentOn!) {
+        throw new ValidationError(`The money was spent on ${fromDbDate(entry.spentOn!)}; it can't be paid back before that.`, { paidOn: 'Before the spend date' });
+      }
+      paid.push(await repo.payClaim(tx, id, { accountId: data.accountId, paidOn, paymentMethod: data.paymentMethod ?? null, reimbursedBy: actor.id }));
+    }
+    return { paid, replayed: replays === ids.length };
+  });
 }
 
 // ── Receipts ────────────────────────────────────────────

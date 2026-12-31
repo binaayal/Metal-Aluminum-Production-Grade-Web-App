@@ -2,7 +2,7 @@
 
 export type AccountType = 'cash' | 'bank' | 'mobile_money';
 export type EntryKind = 'income' | 'expense' | 'transfer';
-export type EntryStatus = 'pending' | 'posted' | 'rejected';
+export type EntryStatus = 'pending' | 'approved' | 'posted' | 'rejected'; // approved: a claim awaiting payment
 export type PaymentMethod = 'cash' | 'bank_transfer' | 'mobile_money' | 'cheque' | 'other';
 
 export interface AccountResponse {
@@ -22,8 +22,8 @@ export interface EntryResponse {
   status: EntryStatus;
   amount: number; // negative for a reversal
   businessDate: string; // YYYY-MM-DD
-  accountId: string;
-  accountName: string;
+  accountId: string | null; // null only on an out-of-pocket claim not yet paid
+  accountName: string | null;
   toAccountId: string | null;
   toAccountName: string | null;
   paymentMethod: PaymentMethod | null;
@@ -50,6 +50,10 @@ export interface EntryResponse {
   approvedBy: string | null;
   approvedByName: string | null;
   approvedAt: string | null;
+  reimburse: boolean; // paid with someone's own money; the company pays them back
+  spentOn: string | null; // claims: when the money was spent (businessDate becomes the payment date)
+  reimbursedByName: string | null;
+  reimbursedAt: string | null;
   rejectedBy: string | null;
   rejectedByName: string | null;
   rejectedAt: string | null;

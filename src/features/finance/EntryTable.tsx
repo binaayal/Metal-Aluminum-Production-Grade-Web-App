@@ -10,13 +10,15 @@ export const Money: React.FC<{ santim: number }> = ({ santim }) => (
 
 const STATUS_BADGE: Record<FinanceEntry['status'], string> = {
   pending: 'badge-pending',
+  approved: 'badge-in_progress',
   posted: 'badge-completed',
   rejected: 'badge-cancelled'
 };
 
 export const EntryStatus: React.FC<{ entry: FinanceEntry }> = ({ entry }) => (
   <span style={{ display: 'inline-flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-    <span className={`badge ${STATUS_BADGE[entry.status]}`}>{entry.status}</span>
+    <span className={`badge ${STATUS_BADGE[entry.status]}`}>{entry.status === 'approved' ? 'approved · to pay back' : entry.status}</span>
+    {entry.reimburse && entry.status === 'posted' && <span className="badge badge-on_hold">paid back</span>}
     {entry.reversalOfId && <span className="badge badge-on_hold">Reversal</span>}
     {entry.reversedById && <span className="badge badge-cancelled">Reversed</span>}
   </span>
@@ -61,14 +63,19 @@ export const EntryTable: React.FC<Props> = ({ entries, variant, actions }) => (
                   </div>
                   <div className="form-hint">
                     {e.supplierName ? `${e.supplierName} · ` : ''}paid by {e.paidBy}
+                    {e.reimburse && ' (own money)'}
                   </div>
+                  {e.reimburse && e.spentOn !== e.businessDate && <div className="form-hint">spent {e.spentOn}</div>}
                 </>
               )}
               {e.description && <div className="form-hint">{e.description}</div>}
               {e.rejectionReason && <div className="form-error">Rejected: {e.rejectionReason}</div>}
               {e.overBudgetReason && <div className="form-hint">Over budget: {e.overBudgetReason}</div>}
             </td>
-            <td data-label={variant === 'income' ? 'Into' : 'Paid from'}>{e.accountName}</td>
+            <td data-label={variant === 'income' ? 'Into' : 'Paid from'}>
+              {e.accountName ?? <span className="form-hint">to pay back</span>}
+              {e.reimbursedByName && <div className="form-hint">paid back by {e.reimbursedByName}</div>}
+            </td>
             <td data-label="Amount" style={{ textAlign: 'right', fontWeight: 700 }}>
               <Money santim={e.amount} />
             </td>

@@ -63,8 +63,9 @@ const IncomeBody = z.object({
 
 const ExpenseBody = z.object({
   amount: santimAmount,
-  businessDate,
-  accountId: z.string().uuid(),
+  businessDate, // for a claim: the day the money was spent
+  accountId: z.string().uuid().optional(), // required unless reimburse
+  reimburse: z.boolean().optional(), // paid with someone's own money; paid back later
   categoryId: z.string().uuid(),
   subcategoryId: z.string().uuid(),
   supplierId: z.string().uuid().optional(),
@@ -73,6 +74,13 @@ const ExpenseBody = z.object({
   receiptIds,
   overBudgetReason: z.string().max(1000).optional(),
   idempotencyKey,
+});
+
+const PayClaimsBody = z.object({
+  entryIds: z.array(z.string().uuid()).min(1, 'Choose at least one claim').max(100),
+  accountId: z.string().uuid(),
+  paidOn: businessDate,
+  paymentMethod: z.enum(['cash', 'bank_transfer', 'mobile_money', 'cheque', 'other']).optional(),
 });
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a YYYY-MM month');
@@ -129,7 +137,7 @@ const AttachBody = z.object({ receiptIds: z.array(z.string().uuid()).min(1).max(
 
 const EntriesQuery = z.object({
   kind: z.enum(['income', 'expense', 'transfer']).optional(),
-  status: z.enum(['pending', 'posted', 'rejected']).optional(),
+  status: z.enum(['pending', 'approved', 'posted', 'rejected']).optional(),
   accountId: z.string().uuid().optional(),
   from: businessDate.optional(),
   to: businessDate.optional(),
@@ -203,6 +211,13 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
   });
 
   // ── Receipts: upload first, then attach by id ──
+  // Pay back approved out-of-pocket claims (owner, finance; not your own)
+  app.post('/api/finance/claims/pay', async (request, reply) => {
+    requirePermission(request, 'addMoney');
+    const result = await finance.payClaims(PayClaimsBody.parse(request.body), actorOf(request));
+    return reply.code(result.replayed ? 200 : 201).send(result);
+  });
+
   app.post('/api/finance/receipts', async (request, reply) => {
     requirePermission(request, 'addExpense');
     const file = await request.file();

@@ -42,6 +42,7 @@ model User {
   financeEntries     FinanceEntry[]     @relation("EntryCreatedBy")
   approvedEntries    FinanceEntry[]     @relation("EntryApprovedBy")
   rejectedEntries    FinanceEntry[]     @relation("EntryRejectedBy")
+  reimbursedEntries  FinanceEntry[]     @relation("EntryReimbursedBy")
   financeAccounts    FinanceAccount[]
   receipts           Receipt[]
   receiptsAttached   EntryReceipt[]
@@ -515,6 +516,7 @@ enum EntryKind {
 
 enum EntryStatus {
   pending // staff expense, or over-budget expense awaiting the owner
+  approved // out-of-pocket claim approved, not yet reimbursed: committed, affects no balance
   posted // affects balances and reports; immutable
   rejected // never affects anything; kept for the record
 
@@ -540,8 +542,8 @@ model FinanceEntry {
   kind             EntryKind
   status           EntryStatus
   amount           BigInt // santim; > 0, or < 0 for a reversal
-  businessDate     DateTime        @map("business_date") @db.Date
-  accountId        String          @map("account_id") @db.Uuid
+  businessDate     DateTime        @map("business_date") @db.Date // for a reimbursed claim: the payment date (cash basis)
+  accountId        String?         @map("account_id") @db.Uuid // null only on an out-of-pocket claim not yet paid
   toAccountId      String?         @map("to_account_id") @db.Uuid
   paymentMethod    PaymentMethod?  @map("payment_method")
   customerId       String?         @map("customer_id") @db.Uuid
@@ -555,6 +557,10 @@ model FinanceEntry {
   reversalOfId     String?         @unique @map("reversal_of_id") @db.Uuid
   overBudgetReason String?         @map("over_budget_reason") @db.Text
   paymentPurpose   PaymentPurpose? @map("payment_purpose") // income on an order: deposit / balance
+  reimburse        Boolean         @default(false) // paid with someone's own money; the company pays them back
+  spentOn          DateTime?       @map("spent_on") @db.Date // claims: the day the money was spent
+  reimbursedBy     String?         @map("reimbursed_by") @db.Uuid // who paid the claim back
+  reimbursedAt     DateTime?       @map("reimbursed_at") @db.Timestamptz
   idempotencyKey   String          @unique @map("idempotency_key") @db.VarChar(64)
   createdBy        String          @map("created_by") @db.Uuid
   createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz
@@ -564,7 +570,7 @@ model FinanceEntry {
   rejectedAt       DateTime?       @map("rejected_at") @db.Timestamptz
   rejectionReason  String?         @map("rejection_reason") @db.Text
 
-  account     FinanceAccount      @relation("EntryAccount", fields: [accountId], references: [id])
+  account     FinanceAccount?     @relation("EntryAccount", fields: [accountId], references: [id], onDelete: Restrict)
   toAccount   FinanceAccount?     @relation("EntryToAccount", fields: [toAccountId], references: [id])
   customer    Customer?           @relation(fields: [customerId], references: [id])
   order       Order?              @relation(fields: [orderId], references: [id])
@@ -577,6 +583,7 @@ model FinanceEntry {
   creator     User                @relation("EntryCreatedBy", fields: [createdBy], references: [id])
   approver    User?               @relation("EntryApprovedBy", fields: [approvedBy], references: [id])
   rejecter    User?               @relation("EntryRejectedBy", fields: [rejectedBy], references: [id])
+  reimburser  User?               @relation("EntryReimbursedBy", fields: [reimbursedBy], references: [id])
   receipts    EntryReceipt[]
 
   @@index([businessDate])
@@ -586,6 +593,7 @@ model FinanceEntry {
   @@index([orderId])
   @@index([billId])
   @@index([status, createdAt])
+  @@index([reimburse, status])
   @@map("entries")
   @@schema("finance")
 }

@@ -24,6 +24,7 @@ export const ExpenseModal: React.FC<{ onClose: () => void; onDone: (entry: Finan
   const [overBudget, setOverBudget] = useState<string | null>(null); // server's explanation when the owner must give a reason
   const [overBudgetReason, setOverBudgetReason] = useState('');
   const [accountId, setAccountId] = useState('');
+  const [reimburse, setReimburse] = useState(false); // spent their own money: paid back later
   const [amountText, setAmountText] = useState('');
   const [businessDate, setBusinessDate] = useState(localDate(0));
   const [categoryId, setCategoryId] = useState('');
@@ -42,7 +43,7 @@ export const ExpenseModal: React.FC<{ onClose: () => void; onDone: (entry: Finan
     e.preventDefault();
     const amount = parseETB(amountText);
     if (!amount) return setError('Enter an amount greater than zero, e.g. 450.00');
-    if (!accountId) return setError('Choose the account the money came from.');
+    if (!reimburse && !accountId) return setError('Choose the account the money came from.');
     if (!categoryId || !subcategoryId) return setError('Choose a category and subcategory.');
     if (category?.requiresDescription && !description.trim()) return setError(`Describe this "${category.name}" expense.`);
     if (overBudget && overBudgetReason.trim().length < 3) return setError('Write the reason for going over budget.');
@@ -52,7 +53,8 @@ export const ExpenseModal: React.FC<{ onClose: () => void; onDone: (entry: Finan
       const entry = await financeApi.createExpense({
         amount,
         businessDate,
-        accountId,
+        accountId: reimburse ? undefined : accountId,
+        reimburse: reimburse || undefined,
         categoryId,
         subcategoryId,
         supplierId: supplierId || undefined,
@@ -87,7 +89,7 @@ export const ExpenseModal: React.FC<{ onClose: () => void; onDone: (entry: Finan
             <input id="ex-amount" className="form-input" inputMode="decimal" required placeholder="0.00" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="ex-date">Date paid</label>
+            <label className="form-label" htmlFor="ex-date">{reimburse ? 'Date spent' : 'Date paid'}</label>
             <input id="ex-date" type="date" className="form-input" required value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
           </div>
         </div>
@@ -127,14 +129,22 @@ export const ExpenseModal: React.FC<{ onClose: () => void; onDone: (entry: Finan
         <div className="form-row">
           <div className="form-group">
             <label className="form-label" htmlFor="ex-account">Paid from</label>
-            <select id="ex-account" className="form-select" required value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              <option value="">Choose account</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
+            {reimburse ? (
+              <div className="form-hint" style={{ paddingTop: '0.5rem' }}>Their own money: the account is chosen when it's paid back.</div>
+            ) : (
+              <select id="ex-account" className="form-select" required value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                <option value="">Choose account</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.5rem', fontSize: '0.8125rem', cursor: 'pointer' }}>
+              <input id="ex-reimburse" type="checkbox" checked={reimburse} onChange={(e) => setReimburse(e.target.checked)} />
+              Paid with their own money (pay them back)
+            </label>
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="ex-paidby">Paid by (person)</label>

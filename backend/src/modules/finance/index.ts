@@ -15,6 +15,7 @@ export {
   attachReceiptsToEntry,
   listCategories,
   orderPaidTotal,
+  payClaims,
   orderPayments,
 } from './service.js';
 export type { AccountResponse, EntryResponse, Created } from './types.js';
