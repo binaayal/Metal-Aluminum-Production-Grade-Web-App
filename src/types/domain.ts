@@ -6,6 +6,7 @@ export interface User {
   email: string;
   role: Role;
   active: boolean;
+  lastLoginAt?: string | null;
 }
 
 export type JobStatus = 'Pending' | 'In Progress' | 'On Hold' | 'Completed' | 'Cancelled';

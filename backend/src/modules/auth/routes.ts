@@ -1,7 +1,12 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { AppError } from '../../lib/errors.js';
-import { authenticateUser, getUserById } from './service.js';
+import { authenticateUser, changeOwnPassword, getUserById } from './service.js';
+
+const ChangePasswordBody = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(1).max(200),
+});
 
 const LoginBodySchema = z.object({
   email: z.string().email(),
@@ -30,7 +35,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     },
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const body = LoginBodySchema.parse(request.body);
-    const user = await authenticateUser(body.email, body.password);
+    const user = await authenticateUser(body.email, body.password, { ip: request.ip, userAgent: request.headers['user-agent'] });
 
     // Issue a fresh session ID on login to prevent session fixation, and drop
     // the previous session from the store so its ID can't be reused
@@ -45,10 +50,22 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     request.session.userRole = user.role;
     request.session.userName = user.name;
     request.session.userEmail = user.email;
+    request.session.loginAt = Date.now(); // absolute session limit and password-change sign-out count from here
+    request.session.lastSeenAt = Date.now(); // idle limit
 
     await request.session.save();
 
-    return reply.code(200).send({ user });
+    const { passwordChangedAt: _omit, ...publicUser } = user;
+    return reply.code(200).send({ user: publicUser });
+  });
+
+  // POST /api/auth/password — change your own password; your other sessions are signed out
+  app.post('/api/auth/password', async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = ChangePasswordBody.parse(request.body);
+    const changedAt = await changeOwnPassword(request.session.userId!, body.currentPassword, body.newPassword);
+    request.session.loginAt = changedAt.getTime(); // this session stays signed in
+    await request.session.save();
+    return reply.code(204).send();
   });
 
   // POST /api/auth/logout
@@ -75,6 +92,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
 
-    return reply.send({ user });
+    const { passwordChangedAt: _omit, ...publicUser } = user;
+    return reply.send({ user: publicUser });
   });
 }

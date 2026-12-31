@@ -2,13 +2,14 @@ import prisma from '../../lib/prisma.js';
 import type { Role } from '@prisma/client';
 import type { UserResponse } from './types.js';
 
-function toUserResponse(user: { id: string; name: string; email: string; role: Role; active: boolean; createdAt: Date; updatedAt: Date }): UserResponse {
+function toUserResponse(user: { id: string; name: string; email: string; role: Role; active: boolean; lastLoginAt: Date | null; createdAt: Date; updatedAt: Date }): UserResponse {
   return {
     id: user.id,
     name: user.name,
     email: user.email,
     role: user.role,
     active: user.active,
+    lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };
@@ -61,4 +62,28 @@ export async function updateUser(
     return updated;
   });
   return toUserResponse(user);
+}
+
+export const setPassword = (id: string, passwordHash: string, changedAt: Date) =>
+  prisma.user.update({ where: { id }, data: { passwordHash, passwordChangedAt: changedAt } });
+
+/** Recent sign-in attempts, newest first (optionally for one user). */
+export async function findLoginEvents(params: { userId?: string; limit: number }) {
+  const rows = await prisma.loginEvent.findMany({
+    where: params.userId ? { userId: params.userId } : {},
+    include: { user: { select: { name: true } } },
+    orderBy: { createdAt: 'desc' },
+    take: params.limit,
+  });
+  return rows.map((e) => ({
+    id: e.id,
+    userId: e.userId,
+    userName: e.user?.name ?? null,
+    email: e.email,
+    success: e.success,
+    reason: e.reason,
+    ip: e.ip,
+    userAgent: e.userAgent,
+    createdAt: e.createdAt.toISOString(),
+  }));
 }

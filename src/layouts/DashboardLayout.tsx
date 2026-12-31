@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck, Truck, Scale, PiggyBank, FileSpreadsheet, FileText, ListChecks, Menu, PackagePlus, X } from 'lucide-react';
+import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck, Truck, Scale, PiggyBank, FileSpreadsheet, FileText, KeyRound, ListChecks, Menu, PackagePlus, X } from 'lucide-react';
+import { ChangePasswordModal } from '../features/auth/ChangePasswordModal';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../api/permissions';
 import type { Role } from '../types/domain';
@@ -22,6 +23,7 @@ export const DashboardLayout: React.FC = () => {
   const navigate = useNavigate();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
@@ -123,6 +125,9 @@ export const DashboardLayout: React.FC = () => {
               <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-main)' }}>{user?.name || 'User'}</div>
               <RoleBadge role={user?.role || 'viewer'} />
             </div>
+            <button onClick={() => setChangingPassword(true)} className="btn btn-ghost" title="Change password" aria-label="Change password" style={{ padding: '0.5rem' }}>
+              <KeyRound size={18} />
+            </button>
             <button onClick={handleLogout} className="btn btn-ghost" title="Logout" style={{ padding: '0.5rem' }}>
               <LogOut size={18} />
             </button>
@@ -329,6 +334,12 @@ export const DashboardLayout: React.FC = () => {
       </div>
 
       <Toast toast={toast} onClose={() => setToast(null)} />
+      {changingPassword && (
+        <ChangePasswordModal
+          onClose={() => setChangingPassword(false)}
+          onDone={() => setToast({ id: Date.now().toString(), type: 'success', title: 'Password changed', message: 'Other devices have been signed out.' })}
+        />
+      )}
     </div>
   );
 };

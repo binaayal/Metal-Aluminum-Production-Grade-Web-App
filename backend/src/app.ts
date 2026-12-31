@@ -42,8 +42,14 @@ declare module '@fastify/session' {
     userRole?: string;
     userName?: string;
     userEmail?: string;
+    loginAt?: number; // ms; the absolute limit and password-change sign-out count from here
+    lastSeenAt?: number; // ms; for the idle limit
   }
 }
+
+// Sessions end after this long however active the user is, and after this long idle
+const SESSION_MAX_MS = Number(process.env.SESSION_MAX_HOURS ?? 8) * 60 * 60 * 1000;
+const SESSION_IDLE_MS = Number(process.env.SESSION_IDLE_MINUTES ?? 60) * 60 * 1000;
 
 const SESSION_SECRET_PLACEHOLDER = 'change-this-to-a-long-random-string-in-production';
 
@@ -129,7 +135,49 @@ export async function buildApp(): Promise<FastifyInstance> {
   // ── Rate limiting ─────────────────────────────────────
   // Opt-in per route (login). Counters are per instance; with N instances the
   // effective limit is up to N times higher, still ample against brute force.
-  await app.register(fastifyRateLimit, { global: false });
+  // API-wide limit per signed-in user (per IP before sign-in); login has its own, stricter
+  // one. Counted per instance. Off in tests unless API_RATE_LIMIT_PER_MINUTE is set.
+  const apiLimit = Number(process.env.API_RATE_LIMIT_PER_MINUTE ?? (process.env.NODE_ENV === 'test' ? 0 : 1200));
+  await app.register(
+    fastifyRateLimit,
+    apiLimit > 0
+      ? {
+          global: true,
+          max: apiLimit,
+          timeWindow: '1 minute',
+          hook: 'preHandler', // after the session is loaded, so the key can be the user
+          keyGenerator: (request: FastifyRequest) => request.session?.userId ?? request.ip,
+          allowList: (request: FastifyRequest) => !request.url.startsWith('/api/'),
+          errorResponseBuilder: (_request: FastifyRequest, context: { after: string }) =>
+            new AppError('RATE_LIMITED', `Too many requests. Try again in ${context.after}.`, 429),
+        }
+      : { global: false }
+  );
+
+  // Cross-site request protection, on top of SameSite cookies: a request that changes
+  // data must come from this site (or a configured CORS origin). Browsers always send
+  // Origin on such requests; tools without one (curl, scripts) are not browsers.
+  const trustedOrigins = new Set((process.env.CORS_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean));
+  app.addHook('onRequest', async (request, reply) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method) || !request.url.startsWith('/api/')) return;
+    const origin = request.headers.origin;
+    let allowed = true;
+    if (origin) {
+      let host = '';
+      try {
+        host = new URL(origin).host;
+      } catch {
+        // a malformed Origin is never same-site
+      }
+      const devLocal = process.env.NODE_ENV !== 'production' && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+      allowed = host === request.host || trustedOrigins.has(origin) || devLocal;
+    } else if (request.headers['sec-fetch-site'] === 'cross-site') {
+      allowed = false;
+    }
+    if (!allowed) {
+      return reply.code(403).send({ error: { code: 'FORBIDDEN_ORIGIN', message: 'This request came from another website and was refused.' } });
+    }
+  });
 
   // ── File uploads (receipt photos) ─────────────────────
   // Parsed only on multipart requests; one file, 5 MB, no stray fields
@@ -198,6 +246,23 @@ export async function buildApp(): Promise<FastifyInstance> {
         },
       });
     }
+
+    // Absolute limit, idle limit, and sign-out after a password change
+    const now = Date.now();
+    const { loginAt, lastSeenAt } = request.session;
+    const expired =
+      !loginAt ||
+      now - loginAt > SESSION_MAX_MS ||
+      (lastSeenAt !== undefined && now - lastSeenAt > SESSION_IDLE_MS) ||
+      (user.passwordChangedAt !== null && loginAt < user.passwordChangedAt.getTime());
+    if (expired) {
+      await request.session.destroy();
+      return reply.code(401).send({
+        error: { code: 'SESSION_EXPIRED', message: 'Your session has ended. Please sign in again.' },
+      });
+    }
+    // Record activity at most once a minute, so most requests don't rewrite the session
+    if (!lastSeenAt || now - lastSeenAt > 60_000) request.session.lastSeenAt = now;
 
     if (request.session.userRole !== user.role) {
       request.session.userRole = user.role;

@@ -70,7 +70,7 @@ describe('roles and permissions (§1.1)', () => {
   });
 
   it('can assign the new roles to users', async () => {
-    const res = await owner.api('POST', '/api/users', { name: 'New Finance', email: `nf-${uid()}@test.local`, password: 'long-enough-1', role: 'finance' });
+    const res = await owner.api('POST', '/api/users', { name: 'New Finance', email: `nf-${uid()}@test.local`, password: 'Ledger-Bolt-Anvil-7', role: 'finance' });
     expect(res.status).toBe(201);
     expect(res.body.role).toBe('finance');
   });

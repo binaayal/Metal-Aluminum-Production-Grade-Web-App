@@ -143,7 +143,7 @@ describe('user management', () => {
 
   it('rejects duplicate emails', async () => {
     const owner = await signedIn(app, 'owner');
-    const body = { name: 'Dup User', email: `dup-${Date.now()}@test.local`, password: 'password-1', role: 'viewer' };
+    const body = { name: 'Dup User', email: `dup-${Date.now()}@test.local`, password: 'Crane-Lathe-Weld-42', role: 'viewer' };
     expect((await owner.api('POST', '/api/users', body)).status).toBe(201);
     expect((await owner.api('POST', '/api/users', body)).status).not.toBe(201);
   });

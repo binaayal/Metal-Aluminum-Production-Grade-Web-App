@@ -1,4 +1,4 @@
-import bcrypt from 'bcrypt';
+import { hashPassword, passwordProblem } from '../../lib/passwords.js';
 import { ValidationError, NotFoundError } from '../../lib/errors.js';
 import * as repo from './repository.js';
 import type { Role } from '@prisma/client';
@@ -22,7 +22,9 @@ export async function createUser(data: {
     });
   }
 
-  const passwordHash = await bcrypt.hash(data.password, 12);
+  const problem = passwordProblem(data.password, { email: data.email, name: data.name });
+  if (problem) throw new ValidationError(problem, { password: problem });
+  const passwordHash = await hashPassword(data.password);
   return repo.createUser({
     name: data.name,
     email: data.email,
@@ -58,3 +60,18 @@ export async function updateUser(
     active: data.active,
   });
 }
+
+/**
+ * Owner sets a new password for someone else (they forgot theirs). All of that user's
+ * sessions are signed out. Your own password is changed with your current one instead.
+ */
+export async function resetPassword(id: string, newPassword: string, actorId: string): Promise<void> {
+  if (id === actorId) throw new ValidationError('Use Change password for your own account (it asks for your current password).');
+  const user = await repo.findUserById(id);
+  if (!user) throw new NotFoundError('User', id);
+  const problem = passwordProblem(newPassword, { email: user.email, name: user.name });
+  if (problem) throw new ValidationError(problem, { newPassword: problem });
+  await repo.setPassword(id, await hashPassword(newPassword), new Date());
+}
+
+export const listLoginEvents = (params: { userId?: string; limit: number }) => repo.findLoginEvents(params);

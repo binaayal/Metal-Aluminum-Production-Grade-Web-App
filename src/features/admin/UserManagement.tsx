@@ -1,20 +1,93 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router-dom';
-import { Plus, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { History, Plus, ShieldCheck, UserCheck, Users } from 'lucide-react';
 import * as usersApi from '../../api/users';
 import { RoleBadge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { ToastMessage } from '../../components/common/Toast';
 import { useAuth } from '../../context/AuthContext';
 import { ROLE_LABELS } from '../../api/permissions';
+import { PasswordRules } from '../../components/common/PasswordRules';
 import type { Role } from '../../types/domain';
+
+const REASON: Record<usersApi.LoginEvent['reason'], string> = { ok: 'signed in', bad_password: 'wrong password', unknown_email: 'unknown email', inactive: 'deactivated account' };
+
+// Recent sign-in attempts, so the owner can spot guessing or a shared account
+const SignInHistory: React.FC = () => {
+  const { data: events = [] } = useQuery({ queryKey: ['users', 'login-events'], queryFn: () => usersApi.getLoginEvents({ limit: 50 }) });
+  return (
+    <div className="glass-panel" style={{ padding: '1.5rem' }}>
+      <h2 style={{ fontSize: '1.125rem', fontWeight: 600, margin: '0 0 1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <History size={18} color="#38bdf8" /> Recent sign-ins
+      </h2>
+      {events.length === 0 ? (
+        <div className="empty-state">No sign-in attempts recorded yet.</div>
+      ) : (
+        <div className="data-table-container">
+          <table className="data-table responsive-table">
+            <thead>
+              <tr><th>When</th><th>Account</th><th>Result</th><th>From</th></tr>
+            </thead>
+            <tbody>
+              {events.map((e) => (
+                <tr key={e.id}>
+                  <td data-label="When">{new Date(e.createdAt).toLocaleString()}</td>
+                  <td data-label="Account">{e.userName ?? e.email}{e.userName && <div className="form-hint">{e.email}</div>}</td>
+                  <td data-label="Result"><span className={`badge ${e.success ? 'badge-completed' : 'badge-cancelled'}`}>{REASON[e.reason] ?? e.reason}</span></td>
+                  <td data-label="From" className="form-hint">{e.ip ?? '—'}{e.userAgent && <div title={e.userAgent}>{e.userAgent.slice(0, 60)}</div>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const ResetPasswordModal: React.FC<{ user: { id: string; name: string }; onClose: () => void; onDone: () => void }> = ({ user, onClose, onDone }) => {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      await usersApi.resetPassword(user.id, password);
+      onDone();
+      onClose();
+    } catch (err: any) {
+      setError(err.message);
+      setSubmitting(false);
+    }
+  };
+  return (
+    <Modal isOpen onClose={onClose} title={`New password for ${user.name}`}>
+      {error && <div className="form-error-banner">{error}</div>}
+      <form onSubmit={submit} autoComplete="off">
+        <div className="form-group">
+          <label className="form-label" htmlFor="reset-pw">New password</label>
+          <input id="reset-pw" type="password" className="form-input" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordRules value={password} />
+        </div>
+        <p className="form-hint">They will be signed out on every device and must use this password next time. Tell them to change it.</p>
+        <div className="form-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Saving…' : 'Set password'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
 
 export const UserManagement: React.FC = () => {
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [resetting, setResetting] = useState<{ id: string; name: string } | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -116,18 +189,17 @@ export const UserManagement: React.FC = () => {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>User ID</th>
                   <th>Full Name</th>
                   <th>Email Address</th>
                   <th>Role Tier</th>
                   <th>Account Status</th>
+                  <th>Last sign-in</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>
-                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>{u.id}</td>
                     <td style={{ fontWeight: 600 }}>{u.name}</td>
                     <td>{u.email}</td>
                     <td>
@@ -156,18 +228,24 @@ export const UserManagement: React.FC = () => {
                         <span className="badge badge-cancelled">Deactivated</span>
                       )}
                     </td>
+                    <td className="form-hint">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : 'never'}</td>
                     <td>
                       {u.id === currentUser?.id ? (
                         // Backend also rejects self-deactivation; owners can't lock themselves out
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>You</span>
                       ) : (
-                        <button
-                          onClick={() => handleToggleActive(u.id, u.active)}
-                          className={`btn ${u.active ? 'btn-danger' : 'btn-secondary'}`}
-                          style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
-                        >
-                          {u.active ? 'Deactivate' : 'Reactivate'}
-                        </button>
+                        <span style={{ display: 'inline-flex', gap: '0.25rem', flexWrap: 'wrap' }}>
+                          <button
+                            onClick={() => handleToggleActive(u.id, u.active)}
+                            className={`btn ${u.active ? 'btn-danger' : 'btn-secondary'}`}
+                            style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
+                          >
+                            {u.active ? 'Deactivate' : 'Reactivate'}
+                          </button>
+                          <button className="btn btn-ghost" style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }} onClick={() => setResetting({ id: u.id, name: u.name })}>
+                            Reset password
+                          </button>
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -177,6 +255,16 @@ export const UserManagement: React.FC = () => {
           </div>
         )}
       </div>
+
+      <SignInHistory />
+
+      {resetting && (
+        <ResetPasswordModal
+          user={resetting}
+          onClose={() => setResetting(null)}
+          onDone={() => setToast({ id: Date.now().toString(), type: 'success', title: 'Password reset', message: `${resetting.name} has been signed out everywhere. Give them the new password in person.` })}
+        />
+      )}
 
       {/* Provision User Modal */}
       {isModalOpen && (
@@ -222,6 +310,7 @@ export const UserManagement: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
+              <PasswordRules value={password} />
             </div>
 
             <div className="form-group">

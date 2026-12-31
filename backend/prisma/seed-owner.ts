@@ -1,6 +1,6 @@
 import '../src/env.js'; // load .env before PrismaClient and SEED_* are read
 import { PrismaClient } from '@prisma/client';
-import bcrypt from 'bcrypt';
+import { hashPassword, passwordProblem } from '../src/lib/passwords.js';
 
 /**
  * Production bootstrap (full-stack-design §3.3): create the first Owner and nothing
@@ -20,9 +20,9 @@ async function main() {
   if (!email || !password) {
     throw new Error('Set SEED_OWNER_EMAIL and SEED_OWNER_PASSWORD.');
   }
-  if (password.length < 12 || password === DEV_DEFAULT_PASSWORD) {
-    throw new Error('SEED_OWNER_PASSWORD must be at least 12 characters and not the development default.');
-  }
+  if (password === DEV_DEFAULT_PASSWORD) throw new Error('SEED_OWNER_PASSWORD must not be the development default.');
+  const problem = passwordProblem(password, { email, name });
+  if (problem) throw new Error(`SEED_OWNER_PASSWORD: ${problem}`);
 
   const prisma = new PrismaClient();
   try {
@@ -32,7 +32,7 @@ async function main() {
       return;
     }
     const owner = await prisma.user.create({
-      data: { name, email, role: 'owner', passwordHash: await bcrypt.hash(password, 12) },
+      data: { name, email, role: 'owner', passwordHash: await hashPassword(password) },
     });
     console.log(`✓ First owner created: ${owner.email}`);
   } finally {
