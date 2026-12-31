@@ -5,6 +5,7 @@ import { addDays, businessDay } from '../../lib/dates.js';
 import { formatETB } from '../../lib/money.js';
 import prisma, { Prisma } from '../../lib/prisma.js';
 import type { CustomerResponse, OrderResponse } from './types.js';
+import * as inventory from '../inventory/index.js';
 
 // ── Public Interface (module-interfaces.md) ─────────────
 
@@ -299,4 +300,106 @@ export async function recordDelivery(
     throw new ValidationError(`Only an order in production or ready for delivery can be delivered; this one is ${result.status}.`);
   }
   return result.order;
+}
+
+// ── Order to production: stock check → reserve → job ───
+
+const round4 = (n: number) => Math.round(n * 10000) / 10000;
+// Production imports this module, so it is loaded lazily here
+const production = () => import('../production/index.js');
+
+/**
+ * Per order line: ordered, already held for this order, what free stock could still be
+ * held now, and the shortfall that needs production. Lines for the same product share
+ * the free stock in line order. Ready = every line fully held.
+ */
+export async function getOrderStock(orderId: string) {
+  const order = await getOrder(orderId);
+  const itemIds = [...new Set(order.lineItems.map((l) => l.finishedGoodId))];
+  const [avail, held, jobs] = await Promise.all([
+    inventory.stockAvailability(itemIds),
+    inventory.stockHeldFor({ orderId }),
+    (await production()).jobsForOrder(orderId),
+  ]);
+  const free = new Map(itemIds.map((id) => [id, Math.max(0, avail.get(id)?.available ?? 0)]));
+  const lines = order.lineItems.map((l) => {
+    const reserved = held.get(l.id) ?? 0;
+    const stillNeeded = round4(Math.max(0, l.quantity - reserved));
+    const reservableNow = round4(Math.min(stillNeeded, free.get(l.finishedGoodId) ?? 0));
+    free.set(l.finishedGoodId, round4((free.get(l.finishedGoodId) ?? 0) - reservableNow));
+    const openJobs = jobs.filter((j) => j.finishedGoodId === l.finishedGoodId && j.status !== 'Completed' && j.status !== 'Cancelled');
+    return {
+      orderLineItemId: l.id,
+      finishedGoodId: l.finishedGoodId,
+      finishedGoodName: l.finishedGoodName,
+      ordered: l.quantity,
+      reserved,
+      stillNeeded,
+      onHand: avail.get(l.finishedGoodId)?.onHand ?? 0,
+      availableNow: avail.get(l.finishedGoodId)?.available ?? 0,
+      reservableNow,
+      shortfall: round4(stillNeeded - reservableNow),
+      inProduction: openJobs.reduce((s, j) => s + Math.max(0, j.targetQuantity - j.producedQuantity), 0),
+    };
+  });
+  const open = order.status !== 'Fulfilled' && order.status !== 'Cancelled';
+  return {
+    orderId,
+    status: order.status,
+    lines,
+    ready: open && lines.every((l) => l.stillNeeded === 0),
+    jobs: jobs.map((j) => ({ id: j.id, description: j.description, finishedGoodId: j.finishedGoodId, targetQuantity: j.targetQuantity, producedQuantity: j.producedQuantity, status: j.status })),
+  };
+}
+
+function assertOpen(order: OrderResponse) {
+  if (order.status === 'Fulfilled' || order.status === 'Cancelled') throw new ConflictError(`This order is ${order.status.toLowerCase()}.`);
+}
+
+/** Hold whatever free stock covers the order's lines (first come, first served). */
+export async function reserveOrderStock(orderId: string, actorId: string) {
+  const order = await getOrder(orderId);
+  assertOpen(order);
+  await prisma.$transaction(async (tx) => {
+    const held = await inventory.stockHeldFor({ orderId }, tx);
+    // Sorted by item so concurrent reservations lock items in the same order
+    for (const l of [...order.lineItems].sort((a, b) => a.finishedGoodId.localeCompare(b.finishedGoodId))) {
+      const need = round4(l.quantity - (held.get(l.id) ?? 0));
+      if (need > 0) {
+        await inventory.reserveStock(tx, { itemId: l.finishedGoodId, quantity: need, target: { orderId, orderLineItemId: l.id }, createdBy: actorId, upTo: true });
+      }
+    }
+  });
+  return getOrderStock(orderId);
+}
+
+/**
+ * Start production for a line's shortfall: a job for the product (following its current
+ * recipe), linked to the order, then hold the recipe's materials as far as stock allows.
+ */
+export async function createJobForLine(
+  orderId: string,
+  data: { orderLineItemId: string; quantity?: number; targetCompletionDate?: string },
+  actorId: string
+) {
+  const order = await getOrder(orderId);
+  assertOpen(order);
+  const stock = await getOrderStock(orderId);
+  const line = stock.lines.find((l) => l.orderLineItemId === data.orderLineItemId);
+  if (!line) throw new ValidationError('That line is not on this order.', { orderLineItemId: 'Unknown line' });
+  const quantity = data.quantity ?? Math.ceil(line.shortfall);
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    throw new ValidationError('Nothing on this line is short. Enter a quantity to make more anyway.', { quantity: 'Required' });
+  }
+  const p = await production();
+  const job = await p.createJob({
+    description: `${line.finishedGoodName} for ${order.customerName}`,
+    targetQuantity: quantity,
+    orderId,
+    finishedGoodId: line.finishedGoodId,
+    targetCompletionDate: data.targetCompletionDate ?? order.requestedDeliveryDate,
+    createdBy: actorId,
+  });
+  const materials = job.recipeId ? await p.reserveJobMaterials(job.id, actorId) : null;
+  return { job, materials };
 }

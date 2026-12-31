@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query';
 // lists, detail pages, the dashboard, and reports consistent after a mutation.
 const affectedKeys = {
   job: [['jobs'], ['job'], ['orders'], ['order'], ['reports']],
-  productionRun: [['jobs'], ['job'], ['inventory'], ['inventory-item'], ['stock-movements'], ['reports']],
+  productionRun: [['jobs'], ['job'], ['inventory'], ['inventory-item'], ['stock-movements'], ['orders'], ['order'], ['reports']], // output is held for orders
   inventoryItem: [['inventory'], ['reports']],
   stockMovement: [['inventory'], ['inventory-item'], ['stock-movements'], ['reports']],
   order: [['orders'], ['order'], ['customers'], ['quotes'], ['quote'], ['reports']],

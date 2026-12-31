@@ -1,7 +1,8 @@
 import prisma from '../../lib/prisma.js';
 import { NotFoundError, ConflictError, ValidationError } from '../../lib/errors.js';
 import * as repo from './repository.js';
-import { recordMovement, getItem } from '../inventory/index.js'; // Cross-module call through barrel
+import { recordMovement, getItem, reserveStock, stockHeldFor } from '../inventory/index.js'; // Cross-module call through barrel
+import * as orders from '../orders/index.js';
 import * as recipes from './recipes.js';
 import * as costing from './costs.js';
 import { getStandardCosts, setStandardCost as setItemStandardCost } from '../inventory/index.js';
@@ -155,6 +156,8 @@ export async function logProductionRun(
   // own connections, and holding a transaction connection while waiting for another
   // one can exhaust the pool when many runs are logged at once
   const costs = await costing.unitCosts(ids);
+  // The order this job makes goods for (read outside the transaction, on its own connection)
+  const orderLines = await orderLinesForJob(jobId);
 
   // Execute everything inside a single transaction
   const result = await prisma.$transaction(async (tx) => {
@@ -208,7 +211,8 @@ export async function logProductionRun(
         run.id,
         loggedBy,
         undefined,
-        tx // Pass transaction client
+        tx, // Pass transaction client
+        { jobId } // materials reserved for this job can be used (and are used up)
       );
     }
 
@@ -225,6 +229,8 @@ export async function logProductionRun(
         undefined,
         tx // Pass transaction client
       );
+      // Good units made for a customer order are held for that order straight away
+      if (orderLines.length > 0) await reserveForOrder(tx, job.finishedGoodId, data.quantityProduced, orderLines, loggedBy);
     }
 
     // 4. Auto-transition job to 'In Progress' if still 'Pending'.
@@ -373,4 +379,70 @@ export async function getItemCost(itemId: string) {
 export async function setStandardCost(itemId: string, standardCost: number | null) {
   await setItemStandardCost(itemId, standardCost);
   return getItemCost(itemId);
+}
+
+// ── Reservations for production (order to production) ──
+
+type OrderLineNeed = { orderId: string; orderLineItemId: string; finishedGoodId: string; quantity: number };
+
+/** The customer order lines a job makes goods for (same product), if it is linked to one. */
+async function orderLinesForJob(jobId: string): Promise<OrderLineNeed[]> {
+  const job = await repo.findJobById(jobId);
+  if (!job?.orderId || !job.finishedGoodId) return [];
+  const order = await orders.getOrder(job.orderId).catch(() => null);
+  if (!order || order.status === 'Fulfilled' || order.status === 'Cancelled') return [];
+  return order.lineItems
+    .filter((l) => l.finishedGoodId === job.finishedGoodId)
+    .map((l) => ({ orderId: order.id, orderLineItemId: l.id, finishedGoodId: l.finishedGoodId, quantity: l.quantity }));
+}
+
+/** Hold newly made goods for the order lines still short, in line order. */
+async function reserveForOrder(tx: Prisma.TransactionClient, itemId: string, made: number, lines: OrderLineNeed[], actorId: string) {
+  const held = await stockHeldFor({ orderId: lines[0].orderId }, tx);
+  let left = made;
+  for (const line of lines) {
+    const need = line.quantity - (held.get(line.orderLineItemId) ?? 0);
+    const take = Math.min(left, need);
+    if (take <= 0) continue;
+    left -= await reserveStock(tx, { itemId, quantity: take, target: { orderId: line.orderId, orderLineItemId: line.orderLineItemId }, createdBy: actorId, upTo: true });
+    if (left <= 0) break;
+  }
+}
+
+/**
+ * Hold the recipe's materials for the units this job still has to make (scrap allowance
+ * included), as far as stock allows. Returns, per material, what it needs, holds and lacks.
+ */
+export async function reserveJobMaterials(jobId: string, actorId: string) {
+  const job = await getJob(jobId);
+  if (!job.recipeLines?.length) throw new ValidationError('This job has no recipe, so there is nothing to reserve. Add a recipe for the product first.');
+  if (job.status === 'Completed' || job.status === 'Cancelled') throw new ConflictError(`This job is ${job.status.toLowerCase()}.`);
+  const remaining = Math.max(0, job.targetQuantity - job.producedQuantity);
+  await prisma.$transaction(async (tx) => {
+    const held = await stockHeldFor({ jobId }, tx);
+    // Sorted, so concurrent reservations lock items in the same order
+    for (const line of [...job.recipeLines!].sort((a, b) => a.materialId.localeCompare(b.materialId))) {
+      const want = timesUnits(line.quantityWithScrap, remaining) - (held.get(line.materialId) ?? 0);
+      if (want > 0) await reserveStock(tx, { itemId: line.materialId, quantity: Math.round(want * 10000) / 10000, target: { jobId }, createdBy: actorId, upTo: true });
+    }
+  });
+  return jobMaterialStatus(jobId);
+}
+
+/** Per recipe material: needed for the units still to make, held for the job, and short. */
+export async function jobMaterialStatus(jobId: string) {
+  const job = await getJob(jobId);
+  const remaining = Math.max(0, job.targetQuantity - job.producedQuantity);
+  const held = await stockHeldFor({ jobId });
+  const materials = (job.recipeLines ?? []).map((l) => {
+    const needed = timesUnits(l.quantityWithScrap, remaining);
+    const h = held.get(l.materialId) ?? 0;
+    return { materialId: l.materialId, materialName: l.materialName, unitOfMeasure: l.unitOfMeasure, needed, held: h, short: Math.max(0, Math.round((needed - h) * 10000) / 10000) };
+  });
+  return { jobId, remainingUnits: remaining, materials, fullyReserved: materials.every((m) => m.short === 0) };
+}
+
+/** Jobs linked to a customer order (for its stock check). */
+export async function jobsForOrder(orderId: string) {
+  return (await repo.findAllJobs({ orderId, limit: 200, offset: 0 })).items;
 }

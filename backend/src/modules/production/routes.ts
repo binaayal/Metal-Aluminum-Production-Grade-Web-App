@@ -80,6 +80,16 @@ export async function registerProductionRoutes(app: FastifyInstance): Promise<vo
     return productionService.setStandardCost(uuidOf(request.params, 'itemId', 'Item'), standardCost);
   });
 
+  // ── Materials held for a job ──
+  app.get<{ Params: { id: string } }>('/api/production/jobs/:id/materials', async (request) =>
+    productionService.jobMaterialStatus(uuidOf(request.params, 'id', 'Job'))
+  );
+
+  app.post<{ Params: { id: string } }>('/api/production/jobs/:id/reserve-materials', async (request) => {
+    requirePermission(request, 'manageOperations');
+    return productionService.reserveJobMaterials(uuidOf(request.params, 'id', 'Job'), request.session.userId!);
+  });
+
   // ── Recipes: everyone signed in reads; the owner changes them ──
   app.get('/api/production/recipes', async () => productionService.listCurrentRecipes());
 

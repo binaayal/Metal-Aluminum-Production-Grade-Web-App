@@ -162,6 +162,7 @@ export async function setStandardCost(itemId: string, standardCost: number | nul
 export const stockAvailability = (itemIds: string[]) => reservations.availability(itemIds);
 export const reserveStock = reservations.reserve;
 export const releaseReservations = reservations.release;
+export const stockHeldFor = reservations.heldFor;
 export const listItemReservations = async (itemId: string) => {
   await getItem(itemId);
   return reservations.listForItem(itemId);

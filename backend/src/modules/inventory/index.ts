@@ -14,6 +14,7 @@ export {
   stockAvailability,
   reserveStock,
   releaseReservations,
+  stockHeldFor,
   listItemReservations,
   releaseReservation,
 } from './service.js';

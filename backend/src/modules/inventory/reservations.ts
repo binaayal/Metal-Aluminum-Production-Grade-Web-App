@@ -130,6 +130,15 @@ export async function consume(tx: TxClient, reservation: { id: string; quantity:
   });
 }
 
+/** What is held right now for an order (per order line) or a job (per item). */
+export async function heldFor(filter: { orderId: string } | { jobId: string }, client: TxClient | typeof prisma = prisma): Promise<Map<string, number>> {
+  const rows = await client.stockReservation.findMany({ where: { status: 'active', ...filter }, select: { orderLineItemId: true, itemId: true, quantity: true } });
+  const key = (r: (typeof rows)[number]) => ('orderId' in filter ? r.orderLineItemId! : r.itemId);
+  const totals = new Map<string, bigint>();
+  for (const r of rows) totals.set(key(r), (totals.get(key(r)) ?? 0n) + scaledQuantity(r.quantity.toString()));
+  return new Map([...totals].map(([k, v]) => [k, toNumber(v)]));
+}
+
 /** Reservations on an item (active first), for the item page. */
 export async function listForItem(itemId: string) {
   const rows = await prisma.stockReservation.findMany({

@@ -60,6 +60,17 @@ const DeliveryBody = z.object({
   version: z.number().int(),
 });
 
+const JobForLineBody = z.object({
+  orderLineItemId: z.string().uuid(),
+  quantity: z.number().int().positive().optional(), // default: the line's shortfall
+  targetCompletionDate: day.optional(), // default: the order's requested delivery date
+});
+const orderIdOf = (params: unknown) => {
+  const parsed = z.string().uuid().safeParse((params as { id?: string }).id);
+  if (!parsed.success) throw new NotFoundError('Order');
+  return parsed.data;
+};
+
 const UpdatePricingBody = z.object({
   vatRateBp: z.number().int().min(0).max(10000).optional(),
   depositPercent: z.number().int().min(0).max(100).optional(),
@@ -159,6 +170,20 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Params: { id: string } }>('/api/orders/:id/delivery', async (request) => {
     requirePermission(request, 'manageOperations');
     return orderService.recordDelivery(request.params.id, DeliveryBody.parse(request.body), request.session.userId!);
+  });
+
+  // ── Order to production ──
+  app.get<{ Params: { id: string } }>('/api/orders/:id/stock', async (request) => orderService.getOrderStock(orderIdOf(request.params)));
+
+  app.post<{ Params: { id: string } }>('/api/orders/:id/reserve', async (request) => {
+    requirePermission(request, 'manageOperations');
+    return orderService.reserveOrderStock(orderIdOf(request.params), request.session.userId!);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/orders/:id/jobs', async (request, reply) => {
+    requirePermission(request, 'manageOperations');
+    const body = JobForLineBody.parse(request.body);
+    return reply.code(201).send(await orderService.createJobForLine(orderIdOf(request.params), body, request.session.userId!));
   });
 
   // PATCH /api/orders/:id/pricing — Owner only: line prices, VAT rate, deposit

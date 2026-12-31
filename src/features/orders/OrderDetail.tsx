@@ -8,6 +8,7 @@ import { bpToPercentText, documentTotals, percentTextToBp } from '../../api/pric
 import { PricingSummary } from '../../components/common/PricingSummary';
 import { Modal } from '../../components/common/Modal';
 import { OrderPayments } from './OrderPayments';
+import { OrderStockPanel } from './OrderStockPanel';
 import { OrderMarginPanel } from '../costing/CostPanels';
 import { DeliveryModal } from './DeliveryModal';
 import * as productionApi from '../../api/production';
@@ -341,6 +342,8 @@ export const OrderDetail: React.FC = () => {
           </div>
         )}
       </div>
+
+      <OrderStockPanel order={order} setToast={setToast} />
 
       <OrderPayments order={order} setToast={setToast} />
 

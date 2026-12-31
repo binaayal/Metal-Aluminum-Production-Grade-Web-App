@@ -4,6 +4,7 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import { AlertTriangle, ArrowLeft, CheckCircle, Clock, Hammer, ListChecks, Plus, XCircle } from 'lucide-react';
 import { formatQty } from '../../api/purchasing';
 import { JobCostPanel } from '../costing/CostPanels';
+import { JobMaterialsPanel } from './JobMaterialsPanel';
 import * as productionApi from '../../api/production';
 import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
@@ -239,6 +240,8 @@ export const JobDetail: React.FC = () => {
           {job.materialPlan && <p className="form-hint" style={{ marginTop: '0.75rem' }}>Highlighted: more than 10% off the recipe, or used but not in it. Rejected units count as over-use.</p>}
         </div>
       )}
+
+      <JobMaterialsPanel job={job} setToast={setToast} />
 
       <JobCostPanel jobId={job.id} />
 
