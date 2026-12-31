@@ -22,7 +22,7 @@
     "@fastify/cookie": "^11.0.2",
     "@fastify/cors": "^10.0.2",
     "@fastify/helmet": "^13.2.1",
-    "@fastify/multipart": "^9.4.0",
+    "@fastify/multipart": "^10.1.10",
     "@fastify/rate-limit": "^10.3.0",
     "@fastify/session": "^11.0.2",
     "@fastify/static": "^11.0.0",
