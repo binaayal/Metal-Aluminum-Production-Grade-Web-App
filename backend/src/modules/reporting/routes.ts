@@ -1,6 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requirePermission } from '../../lib/permissions.js';
+import { requirePermission, type Role } from '../../lib/permissions.js';
 import { NotFoundError } from '../../lib/errors.js';
 import { businessDate } from '../../lib/money.js';
 import * as reportService from './service.js';
@@ -26,6 +26,9 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
     if (!parsed.success) throw new NotFoundError('Order');
     return reportService.getOrderMargin(parsed.data);
   });
+
+  // What needs doing today; money items only for roles that may see them
+  app.get('/api/reports/today', async (request) => reportService.getToday(request.session.userRole as Role));
 
   // GET /api/reports/summary
   app.get('/api/reports/summary', async (_request, reply) => {

@@ -15,6 +15,7 @@ export {
   reserveJobMaterials,
   jobMaterialStatus,
   jobsForOrder,
+  jobsShortOfMaterials,
 } from './service.js';
 
 export type { JobResponse, ProductionRunResponse, MaterialConsumedResponse } from './types.js';

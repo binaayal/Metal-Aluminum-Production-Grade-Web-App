@@ -22,5 +22,7 @@ export {
   createBill,
   checkExpenseClassification,
   orderPayments,
+  dueBills,
+  approvalQueue,
 } from './service.js';
 export type { AccountResponse, EntryResponse, Created } from './types.js';

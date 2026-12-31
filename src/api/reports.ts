@@ -30,3 +30,18 @@ export async function getOrderReport(range: ReportRange, customerId?: string): P
 export async function getSummary(): Promise<DashboardSummary> {
   return apiGet<DashboardSummary>('/api/reports/summary');
 }
+
+export interface TodayList {
+  today: string;
+  readyToDeliver: Array<{ orderId: string; customerName: string; status: string; requestedDeliveryDate: string }>;
+  toReceive: Array<{ id: string; ref: string; supplierName: string; expectedDate: string | null; overdue: boolean; partlyReceived: boolean }>;
+  shortOfMaterials: Array<{ jobId: string; description: string; targetCompletionDate: string | null; short: Array<{ materialId: string; materialName: string; unitOfMeasure: string; short: number }> }>;
+  // Only for roles that may see money
+  billsDue?: { overdue: number; overdueAmount: number; dueSoon: number; dueSoonAmount: number };
+  approvalsWaiting?: { count: number; amount: number };
+  claimsToPay?: { count: number; amount: number };
+}
+
+export async function getToday(): Promise<TodayList> {
+  return apiGet<TodayList>('/api/reports/today');
+}

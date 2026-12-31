@@ -3,6 +3,9 @@ import { Prisma } from '@prisma/client';
 import { getItemsBelowThreshold } from '../inventory/index.js'; // Cross-module call through barrel
 import * as orders from '../orders/index.js';
 import * as production from '../production/index.js';
+import * as finance from '../finance/index.js';
+import * as purchasing from '../purchasing/index.js';
+import { can, type Role } from '../../lib/permissions.js';
 import { etb, toCsv } from '../../lib/csv.js';
 import { businessDay, monthStart } from '../../lib/dates.js';
 
@@ -370,4 +373,38 @@ export function orderMarginsCsv(r: Awaited<ReturnType<typeof getOrderMargins>>):
     [],
     ['Total (priced orders)', '', '', etb(r.totals.revenue), etb(r.totals.materialCost), etb(r.totals.margin), r.totals.marginPercent ?? ''],
   ]);
+}
+
+// ── Today: what needs doing, for the dashboard ──────────
+
+/**
+ * The day's work on one screen. Operational items are for everyone signed in; money
+ * items only for the roles that may see them (enforced here, not just in the UI).
+ */
+export async function getToday(role: Role) {
+  const today = businessDay();
+  const [ready, open, short] = await Promise.all([
+    orders.ordersReadyToDeliver(),
+    purchasing.listPurchaseOrders({ status: 'open', limit: 100, offset: 0 }),
+    production.jobsShortOfMaterials(),
+  ]);
+  const result: Record<string, unknown> = {
+    today,
+    readyToDeliver: ready,
+    toReceive: open.items
+      .map((o) => ({ id: o.id, ref: o.ref, supplierName: o.supplierName, expectedDate: o.expectedDate, overdue: !!o.expectedDate && o.expectedDate < today, partlyReceived: o.status === 'partially_received' }))
+      .sort((a, b) => (a.expectedDate ?? '9999').localeCompare(b.expectedDate ?? '9999')),
+    shortOfMaterials: short,
+  };
+  if (can(role, 'viewFinance')) {
+    const due = await finance.dueBills(7, today);
+    const sum = (items: typeof due.overdue) => items.reduce((s, d) => s + (d.kind === 'bill' ? d.bill.remaining : 0), 0);
+    result.billsDue = { overdue: due.overdue.length, overdueAmount: sum(due.overdue), dueSoon: due.dueSoon.length, dueSoonAmount: sum(due.dueSoon) };
+  }
+  if (can(role, 'approveFinance')) {
+    const [pending, toPay] = await Promise.all([finance.approvalQueue({ tab: 'pending' }), finance.approvalQueue({ tab: 'to-pay' })]);
+    result.approvalsWaiting = { count: pending.count, amount: pending.totalAmount };
+    result.claimsToPay = { count: toPay.count, amount: toPay.totalAmount };
+  }
+  return result;
 }

@@ -1,4 +1,5 @@
 import React from 'react';
+import { TodayPanel } from './TodayPanel';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -60,6 +61,8 @@ export const HomeSummaryView: React.FC = () => {
           Current snapshot of production lines, raw material stock alerts, and customer fulfillment.
         </p>
       </div>
+
+      <TodayPanel />
 
       {/* KPI Cards Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '1.25rem' }}>

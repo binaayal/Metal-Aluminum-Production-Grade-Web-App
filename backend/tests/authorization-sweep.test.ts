@@ -106,6 +106,7 @@ const RULES = new Map<string, 'public' | 'signedIn' | Permission>([
   ['POST /api/purchasing/orders/:id/close', 'manageOperations'],
   ['GET /api/reports/order-margins', 'viewFinance'],
   ['GET /api/reports/order-margins/:orderId', 'viewFinance'],
+  ['GET /api/reports/today', 'signedIn'], // money sections filtered by role inside
   ['GET /api/reports/summary', 'signedIn'],
   ['GET /api/reports/production', 'signedIn'],
   ['GET /api/reports/inventory', 'signedIn'],

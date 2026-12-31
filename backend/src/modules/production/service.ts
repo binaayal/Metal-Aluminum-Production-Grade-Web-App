@@ -451,3 +451,13 @@ export async function jobMaterialStatus(jobId: string) {
 export async function jobsForOrder(orderId: string) {
   return (await repo.findAllJobs({ orderId, limit: 200, offset: 0 })).items;
 }
+
+/** Open jobs that follow a recipe but don't yet hold all the materials they still need. */
+export async function jobsShortOfMaterials(limit = 50) {
+  const open = await repo.findOpenRecipeJobIds(limit);
+  const statuses = await Promise.all(open.map((id) => jobMaterialStatus(id)));
+  const jobs = await Promise.all(open.map((id) => repo.findJobById(id)));
+  return statuses
+    .map((s, i) => ({ jobId: s.jobId, description: jobs[i]?.description ?? '', targetCompletionDate: jobs[i]?.targetCompletionDate ?? null, short: s.materials.filter((m) => m.short > 0) }))
+    .filter((j) => j.short.length > 0);
+}

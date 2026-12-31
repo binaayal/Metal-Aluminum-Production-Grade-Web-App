@@ -470,6 +470,7 @@ All API routes are prefixed with `/api`. The backend runs on port `4000` by defa
 | GET    | `/api/orders/:id/stock`, `/api/production/jobs/:id/materials`, `/api/inventory/items/:id/reservations` | Orders, Production, Inventory | Session |
 | POST   | `/api/orders/:id/reserve`, `/api/orders/:id/jobs`, `/api/production/jobs/:id/reserve-materials` | Orders, Production | Owner |
 | POST   | `/api/inventory/reservations/:id/release` | Inventory | Owner |
+| GET    | `/api/reports/today`                  | Reporting  | Session (money sections: Owner, Finance) |
 | GET    | `/api/reports/summary`                | Reporting  | Session |
 | GET    | `/api/reports/production`             | Reporting  | Session |
 | GET    | `/api/reports/inventory`              | Reporting  | Session |

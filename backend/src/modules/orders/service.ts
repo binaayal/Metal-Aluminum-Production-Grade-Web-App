@@ -460,3 +460,14 @@ async function stockOnStatusChange(
     }
   }
 }
+
+/** Open orders whose goods are all held for them: ready to deliver. */
+export async function ordersReadyToDeliver() {
+  const { items } = await listOrders({ limit: 200, offset: 0 });
+  const open = items.filter((o) => o.status !== 'Fulfilled' && o.status !== 'Cancelled');
+  const stock = await Promise.all(open.map((o) => getOrderStock(o.id)));
+  return open
+    .filter((_, i) => stock[i].ready)
+    .map((o) => ({ orderId: o.id, customerName: o.customerName, status: o.status, requestedDeliveryDate: o.requestedDeliveryDate }))
+    .sort((a, b) => a.requestedDeliveryDate.localeCompare(b.requestedDeliveryDate));
+}

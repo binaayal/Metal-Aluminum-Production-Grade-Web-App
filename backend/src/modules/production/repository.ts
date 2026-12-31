@@ -375,3 +375,14 @@ export async function lockJob(
   if (rows.length === 0) return null;
   return { id: rows[0].id, status: rows[0].status, finishedGoodId: rows[0].finished_good_id, recipeId: rows[0].recipe_id };
 }
+
+/** Jobs not yet completed or cancelled that follow a recipe, soonest due first. */
+export async function findOpenRecipeJobIds(limit: number): Promise<string[]> {
+  const rows = await prisma.job.findMany({
+    where: { status: { in: ['Pending', 'InProgress', 'OnHold'] }, recipeId: { not: null } },
+    select: { id: true },
+    orderBy: { targetCompletionDate: 'asc' },
+    take: limit,
+  });
+  return rows.map((r) => r.id);
+}

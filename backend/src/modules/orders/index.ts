@@ -12,6 +12,7 @@ export {
   getOrderStock,
   reserveOrderStock,
   createJobForLine,
+  ordersReadyToDeliver,
   listQuotes,
   getQuote,
   createQuote,
