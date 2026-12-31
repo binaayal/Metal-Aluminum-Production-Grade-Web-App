@@ -839,3 +839,12 @@ input, select, textarea {
   border-radius: var(--radius-md);
   padding: 0.75rem 1rem;
 }
+
+.info-banner {
+  padding: 0.75rem;
+  background-color: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+  border-radius: var(--radius-md);
+  margin-bottom: 1rem;
+  font-size: 0.8125rem;
+}

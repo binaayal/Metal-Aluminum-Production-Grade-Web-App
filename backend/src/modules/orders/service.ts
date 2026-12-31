@@ -82,6 +82,9 @@ export async function updateOrderStatus(
   if (data.status === 'In Production' && existing.status !== 'In Production') {
     await requireDeposit(existing);
   }
+  if (data.status === 'Fulfilled' && existing.status !== 'Fulfilled') {
+    throw new ValidationError('Record the delivery instead, so the delivery date and who received it are kept.');
+  }
 
   const { version, ...updateData } = data;
   const result = await repo.updateOrder(orderId, updateData, version, actorId);
@@ -275,4 +278,25 @@ export async function acceptQuote(id: string, data: { requestedDeliveryDate: str
     await repo.setQuoteStatus(tx, id, { status: 'accepted', decidedAt: new Date(), decidedBy: actorId });
     return { quote: (await repo.findQuote(tx, id, businessDay()))!, order };
   });
+}
+
+/**
+ * The order was handed over: record the delivery and fulfil the order. Delivery may
+ * happen before the customer has paid in full; the balance stays owed.
+ */
+export async function recordDelivery(
+  orderId: string,
+  data: { deliveredOn?: string; deliveredBy: string; receivedBy?: string; note?: string; version: number },
+  actorId: string
+): Promise<OrderResponse> {
+  if (!(await repo.findOrderById(orderId))) throw new NotFoundError('Order', orderId);
+  const today = businessDay();
+  const deliveredOn = data.deliveredOn ?? today;
+  if (deliveredOn > today) throw new ValidationError("A delivery can't be dated in the future.", { deliveredOn: 'In the future' });
+  const result = await repo.recordDelivery(orderId, data.version, { ...data, deliveredOn: new Date(`${deliveredOn}T00:00:00Z`) }, actorId);
+  if (result.kind === 'conflict') throw new ConflictError('This order was modified by another user. Please refresh and try again.');
+  if (result.kind === 'wrong-status') {
+    throw new ValidationError(`Only an order in production or ready for delivery can be delivered; this one is ${result.status}.`);
+  }
+  return result.order;
 }

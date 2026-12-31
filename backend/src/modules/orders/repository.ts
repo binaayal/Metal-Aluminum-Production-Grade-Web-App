@@ -51,6 +51,16 @@ function toOrderResponse(order: any): OrderResponse {
       : order.requestedDeliveryDate,
     version: order.version,
     fulfilledAt: order.fulfilledAt ? order.fulfilledAt.toISOString() : null,
+    delivery: order.delivery
+      ? {
+          deliveredOn: order.delivery.deliveredOn.toISOString().slice(0, 10),
+          deliveredBy: order.delivery.deliveredBy,
+          receivedBy: order.delivery.receivedBy,
+          note: order.delivery.note,
+          recordedByName: order.delivery.recorder?.name ?? null,
+          recordedAt: order.delivery.recordedAt.toISOString(),
+        }
+      : null,
     price: order.price === null || order.price === undefined ? null : fromDb(order.price),
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
@@ -93,6 +103,7 @@ const orderInclude = {
     },
     orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }],
   },
+  delivery: { include: { recorder: { select: { name: true } } } },
   _count: { select: { jobs: true } },
 };
 
@@ -261,10 +272,55 @@ export async function updateOrder(
       await tx.orderStatusEvent.create({
         data: { orderId: id, fromStatus: before.status, toStatus: newStatus, changedBy: actorId },
       });
+      // Undoing a fulfilment (a correction) removes its delivery record; the status
+      // event above keeps who undid it and when
+      if (before.status === 'Fulfilled') await tx.delivery.deleteMany({ where: { orderId: id } });
     }
 
     const order = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
     return toOrderResponse(order);
+  });
+}
+
+export type DeliveryResult =
+  | { kind: 'ok'; order: OrderResponse }
+  | { kind: 'conflict' }
+  | { kind: 'wrong-status'; status: string };
+
+/**
+ * Record the hand-over and fulfil the order in one transaction: the delivery row,
+ * the status change (with fulfilledAt) and the status event succeed or fail together.
+ */
+export async function recordDelivery(
+  id: string,
+  expectedVersion: number,
+  data: { deliveredOn: Date; deliveredBy: string; receivedBy?: string; note?: string },
+  actorId: string
+): Promise<DeliveryResult> {
+  return prisma.$transaction(async (tx) => {
+    const before = await tx.order.findUnique({ where: { id }, select: { status: true, version: true } });
+    if (!before || before.version !== expectedVersion) return { kind: 'conflict' as const };
+    if (before.status !== 'InProduction' && before.status !== 'ReadyForDelivery') {
+      return { kind: 'wrong-status' as const, status: formatOrderStatus(before.status) };
+    }
+    const result = await tx.order.updateMany({
+      where: { id, version: expectedVersion },
+      data: { version: { increment: 1 }, status: 'Fulfilled', fulfilledAt: new Date() },
+    });
+    if (result.count === 0) return { kind: 'conflict' as const };
+    await tx.orderStatusEvent.create({ data: { orderId: id, fromStatus: before.status, toStatus: 'Fulfilled', changedBy: actorId } });
+    await tx.delivery.create({
+      data: {
+        orderId: id,
+        deliveredOn: data.deliveredOn,
+        deliveredBy: data.deliveredBy.trim(),
+        receivedBy: data.receivedBy?.trim() || null,
+        note: data.note?.trim() || null,
+        recordedBy: actorId,
+      },
+    });
+    const order = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
+    return { kind: 'ok' as const, order: toOrderResponse(order) };
   });
 }
 

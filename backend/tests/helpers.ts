@@ -32,6 +32,7 @@ export async function resetDatabase(): Promise<void> {
   }
   await prisma.$executeRawUnsafe(`
     TRUNCATE
+      orders.deliveries, orders.quote_line_items, orders.quotes,
       orders.order_line_items, orders.orders, orders.customers,
       production.production_run_materials, production.production_runs, production.jobs,
       inventory.stock_movements, inventory.inventory_items,

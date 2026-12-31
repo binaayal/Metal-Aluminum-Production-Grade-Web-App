@@ -52,6 +52,14 @@ const quoteId = (params: unknown) => {
   return parsed.data;
 };
 
+const DeliveryBody = z.object({
+  deliveredOn: day.optional(), // default: today
+  deliveredBy: z.string().trim().min(1, 'Who delivered it?').max(120),
+  receivedBy: z.string().max(120).optional(),
+  note: z.string().max(2000).optional(),
+  version: z.number().int(),
+});
+
 const UpdatePricingBody = z.object({
   vatRateBp: z.number().int().min(0).max(10000).optional(),
   depositPercent: z.number().int().min(0).max(100).optional(),
@@ -145,6 +153,12 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
     requirePermission(request, 'manageOperations');
     const result = await orderService.acceptQuote(quoteId(request.params), AcceptQuoteBody.parse(request.body), request.session.userId!);
     return reply.code(201).send(result);
+  });
+
+  // POST /api/orders/:id/delivery — Owner: record the hand-over; the order becomes Fulfilled
+  app.post<{ Params: { id: string } }>('/api/orders/:id/delivery', async (request) => {
+    requirePermission(request, 'manageOperations');
+    return orderService.recordDelivery(request.params.id, DeliveryBody.parse(request.body), request.session.userId!);
   });
 
   // PATCH /api/orders/:id/pricing — Owner only: line prices, VAT rate, deposit

@@ -28,6 +28,14 @@ export interface OrderResponse {
   requestedDeliveryDate: string;
   version: number;
   fulfilledAt: string | null; // null = not fulfilled, or fulfilled before this was recorded
+  delivery: {
+    deliveredOn: string;
+    deliveredBy: string;
+    receivedBy: string | null;
+    note: string | null;
+    recordedByName: string | null;
+    recordedAt: string;
+  } | null; // null on orders fulfilled before deliveries were recorded
   price: number | null; // Phase 1 single total in santim (legacy); see pricing
   quoteId: string | null;
   pricing: Totals;

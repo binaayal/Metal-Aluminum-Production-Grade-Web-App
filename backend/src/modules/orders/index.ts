@@ -8,6 +8,7 @@ export {
   createOrder,
   updateOrderStatus,
   updateOrderPricing,
+  recordDelivery,
   listQuotes,
   getQuote,
   createQuote,

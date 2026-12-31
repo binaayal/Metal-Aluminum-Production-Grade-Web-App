@@ -8,6 +8,7 @@ import { bpToPercentText, documentTotals, percentTextToBp } from '../../api/pric
 import { PricingSummary } from '../../components/common/PricingSummary';
 import { Modal } from '../../components/common/Modal';
 import { OrderPayments } from './OrderPayments';
+import { DeliveryModal } from './DeliveryModal';
 import * as productionApi from '../../api/production';
 import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
@@ -88,6 +89,7 @@ export const OrderDetail: React.FC = () => {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [editingPrice, setEditingPrice] = useState(false);
   const [editingPricing, setEditingPricing] = useState(false);
+  const [delivering, setDelivering] = useState(false);
   const [priceText, setPriceText] = useState('');
   const queryClient = useQueryClient();
 
@@ -231,12 +233,22 @@ export const OrderDetail: React.FC = () => {
                 )}
               </div>
               )}
-              {order.status === 'Fulfilled' && (
+              {order.status === 'Fulfilled' && !order.delivery && (
                 <div>
                   <span style={{ color: 'var(--text-dim)' }}>Fulfilled: </span>
                   <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
                     {order.fulfilledAt ? new Date(order.fulfilledAt).toLocaleString() : 'date not recorded'}
                   </span>
+                </div>
+              )}
+              {order.delivery && (
+                <div>
+                  <span style={{ color: 'var(--text-dim)' }}>Delivered: </span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                    {order.delivery.deliveredOn} by {order.delivery.deliveredBy}
+                    {order.delivery.receivedBy && `, received by ${order.delivery.receivedBy}`}
+                  </span>
+                  {order.delivery.note && <span className="form-hint"> · {order.delivery.note}</span>}
                 </div>
               )}
               <div>
@@ -251,7 +263,7 @@ export const OrderDetail: React.FC = () => {
           </div>
 
           {/* Owner Lifecycle Actions */}
-          {isOwner && (
+          {isOwner && order.status !== 'Fulfilled' && order.status !== 'Cancelled' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'flex-end' }}>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginBottom: '0.25rem' }}>Manual Lifecycle Controls:</div>
               <div style={{ display: 'flex', gap: '0.375rem', flexWrap: 'wrap' }}>
@@ -265,16 +277,14 @@ export const OrderDetail: React.FC = () => {
                     Set Ready for Delivery
                   </button>
                 )}
-                {order.status === 'Ready for Delivery' && (
-                  <button onClick={() => handleStatusChange('Fulfilled')} disabled={updatingStatus} className="btn btn-secondary" style={{ fontSize: '0.75rem', color: '#34d399' }}>
-                    Mark Fulfilled
+                {(order.status === 'In Production' || order.status === 'Ready for Delivery') && (
+                  <button onClick={() => setDelivering(true)} disabled={updatingStatus} className="btn btn-secondary" style={{ fontSize: '0.75rem', color: '#34d399' }}>
+                    Record delivery
                   </button>
                 )}
-                {order.status !== 'Fulfilled' && order.status !== 'Cancelled' && (
-                  <button onClick={() => handleStatusChange('Cancelled')} disabled={updatingStatus} className="btn btn-danger" style={{ fontSize: '0.75rem' }}>
-                    Cancel Order
-                  </button>
-                )}
+                <button onClick={() => handleStatusChange('Cancelled')} disabled={updatingStatus} className="btn btn-danger" style={{ fontSize: '0.75rem' }}>
+                  Cancel Order
+                </button>
               </div>
             </div>
           )}
@@ -380,6 +390,18 @@ export const OrderDetail: React.FC = () => {
       </div>
 
       <StatusTimeline events={order.statusHistory || []} currentStatus={order.status} />
+
+      {delivering && (
+        <DeliveryModal
+          order={order}
+          onClose={() => setDelivering(false)}
+          onDone={() => {
+            invalidateAfter(queryClient, 'order');
+            invalidateAfter(queryClient, 'finance');
+            setToast({ id: Date.now().toString(), type: 'success', title: 'Delivery recorded', message: 'The order is fulfilled.' });
+          }}
+        />
+      )}
 
       {editingPricing && (
         <EditPricingModal

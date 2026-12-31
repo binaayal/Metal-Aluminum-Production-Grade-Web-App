@@ -49,3 +49,11 @@ export async function updateOrderPricing(
 ): Promise<Order> {
   return apiPatch<Order>(`/api/orders/${id}/pricing`, input);
 }
+
+/** Record the hand-over; the order becomes Fulfilled in the same step. */
+export async function recordDelivery(
+  id: string,
+  input: { deliveredOn?: string; deliveredBy: string; receivedBy?: string; note?: string; version: number }
+): Promise<Order> {
+  return apiPost<Order>(`/api/orders/${id}/delivery`, input);
+}

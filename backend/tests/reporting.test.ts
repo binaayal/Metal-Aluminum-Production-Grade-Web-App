@@ -22,7 +22,13 @@ function daysFromToday(n: number): string {
 
 async function orderWithStatus(customerId: string, finishedGoodId: string, status?: string, requestedDeliveryDate = '2027-03-01') {
   const order = (await api('POST', '/api/orders', { customerId, requestedDeliveryDate, lineItems: [{ finishedGoodId, quantity: 1 }], depositPercent: 0 })).body;
-  if (status) await api('PATCH', `/api/orders/${order.id}`, { status, version: order.version });
+  if (status === 'Fulfilled') {
+    // Fulfilment is recorded as a delivery (Phase 2), from In Production
+    const started = (await api('PATCH', `/api/orders/${order.id}`, { status: 'In Production', version: order.version })).body;
+    await api('POST', `/api/orders/${order.id}/delivery`, { deliveredBy: 'Driver', version: started.version });
+  } else if (status) {
+    await api('PATCH', `/api/orders/${order.id}`, { status, version: order.version });
+  }
   return order;
 }
 

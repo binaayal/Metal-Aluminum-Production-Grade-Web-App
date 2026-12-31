@@ -127,6 +127,14 @@ export interface Order {
   fulfilledAt?: string | null; // null = not fulfilled, or fulfilled before this was recorded
   price?: number | null; // Phase 1 single total in santim (legacy)
   quoteId?: string | null;
+  delivery?: {
+    deliveredOn: string;
+    deliveredBy: string;
+    receivedBy: string | null;
+    note: string | null;
+    recordedByName: string | null;
+    recordedAt: string;
+  } | null;
   pricing?: import('../api/pricing').Totals;
   createdAt: string;
   updatedAt: string;

@@ -291,7 +291,7 @@ The application uses **PostgreSQL with four schemas** to enforce module boundari
 | `public`     | `users`, `session` tables, `Role` enum              |
 | `production` | `jobs`, `production_runs`, `production_run_materials`, `JobStatus` enum |
 | `inventory`  | `inventory_items`, `stock_movements`, `ItemType`/`MovementType` enums |
-| `orders`     | `customers`, `orders`, `order_line_items`, `OrderStatus` enum |
+| `orders`     | `customers`, `orders`, `order_line_items`, `quotes`, `quote_line_items`, `deliveries`, `OrderStatus` enum |
 
 Key design choices:
 
@@ -357,9 +357,20 @@ Full interface contracts are documented in [`module-interfaces.md`](module-inter
 | **Money in / out** | Income (customer, order, payment method, receiving account) and expenses (one category + subcategory, supplier, paid by, paying account), each with receipt photos. Staff expenses wait for approval and affect nothing until approved. |
 | **Corrections** | Posted entries are never edited or deleted (database triggers). A reversal copies the entry with the amount negated on the **original business date**, so that period is corrected and marked *revised*. |
 | **Expense control** | Owner-managed categories (deactivated, never deleted), monthly budgets with spent / committed / remaining and an 80% warning. Over-budget spending needs the owner and a written reason. |
-| **Bills and owed** | Supplier bills (paying one creates exactly one expense, so purchases are counted once), recurring bills listed when due and entered by a person, customer balances (order price − payments) and supplier balances. |
+| **Bills and owed** | Supplier bills (paying one creates exactly one expense, so purchases are counted once), recurring bills listed when due and entered by a person, customer balances (order total incl. VAT − payments) and supplier balances. |
 | **Reports** | Weekly report (Monday–Sunday, Africa/Addis_Ababa) and monthly profit on a **cash basis**, on screen and as CSV. |
 | **Receipts** | JPEG/PNG/WebP/PDF up to 5 MB, identified by content, stored in Postgres (shared by all instances, included in backups), served only to authorized users. |
+
+## Order to cash (Phase 2)
+
+Quote → order → deposit → production → delivery → balance paid.
+
+| Step | What happens |
+| --- | --- |
+| **Quote** | Numbered (Q-0001), priced lines excluding VAT, VAT shown separately (15% by default, adjustable, 0 for exempt), a deposit percentage (50% by default) and a valid-until date (14 days by default). Drafts can be edited; sent quotes are fixed. Print / Save as PDF shows only the quotation. Open quotes past their date show as *expired* and can't be accepted. |
+| **Order** | Accepting a quote creates the order with the same lines, prices, VAT and deposit in one transaction; a quote can become only one order. Orders can also be created directly, and priced later. Amounts are integer santim; VAT and deposits round half up to the santim. |
+| **Deposit** | The order can't go into production until the deposit is received (net of reversals). 0% waives it. Payments against an order are labelled deposit, then balance. |
+| **Delivery** | *Record delivery* stores the date, who delivered it and who received it, and fulfils the order in the same step; there is no separate "mark fulfilled". Delivery is allowed before full payment; the balance stays on Money Owed. |
 
 ---
 
@@ -388,7 +399,11 @@ All API routes are prefixed with `/api`. The backend runs on port `4000` by defa
 | GET    | `/api/orders`                         | Orders     | Session |
 | POST   | `/api/orders`                         | Orders     | Owner   |
 | GET    | `/api/orders/:id`                     | Orders     | Session |
-| PATCH  | `/api/orders/:id`                     | Orders     | Owner   |
+| PATCH  | `/api/orders/:id`                     | Orders     | Owner (not to Fulfilled; In Production needs the deposit) |
+| PATCH  | `/api/orders/:id/pricing`             | Orders     | Owner   |
+| POST   | `/api/orders/:id/delivery`            | Orders     | Owner   |
+| GET    | `/api/orders/quotes[/:id]`            | Orders     | Session |
+| POST/PATCH | `/api/orders/quotes[/:id]`, `POST /api/orders/quotes/:id/send`, `/reject`, `/accept` | Orders | Owner |
 | GET    | `/api/reports/summary`                | Reporting  | Session |
 | GET    | `/api/reports/production`             | Reporting  | Session |
 | GET    | `/api/reports/inventory`              | Reporting  | Session |
@@ -401,6 +416,7 @@ All API routes are prefixed with `/api`. The backend runs on port `4000` by defa
 | GET/PUT | `/api/finance/budgets`, `/api/finance/categories` (+ management) | Finance | Owner manages; Finance reads |
 | GET/POST | `/api/finance/suppliers`, `/bills`, `/bills/due`, `/bills/:id/payments`, `/bills/:id/void`, `/recurring-bills` | Finance | Owner, Finance |
 | GET    | `/api/finance/owed/customers`, `/owed/suppliers` | Finance | Owner, Finance |
+| GET    | `/api/finance/orders/:id/payments`    | Finance    | Owner, Finance |
 | GET    | `/api/finance/reports/weekly`, `/reports/monthly` (`?format=csv`) | Finance | Owner, Finance |
 | GET    | `/api/users`                          | Users      | Owner   |
 | POST   | `/api/users`                          | Users      | Owner   |
