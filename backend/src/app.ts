@@ -6,6 +6,8 @@ import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyCompress from '@fastify/compress';
 import { constants as zlibConstants } from 'node:zlib';
+import { randomUUID } from 'node:crypto';
+import { LOG_REDACT } from './lib/logging.js';
 import fastifyMultipart from '@fastify/multipart';
 import pgSimple from 'connect-pg-simple';
 import pg from 'pg';
@@ -14,7 +16,7 @@ import { AppError } from './lib/errors.js';
 import prisma from './lib/prisma.js';
 import { registerFrontend } from './frontend.js';
 import { getUserById } from './modules/auth/service.js';
-import { ZodError } from 'zod';
+import { ZodError, z } from 'zod';
 
 // Module route registrations
 import { registerAuthRoutes } from './modules/auth/routes.js';
@@ -100,8 +102,12 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   const app = Fastify({
     trustProxy: trustProxy(),
+    // A random id per request, in every log line and in the X-Request-Id response header,
+    // so an error a user reports ("Reference: 1a2b3c4d") leads straight to the log
+    genReqId: () => randomUUID(),
     logger: {
       level: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'test' ? 'warn' : 'info'),
+      redact: LOG_REDACT, // secrets never reach the logs
       transport: process.env.NODE_ENV === 'development'
         ? { target: 'pino-pretty', options: { colorize: true } }
         : undefined,
@@ -137,6 +143,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   // ── Rate limiting ─────────────────────────────────────
   // Opt-in per route (login). Counters are per instance; with N instances the
   // effective limit is up to N times higher, still ample against brute force.
+  app.addHook('onSend', async (request, reply) => {
+    reply.header('X-Request-Id', request.id);
+  });
+
   // Compress API responses (JSON, CSV) over 1 kB. Static files are pre-compressed at
   // build time instead, so they skip this. Brotli at a light level keeps CPU low.
   await app.register(fastifyCompress, {
@@ -328,12 +338,13 @@ export async function buildApp(): Promise<FastifyInstance> {
       return;
     }
 
-    // Log unexpected errors
+    // Log unexpected errors; the response carries the request id to quote
     request.log.error(error, 'Unhandled error');
     reply.code(500).send({
       error: {
         code: 'INTERNAL_ERROR',
         message: 'An unexpected error occurred.',
+        requestId: request.id,
       },
     });
   });
@@ -362,6 +373,25 @@ export async function buildApp(): Promise<FastifyInstance> {
   await registerPurchasingRoutes(app);
 
   // ── Frontend (production build) ───────────────────────
+  // Browser crash reports (the UI's error boundary). Public so a crash on the sign-in
+  // page can be reported too; small, rate limited, and only ever logged.
+  const ClientErrorBody = z.object({
+    message: z.string().max(500),
+    stack: z.string().max(4000).optional(),
+    componentStack: z.string().max(4000).optional(),
+    where: z.string().max(40),
+    url: z.string().max(300),
+    userAgent: z.string().max(300).optional(),
+  });
+  app.post('/api/client-errors', {
+    bodyLimit: 16 * 1024,
+    config: { public: true, rateLimit: { max: 20, timeWindow: '1 minute', keyGenerator: (request: FastifyRequest) => request.ip } },
+  }, async (request, reply) => {
+    const report = ClientErrorBody.parse(request.body);
+    request.log.warn({ clientError: report, userId: request.session?.userId ?? null }, 'Browser error');
+    return reply.code(204).send();
+  });
+
   const frontendRoot = staticDir();
   if (frontendRoot && !(await registerFrontend(app, frontendRoot))) {
     app.log.warn({ frontendRoot }, 'No frontend build found; serving the API only');

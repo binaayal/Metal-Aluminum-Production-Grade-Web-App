@@ -15,6 +15,7 @@ const RULES = new Map<string, 'public' | 'signedIn' | Permission>([
   ['POST /api/auth/login', 'public'],
   ['POST /api/auth/logout', 'public'],
   ['POST /api/auth/password', 'signedIn'], // your own password; needs the current one
+  ['POST /api/client-errors', 'public'], // browser crash reports: small, rate limited, logged only
   ['GET /api/auth/me', 'signedIn'],
   ['GET /api/finance/accounts', 'viewFinance'],
   ['GET /api/finance/accounts/:id/statement', 'viewFinance'],
@@ -148,7 +149,7 @@ describe('authorization sweep: every route', () => {
     const publicRoutes = app.routeList.filter((r) => r.public).map((r) => `${r.method} ${r.url}`).sort();
     const listed = [...RULES].filter(([, rule]) => rule === 'public').map(([route]) => route).sort();
     expect(publicRoutes).toEqual(listed);
-    expect(listed).toEqual(['GET /health', 'POST /api/auth/login', 'POST /api/auth/logout'].sort());
+    expect(listed).toEqual(['GET /health', 'POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/client-errors'].sort());
   });
 
   it('refuses every non-public route without a session', async () => {

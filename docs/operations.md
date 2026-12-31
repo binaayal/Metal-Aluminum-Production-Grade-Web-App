@@ -177,3 +177,9 @@ The software for phases 0–2 of `system.md` is built and tested. These steps ne
 - Reimbursements are paid in full; there is no bank reconciliation.
 - Not built yet, per `system.md`: quality checks and rework, delivery and installation, payroll.
 
+## Logs and error references
+
+- Every response carries an `X-Request-Id` header, and every log line for that request carries the same id as `reqId`.
+- An unexpected server error tells the user `An unexpected error occurred. (Reference: 1a2b3c4d)`. Search the logs for `1a2b3c4d` to find the full error and stack trace.
+- When a screen crashes in someone's browser, it is logged as a warning, `Browser error`, with the screen, the page address, the user and the stack trace.
+- Logs never contain cookies, authorization headers or password fields; these are replaced with `[redacted]`.

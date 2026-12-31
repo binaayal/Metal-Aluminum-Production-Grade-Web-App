@@ -38,7 +38,9 @@ async function handleResponse<T>(response: Response): Promise<T> {
 
   if (!response.ok) {
     if (data?.error) {
-      throw new ApiRequestError(data.error, response.status);
+      // Unexpected server errors carry a reference that leads to the server log entry
+      const ref = response.status >= 500 && data.error.requestId ? ` (Reference: ${String(data.error.requestId).slice(0, 8)})` : '';
+      throw new ApiRequestError({ ...data.error, message: `${data.error.message}${ref}` }, response.status);
     }
     throw new ApiRequestError(
       { code: 'UNKNOWN_ERROR', message: `Request failed with status ${response.status}` },
