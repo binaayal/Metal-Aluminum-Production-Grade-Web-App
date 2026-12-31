@@ -28,7 +28,7 @@ jobs:
       # The suite creates this database, rebuilds it from prisma/migrations, and wipes it
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/metal_aluminum_test?schema=public
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -45,7 +45,7 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -81,7 +81,7 @@ jobs:
       SMOKE_EMAIL: owner@smoke.test
       SMOKE_PASSWORD: Smoke-Test-Password-2026
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
