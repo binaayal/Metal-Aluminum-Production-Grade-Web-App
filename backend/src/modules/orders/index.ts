@@ -7,6 +7,7 @@ export {
   getOrder,
   createOrder,
   updateOrderStatus,
+  updateOrderPricing,
   getOrderForJob,
 } from './service.js';
 

@@ -4,13 +4,79 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import { ArrowLeft, CheckCircle, Clock, Hammer, ShoppingBag, Truck } from 'lucide-react';
 import * as ordersApi from '../../api/orders';
 import { formatETB, formatSantim, parseETB } from '../../api/money';
+import { bpToPercentText, documentTotals, percentTextToBp } from '../../api/pricing';
+import { PricingSummary } from '../../components/common/PricingSummary';
+import { Modal } from '../../components/common/Modal';
 import * as productionApi from '../../api/production';
 import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import { ToastMessage } from '../../components/common/Toast';
-import { OrderStatus } from '../../types/domain';
+import { Order, OrderStatus } from '../../types/domain';
 import { StatusTimeline } from '../../components/common/StatusTimeline';
+
+// Owner edits line prices (excl. VAT), the VAT rate and the deposit percentage
+const EditPricingModal: React.FC<{ order: Order; onClose: () => void; onDone: () => void }> = ({ order, onClose, onDone }) => {
+  const [prices, setPrices] = useState<Record<string, string>>(
+    Object.fromEntries(order.lineItems.map((l) => [l.id, l.unitPrice == null ? '' : formatSantim(l.unitPrice)]))
+  );
+  const [vatText, setVatText] = useState(bpToPercentText(order.pricing?.vatRateBp ?? 0));
+  const [depositText, setDepositText] = useState(String(order.pricing?.depositPercent ?? 0));
+  const [error, setError] = useState('');
+  const parsed = order.lineItems.map((l) => ({ id: l.id, quantity: l.quantity, unitPrice: prices[l.id]?.trim() ? parseETB(prices[l.id]) : null }));
+  const vatRateBp = percentTextToBp(vatText);
+  const depositPercent = Number(depositText);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (order.lineItems.some((l) => prices[l.id]?.trim() && parseETB(prices[l.id]) === null)) return setError('Enter unit prices as amounts, e.g. 1,250.00.');
+    if (vatRateBp === null) return setError('Enter the VAT rate as a percentage, e.g. 15.');
+    if (!Number.isInteger(depositPercent) || depositPercent < 0 || depositPercent > 100) return setError('Enter a deposit between 0 and 100%.');
+    try {
+      await ordersApi.updateOrderPricing(order.id, {
+        version: order.version,
+        vatRateBp,
+        depositPercent,
+        lines: parsed.map(({ id, unitPrice }) => ({ id, unitPrice }))
+      });
+      onDone();
+      onClose();
+    } catch (err: any) {
+      setError(err.statusCode === 409 ? 'Someone else changed this order. Close and reopen to see the latest version.' : err.message);
+    }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title="Prices, VAT and deposit">
+      {error && <div className="form-error-banner">{error}</div>}
+      <form onSubmit={save}>
+        {order.lineItems.map((l, i) => (
+          <div className="form-group" key={l.id}>
+            <label className="form-label" htmlFor={`price-${l.id}`}>
+              {i + 1}. {l.finishedGoodName} × {l.quantity} — unit price excl. VAT (ETB)
+            </label>
+            <input id={`price-${l.id}`} className="form-input" inputMode="decimal" value={prices[l.id] ?? ''} onChange={(e) => setPrices((p) => ({ ...p, [l.id]: e.target.value }))} />
+          </div>
+        ))}
+        <div className="form-row">
+          <div className="form-group">
+            <label className="form-label" htmlFor="pricing-vat">VAT %</label>
+            <input id="pricing-vat" className="form-input" inputMode="decimal" value={vatText} onChange={(e) => setVatText(e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="pricing-deposit">Deposit before production %</label>
+            <input id="pricing-deposit" className="form-input" inputMode="numeric" value={depositText} onChange={(e) => setDepositText(e.target.value)} />
+          </div>
+        </div>
+        <PricingSummary totals={documentTotals(parsed, vatRateBp ?? 0, depositPercent || 0)} />
+        <div className="form-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn btn-primary">Save prices</button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
 
 export const OrderDetail: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
@@ -20,6 +86,7 @@ export const OrderDetail: React.FC = () => {
 
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [editingPrice, setEditingPrice] = useState(false);
+  const [editingPricing, setEditingPricing] = useState(false);
   const [priceText, setPriceText] = useState('');
   const queryClient = useQueryClient();
 
@@ -129,8 +196,9 @@ export const OrderDetail: React.FC = () => {
                 <span style={{ color: 'var(--text-dim)' }}>Requested Delivery: </span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{order.requestedDeliveryDate}</span>
               </div>
+              {order.price != null && order.pricing?.source !== 'lines' && (
               <div>
-                <span style={{ color: 'var(--text-dim)' }}>Agreed price: </span>
+                <span style={{ color: 'var(--text-dim)' }}>Agreed total (legacy): </span>
                 {editingPrice ? (
                   <form onSubmit={savePrice} style={{ display: 'inline-flex', gap: '0.375rem' }}>
                     <input className="form-input" aria-label="Agreed price" inputMode="decimal" autoFocus value={priceText} onChange={(e) => setPriceText(e.target.value)} style={{ width: '130px', padding: '0.125rem 0.5rem' }} />
@@ -155,6 +223,7 @@ export const OrderDetail: React.FC = () => {
                   </>
                 )}
               </div>
+              )}
               {order.status === 'Fulfilled' && (
                 <div>
                   <span style={{ color: 'var(--text-dim)' }}>Fulfilled: </span>
@@ -215,26 +284,42 @@ export const OrderDetail: React.FC = () => {
           <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>No line items attached.</div>
         ) : (
           <div className="data-table-container">
-            <table className="data-table">
+            <table className="data-table responsive-table">
               <thead>
                 <tr>
-                  <th>Line Item ID</th>
+                  <th>#</th>
                   <th>Finished Product</th>
                   <th>Quantity</th>
+                  <th style={{ textAlign: 'right' }}>Unit price</th>
+                  <th style={{ textAlign: 'right' }}>Line total</th>
                   <th>Specification Notes</th>
                 </tr>
               </thead>
               <tbody>
-                {order.lineItems.map((item) => (
+                {order.lineItems.map((item, i) => (
                   <tr key={item.id}>
-                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>{item.id}</td>
-                    <td style={{ fontWeight: 600 }}>{item.finishedGoodName}</td>
-                    <td style={{ fontWeight: 700, color: '#38bdf8' }}>{item.quantity} units</td>
-                    <td style={{ color: 'var(--text-muted)' }}>{item.specNotes || 'Standard specification'}</td>
+                    <td data-label="#">{i + 1}</td>
+                    <td data-label="Product" style={{ fontWeight: 600 }}>{item.finishedGoodName}</td>
+                    <td data-label="Quantity" style={{ fontWeight: 700, color: '#38bdf8' }}>{item.quantity} units</td>
+                    <td data-label="Unit price" style={{ textAlign: 'right' }}>{item.unitPrice == null ? <span className="form-hint">not priced</span> : formatETB(item.unitPrice)}</td>
+                    <td data-label="Line total" style={{ textAlign: 'right', fontWeight: 600 }}>{item.lineTotal == null ? '—' : formatETB(item.lineTotal)}</td>
+                    <td data-label="Notes" style={{ color: 'var(--text-muted)' }}>{item.specNotes || 'Standard specification'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {order.pricing && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap', marginTop: '1rem' }}>
+            {isOwner ? (
+              <button className="btn btn-secondary" style={{ fontSize: '0.8125rem' }} onClick={() => setEditingPricing(true)}>
+                Edit prices, VAT &amp; deposit
+              </button>
+            ) : (
+              <span />
+            )}
+            <PricingSummary totals={order.pricing} />
           </div>
         )}
       </div>
@@ -286,6 +371,18 @@ export const OrderDetail: React.FC = () => {
       </div>
 
       <StatusTimeline events={order.statusHistory || []} currentStatus={order.status} />
+
+      {editingPricing && (
+        <EditPricingModal
+          order={order}
+          onClose={() => setEditingPricing(false)}
+          onDone={() => {
+            invalidateAfter(queryClient, 'order');
+            invalidateAfter(queryClient, 'finance');
+            setToast({ id: Date.now().toString(), type: 'success', title: 'Prices updated', message: 'Totals and deposit recalculated.' });
+          }}
+        />
+      )}
     </div>
   );
 };

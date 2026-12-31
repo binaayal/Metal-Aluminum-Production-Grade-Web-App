@@ -1,5 +1,6 @@
 import prisma, { Prisma } from '../../lib/prisma.js';
 import { fromDb } from '../../lib/money.js';
+import { documentTotals, lineTotal } from '../../lib/pricing.js';
 import type { OrderStatus } from '@prisma/client';
 import type { CustomerResponse, OrderResponse } from './types.js';
 
@@ -59,8 +60,17 @@ function toOrderResponse(order: any): OrderResponse {
       finishedGoodId: li.finishedGoodId,
       finishedGoodName: li.finishedGood?.name || '',
       quantity: li.quantity,
+      unitPrice: li.unitPrice === null || li.unitPrice === undefined ? null : fromDb(li.unitPrice),
+      lineTotal: li.unitPrice === null || li.unitPrice === undefined ? null : lineTotal(li.quantity, fromDb(li.unitPrice)),
       specNotes: li.specNotes || null,
     })),
+    quoteId: order.quoteId ?? null,
+    pricing: documentTotals({
+      lines: (order.lineItems || []).map((li: any) => ({ quantity: li.quantity, unitPrice: li.unitPrice === null ? null : fromDb(li.unitPrice) })),
+      vatRateBp: order.vatRateBp ?? 0,
+      depositPercent: order.depositPercent ?? 0,
+      legacyPrice: order.price === null || order.price === undefined ? null : fromDb(order.price),
+    }),
     linkedJobsCount: order._count?.jobs ?? 0,
     ...(order.statusEvents && {
       statusHistory: order.statusEvents.map((e: any) => ({
@@ -81,6 +91,7 @@ const orderInclude = {
     include: {
       finishedGood: { select: { name: true } },
     },
+    orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }],
   },
   _count: { select: { jobs: true } },
 };
@@ -181,21 +192,29 @@ export async function createOrder(data: {
   customerId: string;
   createdBy: string;
   requestedDeliveryDate: string;
-  lineItems: Array<{ finishedGoodId: string; quantity: number; specNotes?: string }>;
+  lineItems: Array<{ finishedGoodId: string; quantity: number; unitPrice?: number; specNotes?: string }>;
   price?: number;
-}): Promise<OrderResponse> {
-  const order = await prisma.order.create({
+  vatRateBp: number;
+  depositPercent: number;
+  quoteId?: string;
+}, tx: Prisma.TransactionClient | typeof prisma = prisma): Promise<OrderResponse> {
+  const order = await tx.order.create({
     data: {
       customerId: data.customerId,
       price: data.price === undefined ? null : BigInt(data.price),
+      vatRateBp: data.vatRateBp,
+      depositPercent: data.depositPercent,
+      quoteId: data.quoteId ?? null,
       createdBy: data.createdBy,
       status: 'Received',
       requestedDeliveryDate: new Date(data.requestedDeliveryDate),
       statusEvents: { create: { toStatus: 'Received', changedBy: data.createdBy } },
       lineItems: {
-        create: data.lineItems.map((li) => ({
+        create: data.lineItems.map((li, position) => ({
+          position,
           finishedGoodId: li.finishedGoodId,
           quantity: li.quantity,
+          unitPrice: li.unitPrice === undefined ? null : BigInt(li.unitPrice),
           specNotes: li.specNotes || null,
         })),
       },
@@ -260,4 +279,35 @@ export async function findOrderByJobId(jobId: string): Promise<OrderResponse | n
   });
   if (!order) return null;
   return toOrderResponse(order);
+}
+
+/**
+ * Change an order's prices, VAT rate or deposit (owner), with optimistic locking.
+ * Returns null on a version conflict.
+ */
+export async function updateOrderPricing(
+  id: string,
+  data: { vatRateBp?: number; depositPercent?: number; lines?: Array<{ id: string; unitPrice: number | null }> },
+  expectedVersion: number
+): Promise<OrderResponse | null> {
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.order.updateMany({
+      where: { id, version: expectedVersion },
+      data: {
+        version: { increment: 1 },
+        ...(data.vatRateBp !== undefined && { vatRateBp: data.vatRateBp }),
+        ...(data.depositPercent !== undefined && { depositPercent: data.depositPercent }),
+      },
+    });
+    if (result.count === 0) return null;
+    for (const line of data.lines ?? []) {
+      const updated = await tx.orderLineItem.updateMany({
+        where: { id: line.id, orderId: id },
+        data: { unitPrice: line.unitPrice === null ? null : BigInt(line.unitPrice) },
+      });
+      if (updated.count === 0) throw new Error(`LINE_NOT_ON_ORDER:${line.id}`);
+    }
+    const order = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
+    return toOrderResponse(order);
+  });
 }

@@ -1,3 +1,5 @@
+import type { Totals } from '../../lib/pricing.js';
+
 export interface CustomerResponse {
   id: string;
   name: string;
@@ -11,6 +13,8 @@ export interface OrderLineItemResponse {
   finishedGoodId: string;
   finishedGoodName: string;
   quantity: number;
+  unitPrice: number | null; // santim, excluding VAT
+  lineTotal: number | null;
   specNotes: string | null;
 }
 
@@ -24,7 +28,9 @@ export interface OrderResponse {
   requestedDeliveryDate: string;
   version: number;
   fulfilledAt: string | null; // null = not fulfilled, or fulfilled before this was recorded
-  price: number | null; // agreed total in santim; null until set
+  price: number | null; // Phase 1 single total in santim (legacy); see pricing
+  quoteId: string | null;
+  pricing: Totals;
   createdAt: string;
   updatedAt: string;
   lineItems: OrderLineItemResponse[];

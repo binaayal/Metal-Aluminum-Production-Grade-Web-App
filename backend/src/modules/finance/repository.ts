@@ -439,12 +439,17 @@ export const findRecurringBill = (client: TxClient | typeof prisma, id: string) 
 // from the orders side.
 
 export async function customerBalances() {
+  // Raw inputs only: totals are computed by lib/pricing so every screen agrees
   return prisma.$queryRaw<Array<{
     order_id: string; customer_id: string; customer_name: string; status: string;
-    requested_delivery_date: Date; price: bigint | null; paid: bigint;
+    requested_delivery_date: Date; price: bigint | null; vat_rate_bp: number; deposit_percent: number;
+    line_count: bigint; unpriced_lines: bigint; line_subtotal: bigint | null; paid: bigint;
   }>>`
     SELECT o.id AS order_id, c.id AS customer_id, c.name AS customer_name, o.status::text AS status,
-           o.requested_delivery_date, o.price,
+           o.requested_delivery_date, o.price, o.vat_rate_bp, o.deposit_percent,
+           (SELECT COUNT(*) FROM orders.order_line_items li WHERE li.order_id = o.id) AS line_count,
+           (SELECT COUNT(*) FROM orders.order_line_items li WHERE li.order_id = o.id AND li.unit_price IS NULL) AS unpriced_lines,
+           (SELECT SUM(li.quantity::bigint * li.unit_price) FROM orders.order_line_items li WHERE li.order_id = o.id) AS line_subtotal,
            COALESCE((SELECT SUM(e.amount) FROM finance.entries e
                      WHERE e.order_id = o.id AND e.kind = 'income' AND e.status = 'posted'), 0) AS paid
     FROM orders.orders o

@@ -1,5 +1,6 @@
-import { NotFoundError, ConflictError } from '../../lib/errors.js';
+import { NotFoundError, ConflictError, ValidationError } from '../../lib/errors.js';
 import * as repo from './repository.js';
+import { DEFAULT_DEPOSIT_PERCENT, DEFAULT_VAT_RATE_BP } from '../../lib/pricing.js';
 import type { CustomerResponse, OrderResponse } from './types.js';
 
 // ── Public Interface (module-interfaces.md) ─────────────
@@ -49,10 +50,16 @@ export async function createOrder(data: {
   customerId: string;
   createdBy: string;
   requestedDeliveryDate: string;
-  lineItems: Array<{ finishedGoodId: string; quantity: number; specNotes?: string }>;
+  lineItems: Array<{ finishedGoodId: string; quantity: number; unitPrice?: number; specNotes?: string }>;
   price?: number;
+  vatRateBp?: number;
+  depositPercent?: number;
 }): Promise<OrderResponse> {
-  return repo.createOrder(data);
+  return repo.createOrder({
+    ...data,
+    vatRateBp: data.vatRateBp ?? DEFAULT_VAT_RATE_BP,
+    depositPercent: data.depositPercent ?? DEFAULT_DEPOSIT_PERCENT,
+  });
 }
 
 /**
@@ -86,4 +93,23 @@ export async function updateOrderStatus(
  */
 export async function getOrderForJob(jobId: string): Promise<OrderResponse | null> {
   return repo.findOrderByJobId(jobId);
+}
+
+/** Owner changes line prices, the VAT rate or the deposit percentage (versioned). */
+export async function updateOrderPricing(
+  orderId: string,
+  data: { vatRateBp?: number; depositPercent?: number; lines?: Array<{ id: string; unitPrice: number | null }>; version: number }
+): Promise<OrderResponse> {
+  if (!(await repo.findOrderById(orderId))) throw new NotFoundError('Order', orderId);
+  const { version, ...changes } = data;
+  try {
+    const result = await repo.updateOrderPricing(orderId, changes, version);
+    if (!result) throw new ConflictError('This order was modified by another user. Please refresh and try again.');
+    return result;
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('LINE_NOT_ON_ORDER:')) {
+      throw new ValidationError('A line item does not belong to this order.', { lines: 'Unknown line' });
+    }
+    throw err;
+  }
 }

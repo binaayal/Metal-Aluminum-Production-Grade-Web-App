@@ -75,6 +75,7 @@ export type RecordMovementInput = z.infer<typeof RecordMovementSchema>;
 export const OrderLineItemSchema = z.object({
   finishedGoodId: z.string().min(1, 'Select a finished good'),
   quantity: z.number({ invalid_type_error: 'Quantity is required' }).int().positive('Quantity must be greater than 0'),
+  unitPrice: z.number().int().nonnegative().optional(), // santim, excluding VAT
   specNotes: z.string().optional()
 });
 
@@ -82,7 +83,9 @@ export const CreateOrderSchema = z.object({
   customerId: z.string().min(1, 'Select a customer'),
   lineItems: z.array(OrderLineItemSchema).min(1, 'At least one line item is required'),
   requestedDeliveryDate: z.string().min(1, 'Requested delivery date is required'),
-  price: z.number().int().positive().optional() // agreed total, santim
+  price: z.number().int().positive().optional(), // Phase 1 single total (legacy)
+  vatRateBp: z.number().int().min(0).max(10000).optional(),
+  depositPercent: z.number().int().min(0).max(100).optional()
 });
 
 export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;

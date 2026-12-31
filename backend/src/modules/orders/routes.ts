@@ -15,10 +15,20 @@ const CreateOrderBody = z.object({
   lineItems: z.array(z.object({
     finishedGoodId: z.string().uuid(),
     quantity: z.number().int().positive(),
+    unitPrice: santimAmount.or(z.literal(0)).optional(), // santim, excluding VAT
     specNotes: z.string().optional(),
   })).min(1),
   requestedDeliveryDate: z.string().min(1),
-  price: santimAmount.optional(), // agreed total, santim
+  price: santimAmount.optional(), // Phase 1 single total (legacy); prefer line prices
+  vatRateBp: z.number().int().min(0).max(10000).optional(), // default 15%
+  depositPercent: z.number().int().min(0).max(100).optional(), // default 50%
+});
+
+const UpdatePricingBody = z.object({
+  vatRateBp: z.number().int().min(0).max(10000).optional(),
+  depositPercent: z.number().int().min(0).max(100).optional(),
+  lines: z.array(z.object({ id: z.string().uuid(), unitPrice: santimAmount.or(z.literal(0)).nullable() })).optional(),
+  version: z.number().int(),
 });
 
 const UpdateOrderBody = z.object({
@@ -72,6 +82,12 @@ export async function registerOrderRoutes(app: FastifyInstance): Promise<void> {
       createdBy: request.session.userId!,
     });
     return reply.code(201).send(order);
+  });
+
+  // PATCH /api/orders/:id/pricing — Owner only: line prices, VAT rate, deposit
+  app.patch<{ Params: { id: string } }>('/api/orders/:id/pricing', async (request) => {
+    requirePermission(request, 'manageOperations');
+    return orderService.updateOrderPricing(request.params.id, UpdatePricingBody.parse(request.body));
   });
 
   // GET /api/orders/:id

@@ -110,6 +110,8 @@ export interface OrderLineItem {
   finishedGoodId: string;
   finishedGoodName?: string;
   quantity: number;
+  unitPrice?: number | null; // santim, excluding VAT
+  lineTotal?: number | null;
   specNotes?: string;
 }
 
@@ -123,7 +125,9 @@ export interface Order {
   requestedDeliveryDate: string; // ISO date YYYY-MM-DD
   version: number;
   fulfilledAt?: string | null; // null = not fulfilled, or fulfilled before this was recorded
-  price?: number | null; // agreed total in santim; null until set
+  price?: number | null; // Phase 1 single total in santim (legacy)
+  quoteId?: string | null;
+  pricing?: import('../api/pricing').Totals;
   createdAt: string;
   updatedAt: string;
   lineItems: OrderLineItem[];

@@ -42,3 +42,10 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
 export async function updateOrder(id: string, input: UpdateOrderInput): Promise<Order> {
   return apiPatch<Order>(`/api/orders/${id}`, input);
 }
+
+export async function updateOrderPricing(
+  id: string,
+  input: { version: number; vatRateBp?: number; depositPercent?: number; lines?: Array<{ id: string; unitPrice: number | null }> }
+): Promise<Order> {
+  return apiPatch<Order>(`/api/orders/${id}/pricing`, input);
+}

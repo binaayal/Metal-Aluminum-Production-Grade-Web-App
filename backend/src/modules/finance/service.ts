@@ -3,6 +3,7 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError
 import { can, type Role } from '../../lib/permissions.js';
 import { toDbDate } from '../../lib/money.js';
 import { addDays, businessDay, monthStart, nextMonthStart, weekStart, withDay } from '../../lib/dates.js';
+import { vatOf } from '../../lib/pricing.js';
 import { createHash } from 'node:crypto';
 import * as orders from '../orders/index.js'; // cross-module reads through the barrel
 import * as repo from './repository.js';
@@ -787,15 +788,25 @@ export async function dueBills(days = 7, asOf = businessDay()) {
 
 // ── What is owed (§1.5) ─────────────────────────────────
 
-/** Customers: order price minus payments received. Cancelled orders owe nothing (payments on them show as credit). */
+/** An order's VAT-inclusive total from its lines (or its Phase 1 single price), via lib/pricing. */
+function orderTotal(r: { price: bigint | null; vat_rate_bp: number; deposit_percent: number; line_count: bigint; unpriced_lines: bigint; line_subtotal: bigint | null }): number | null {
+  if (Number(r.line_count) > 0 && Number(r.unpriced_lines) === 0 && r.line_subtotal !== null) {
+    const subtotal = Number(r.line_subtotal);
+    return subtotal + vatOf(subtotal, r.vat_rate_bp);
+  }
+  return r.price === null ? null : Number(r.price);
+}
+
+/** Customers: order total (incl. VAT) minus payments received. Cancelled orders owe nothing (payments on them show as credit). */
 export async function customerBalances() {
   const rows = await repo.customerBalances();
   const byCustomer = new Map<string, { customerId: string; customerName: string; outstanding: number; orders: any[] }>();
   for (const r of rows) {
-    const price = r.status === 'Cancelled' || r.price === null ? 0 : Number(r.price);
+    const total = orderTotal(r);
+    const price = r.status === 'Cancelled' || total === null ? 0 : total;
     const paid = Number(r.paid);
     const outstanding = price - paid;
-    if (r.price === null && paid === 0) continue; // nothing agreed, nothing paid
+    if (total === null && paid === 0) continue; // nothing agreed, nothing paid
     if (outstanding === 0) continue;
     const c = byCustomer.get(r.customer_id) ?? { customerId: r.customer_id, customerName: r.customer_name, outstanding: 0, orders: [] };
     c.outstanding += outstanding;
@@ -803,7 +814,7 @@ export async function customerBalances() {
       orderId: r.order_id,
       status: r.status,
       requestedDeliveryDate: r.requested_delivery_date.toISOString().slice(0, 10),
-      price: r.price === null ? null : Number(r.price),
+      price: total,
       paid,
       outstanding,
     });

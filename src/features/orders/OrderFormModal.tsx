@@ -4,6 +4,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
 import * as ordersApi from '../../api/orders';
 import { parseETB } from '../../api/money';
+import { bpToPercentText, DEFAULT_DEPOSIT_PERCENT, DEFAULT_VAT_RATE_BP, documentTotals, percentTextToBp } from '../../api/pricing';
+import { PricingSummary } from '../../components/common/PricingSummary';
 import * as inventoryApi from '../../api/inventory';
 
 interface Props {
@@ -15,12 +17,13 @@ interface Props {
 export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) => {
   const queryClient = useQueryClient();
   const [customerId, setCustomerId] = useState<string>('');
-  const [priceText, setPriceText] = useState('');
+  const [vatText, setVatText] = useState(bpToPercentText(DEFAULT_VAT_RATE_BP));
+  const [depositText, setDepositText] = useState(String(DEFAULT_DEPOSIT_PERCENT));
   const [requestedDeliveryDate, setRequestedDeliveryDate] = useState<string>(
     new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
   );
-  const [lineItems, setLineItems] = useState<{ finishedGoodId: string; quantity: number; specNotes: string }[]>([
-    { finishedGoodId: '', quantity: 50, specNotes: '' }
+  const [lineItems, setLineItems] = useState<{ finishedGoodId: string; quantity: number; unitPriceText: string; specNotes: string }[]>([
+    { finishedGoodId: '', quantity: 50, unitPriceText: '', specNotes: '' }
   ]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -45,7 +48,7 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
   const finishedGoods = finishedGoodsData?.items || [];
 
   const handleAddLineItem = () => {
-    setLineItems([...lineItems, { finishedGoodId: '', quantity: 10, specNotes: '' }]);
+    setLineItems([...lineItems, { finishedGoodId: '', quantity: 10, unitPriceText: '', specNotes: '' }]);
   };
 
   const handleRemoveLineItem = (index: number) => {
@@ -89,16 +92,22 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
     setError('');
 
     try {
-      const price = priceText.trim() ? parseETB(priceText) : undefined;
-      if (price === null || price === 0) {
-        setError('Enter the agreed price as an amount, e.g. 45,000.00, or leave it empty.');
-        return;
+      const vatRateBp = percentTextToBp(vatText);
+      const depositPercent = Number(depositText);
+      if (vatRateBp === null) return setError('Enter the VAT rate as a percentage, e.g. 15 (or 0 if exempt).');
+      if (!Number.isInteger(depositPercent) || depositPercent < 0 || depositPercent > 100) return setError('Enter a deposit between 0 and 100%.');
+      if (validLineItems.some((li) => li.unitPriceText.trim() && parseETB(li.unitPriceText) === null)) {
+        return setError('Enter unit prices as amounts, e.g. 1,250.00 (or leave empty to price later).');
       }
       await ordersApi.createOrder({
         customerId,
-        lineItems: validLineItems,
+        lineItems: validLineItems.map(({ unitPriceText, ...li }) => ({
+          ...li,
+          unitPrice: unitPriceText.trim() ? parseETB(unitPriceText)! : undefined
+        })),
         requestedDeliveryDate,
-        price
+        vatRateBp,
+        depositPercent
       });
       onSuccess();
       onClose();
@@ -161,17 +170,11 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
               <option value="">-- Select Customer --</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} ({c.contactInfo})
+                  {c.name}{c.contactInfo ? ` (${c.contactInfo})` : ''}
                 </option>
               ))}
             </select>
           )}
-        </div>
-
-        <div className="form-group">
-          <label className="form-label" htmlFor="order-price">Agreed price, ETB (optional)</label>
-          <input id="order-price" className="form-input" inputMode="decimal" placeholder="e.g. 45,000.00" value={priceText} onChange={(e) => setPriceText(e.target.value)} />
-          <span className="form-hint">Used to track what the customer still owes. You can set it later on the order.</span>
         </div>
 
         <div className="form-group">
@@ -217,8 +220,19 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
                   className="form-input"
                   style={{ flex: 1 }}
                   placeholder="Qty"
+                  aria-label={`Quantity, line ${idx + 1}`}
                   value={li.quantity}
                   onChange={(e) => handleLineItemChange(idx, 'quantity', parseInt(e.target.value) || 0)}
+                />
+
+                <input
+                  className="form-input"
+                  inputMode="decimal"
+                  style={{ flex: 1.3 }}
+                  placeholder="Unit price"
+                  aria-label={`Unit price excl. VAT, line ${idx + 1}`}
+                  value={li.unitPriceText}
+                  onChange={(e) => handleLineItemChange(idx, 'unitPriceText', e.target.value)}
                 />
 
                 {lineItems.length > 1 && (
@@ -239,8 +253,25 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
             </div>
           ))}
 
+          <div className="form-row" style={{ marginTop: '0.5rem' }}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="order-vat">VAT %</label>
+              <input id="order-vat" className="form-input" inputMode="decimal" value={vatText} onChange={(e) => setVatText(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="order-deposit">Deposit before production %</label>
+              <input id="order-deposit" className="form-input" inputMode="numeric" value={depositText} onChange={(e) => setDepositText(e.target.value)} />
+            </div>
+          </div>
+          <PricingSummary
+            totals={documentTotals(
+              lineItems.filter((li) => li.finishedGoodId).map((li) => ({ quantity: li.quantity, unitPrice: li.unitPriceText.trim() ? parseETB(li.unitPriceText) : null })),
+              percentTextToBp(vatText) ?? 0,
+              Number(depositText) || 0
+            )}
+          />
           <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
-            Order creation records customer commitments without deducting or reserving inventory (§2.4 Decision 1).
+            Unit prices exclude VAT. Prices can be added later on the order. Creating an order does not reserve inventory.
           </span>
         </div>
 
