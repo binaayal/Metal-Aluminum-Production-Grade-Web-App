@@ -1,0 +1,83 @@
+import { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { requirePermission } from '../../lib/permissions.js';
+import { NotFoundError } from '../../lib/errors.js';
+import { businessDate, santimAmount } from '../../lib/money.js';
+import { parsePagination } from '../../lib/pagination.js';
+import * as purchasing from './service.js';
+
+// Stock quantities are stored with 4 decimals (Decimal(12,4))
+const quantity = z
+  .number()
+  .positive('Quantity must be more than zero')
+  .max(99_999_999, 'Quantity is too large')
+  .refine((q) => Math.round(q * 10000) / 10000 === q, 'Use at most 4 decimal places');
+
+const Line = z.object({
+  itemId: z.string().uuid(),
+  quantity,
+  unitPrice: santimAmount.or(z.literal(0)), // santim, excluding VAT
+  notes: z.string().max(1000).optional(),
+});
+
+const CreateBody = z.object({
+  supplierId: z.string().uuid(),
+  categoryId: z.string().uuid(),
+  subcategoryId: z.string().uuid(),
+  orderDate: businessDate.optional(), // default today
+  expectedDate: businessDate.optional(),
+  vatRateBp: z.number().int().min(0).max(10000).optional(), // default 15%
+  notes: z.string().max(4000).optional(),
+  lines: z.array(Line).min(1, 'Add at least one line').max(100),
+});
+const UpdateBody = CreateBody.partial().extend({
+  expectedDate: businessDate.nullable().optional(),
+  notes: z.string().max(4000).nullable().optional(),
+  version: z.number().int(),
+});
+const ReasonBody = z.object({ reason: z.string().trim().min(3, 'Say why').max(1000) });
+const ListQuery = z.object({
+  status: z.enum(['draft', 'sent', 'partially_received', 'received', 'closed', 'cancelled', 'open']).optional(),
+  supplierId: z.string().uuid().optional(),
+});
+
+const idOf = (params: unknown) => {
+  const parsed = z.string().uuid().safeParse((params as { id?: string }).id);
+  if (!parsed.success) throw new NotFoundError('Purchase order');
+  return parsed.data;
+};
+
+export async function registerPurchasingRoutes(app: FastifyInstance): Promise<void> {
+  // Everyone signed in can see orders; the owner places and manages them
+  app.get('/api/purchasing/orders', async (request) => {
+    const query = ListQuery.parse(request.query);
+    return purchasing.listPurchaseOrders({ ...query, ...parsePagination(request.query as Record<string, string>) });
+  });
+
+  app.get('/api/purchasing/orders/:id', async (request) => purchasing.getPurchaseOrder(idOf(request.params)));
+
+  app.post('/api/purchasing/orders', async (request, reply) => {
+    requirePermission(request, 'manageOperations');
+    return reply.code(201).send(await purchasing.createPurchaseOrder(CreateBody.parse(request.body), { id: request.session.userId! }));
+  });
+
+  app.patch('/api/purchasing/orders/:id', async (request) => {
+    requirePermission(request, 'manageOperations');
+    return purchasing.updatePurchaseOrder(idOf(request.params), UpdateBody.parse(request.body));
+  });
+
+  app.post('/api/purchasing/orders/:id/send', async (request) => {
+    requirePermission(request, 'manageOperations');
+    return purchasing.sendPurchaseOrder(idOf(request.params), { id: request.session.userId! });
+  });
+
+  app.post('/api/purchasing/orders/:id/cancel', async (request) => {
+    requirePermission(request, 'manageOperations');
+    return purchasing.cancelPurchaseOrder(idOf(request.params), ReasonBody.parse(request.body).reason, { id: request.session.userId! });
+  });
+
+  app.post('/api/purchasing/orders/:id/close', async (request) => {
+    requirePermission(request, 'manageOperations');
+    return purchasing.closePurchaseOrder(idOf(request.params), ReasonBody.parse(request.body).reason, { id: request.session.userId! });
+  });
+}

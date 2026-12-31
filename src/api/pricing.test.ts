@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bpToPercentText, documentTotals, percentTextToBp, vatOf } from './pricing';
+import { bpToPercentText, documentTotals, percentTextToBp, quantityTimesPrice, vatOf } from './pricing';
 
 describe('frontend pricing mirrors the server', () => {
   it('computes the same totals as backend/src/lib/pricing.ts', () => {
@@ -19,5 +19,11 @@ describe('frontend pricing mirrors the server', () => {
     expect(percentTextToBp('abc')).toBeNull();
     expect(bpToPercentText(1500)).toBe('15');
     expect(bpToPercentText(750)).toBe('7.50');
+  });
+
+  it('prices decimal quantities like the server', () => {
+    // Same cases as backend tests/purchase-orders.test.ts
+    expect(quantityTimesPrice(12.5, 1_234_00)).toBe(15_425_00);
+    expect(quantityTimesPrice(0.3333, 99_99)).toBe(33_33);
   });
 });

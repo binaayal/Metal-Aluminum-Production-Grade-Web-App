@@ -56,3 +56,15 @@ export function documentTotals(params: {
   }
   return { source: 'none', subtotal: null, vatRateBp, vat: null, total: null, depositPercent, depositRequired: null };
 }
+
+/** A stock quantity (up to 4 decimals, as stored) scaled to an exact integer: 2.5 → 25000n. */
+export function scaledQuantity(quantity: number | string): bigint {
+  const [whole, frac = ''] = (typeof quantity === 'number' ? quantity.toFixed(4) : quantity).split('.');
+  const negative = whole.startsWith('-');
+  const digits = BigInt(`${whole.replace('-', '')}${frac.padEnd(4, '0').slice(0, 4)}`);
+  return negative ? -digits : digits;
+}
+
+/** quantity (4 decimals) × unit price in santim, rounded half up to the santim. */
+export const quantityTimesPrice = (quantity: number | string, unitPrice: number): number =>
+  safe((scaledQuantity(quantity) * BigInt(unitPrice) + 5000n) / 10000n, 'Line total');

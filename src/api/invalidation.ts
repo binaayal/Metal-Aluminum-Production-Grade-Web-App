@@ -8,7 +8,9 @@ const affectedKeys = {
   inventoryItem: [['inventory'], ['reports']],
   stockMovement: [['inventory'], ['inventory-item'], ['stock-movements'], ['reports']],
   order: [['orders'], ['order'], ['customers'], ['quotes'], ['quote'], ['reports']],
-  finance: [['finance'], ['reports']]
+  finance: [['finance'], ['reports']],
+  // Purchasing changes stock (receipts) and finance (bills, budget commitments)
+  purchasing: [['purchasing'], ['inventory'], ['inventory-item'], ['stock-movements'], ['finance'], ['reports']]
 } as const;
 
 export type ChangeKind = keyof typeof affectedKeys;

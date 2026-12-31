@@ -673,6 +673,21 @@ const toSupplier = (s: { id: string; name: string; contactInfo: string | null; a
   active: s.active,
 });
 
+/** For other modules (Purchasing): billed and paid per purchase order (voided bills excluded). */
+export const billTotalsByPurchaseOrder = (orderIds: string[]) => repo.billTotalsByPurchaseOrder(orderIds);
+
+/** For other modules (Purchasing): an active supplier, or a validation error. */
+export async function activeSupplier(id: string) {
+  const supplier = await repo.findSupplier(prisma, id);
+  if (!supplier?.active) throw new ValidationError('Supplier not found.', { supplierId: 'Unknown or inactive supplier' });
+  return toSupplier(supplier);
+}
+
+/** For other modules: the subcategory belongs to the category and both are in use. */
+export async function checkExpenseClassification(categoryId: string, subcategoryId: string) {
+  await expenseClassification(prisma, subcategoryId, categoryId, 'purchase order');
+}
+
 export const listSuppliers = async (includeInactive: boolean) => (await repo.findSuppliers(includeInactive)).map(toSupplier);
 
 export async function createSupplier(data: { name: string; contactInfo?: string }) {

@@ -6,7 +6,7 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
-  schemas  = ["public", "production", "inventory", "orders", "finance"]
+  schemas  = ["public", "production", "inventory", "orders", "finance", "purchasing"]
 }
 
 // ─────────────────────────────────────────────
@@ -33,26 +33,30 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   // Relations
-  createdJobs        Job[]              @relation("JobCreatedBy")
-  loggedRuns         ProductionRun[]    @relation("RunLoggedBy")
-  recordedMoves      StockMovement[]    @relation("MovementRecordedBy")
-  createdOrders      Order[]            @relation("OrderCreatedBy")
-  jobStatusChanges   JobStatusEvent[]   @relation("JobStatusChangedBy")
-  orderStatusChanges OrderStatusEvent[] @relation("OrderStatusChangedBy")
-  financeEntries     FinanceEntry[]     @relation("EntryCreatedBy")
-  approvedEntries    FinanceEntry[]     @relation("EntryApprovedBy")
-  rejectedEntries    FinanceEntry[]     @relation("EntryRejectedBy")
-  reimbursedEntries  FinanceEntry[]     @relation("EntryReimbursedBy")
-  financeAccounts    FinanceAccount[]
-  receipts           Receipt[]
-  receiptsAttached   EntryReceipt[]
-  supplierBills      SupplierBill[]     @relation("BillCreatedBy")
-  voidedBills        SupplierBill[]     @relation("BillVoidedBy")
-  budgetsSet         Budget[]
-  quotesCreated      Quote[]            @relation("QuoteCreatedBy")
-  quotesDecided      Quote[]            @relation("QuoteDecidedBy")
-  deliveriesRecorded Delivery[]
-  recurringBills     RecurringBill[]
+  createdJobs           Job[]              @relation("JobCreatedBy")
+  loggedRuns            ProductionRun[]    @relation("RunLoggedBy")
+  recordedMoves         StockMovement[]    @relation("MovementRecordedBy")
+  createdOrders         Order[]            @relation("OrderCreatedBy")
+  jobStatusChanges      JobStatusEvent[]   @relation("JobStatusChangedBy")
+  orderStatusChanges    OrderStatusEvent[] @relation("OrderStatusChangedBy")
+  financeEntries        FinanceEntry[]     @relation("EntryCreatedBy")
+  approvedEntries       FinanceEntry[]     @relation("EntryApprovedBy")
+  rejectedEntries       FinanceEntry[]     @relation("EntryRejectedBy")
+  reimbursedEntries     FinanceEntry[]     @relation("EntryReimbursedBy")
+  financeAccounts       FinanceAccount[]
+  receipts              Receipt[]
+  receiptsAttached      EntryReceipt[]
+  supplierBills         SupplierBill[]     @relation("BillCreatedBy")
+  voidedBills           SupplierBill[]     @relation("BillVoidedBy")
+  budgetsSet            Budget[]
+  quotesCreated         Quote[]            @relation("QuoteCreatedBy")
+  quotesDecided         Quote[]            @relation("QuoteDecidedBy")
+  deliveriesRecorded    Delivery[]
+  recurringBills        RecurringBill[]
+  purchaseOrdersCreated PurchaseOrder[]    @relation("PurchaseOrderCreatedBy")
+  purchaseOrdersSent    PurchaseOrder[]    @relation("PurchaseOrderSentBy")
+  purchaseOrdersClosed  PurchaseOrder[]    @relation("PurchaseOrderClosedBy")
+  goodsReceived         GoodsReceipt[]
 
   @@map("users")
   @@schema("public")
@@ -201,6 +205,7 @@ model InventoryItem {
   jobsAsFinishedGood     Job[]                   @relation("JobFinishedGood")
   orderLineItems         OrderLineItem[]
   quoteLineItems         QuoteLineItem[]
+  purchaseOrderLines     PurchaseOrderLine[]
 
   @@map("inventory_items")
   @@schema("inventory")
@@ -218,8 +223,9 @@ model StockMovement {
   recordedAt    DateTime     @default(now()) @map("recorded_at") @db.Timestamptz
 
   // Relations
-  item     InventoryItem @relation(fields: [itemId], references: [id])
-  recorder User          @relation("MovementRecordedBy", fields: [recordedBy], references: [id])
+  item             InventoryItem     @relation(fields: [itemId], references: [id])
+  recorder         User              @relation("MovementRecordedBy", fields: [recordedBy], references: [id])
+  goodsReceiptLine GoodsReceiptLine?
 
   @@index([itemId])
   @@index([recordedAt])
@@ -375,6 +381,7 @@ model ExpenseCategory {
   entries        FinanceEntry[]
   bills          SupplierBill[]
   recurringBills RecurringBill[]
+  purchaseOrders PurchaseOrder[]
 
   @@map("expense_categories")
   @@schema("finance")
@@ -391,6 +398,7 @@ model ExpenseSubcategory {
   entries        FinanceEntry[]
   bills          SupplierBill[]
   recurringBills RecurringBill[]
+  purchaseOrders PurchaseOrder[]
 
   @@unique([categoryId, name])
   @@map("expense_subcategories")
@@ -424,6 +432,7 @@ model Supplier {
   bills          SupplierBill[]
   entries        FinanceEntry[]
   recurringBills RecurringBill[]
+  purchaseOrders PurchaseOrder[]
 
   @@map("suppliers")
   @@schema("finance")
@@ -473,6 +482,7 @@ model SupplierBill {
   createdBy       String    @map("created_by") @db.Uuid
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   idempotencyKey  String    @unique @map("idempotency_key") @db.VarChar(64)
+  purchaseOrderId String?   @map("purchase_order_id") @db.Uuid // bill for goods on a purchase order
 
   supplier      Supplier           @relation(fields: [supplierId], references: [id])
   category      ExpenseCategory    @relation(fields: [categoryId], references: [id])
@@ -480,10 +490,12 @@ model SupplierBill {
   recurringBill RecurringBill?     @relation(fields: [recurringBillId], references: [id])
   creator       User               @relation("BillCreatedBy", fields: [createdBy], references: [id])
   voider        User?              @relation("BillVoidedBy", fields: [voidedBy], references: [id])
+  purchaseOrder PurchaseOrder?     @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
   payments      FinanceEntry[]
 
   @@unique([recurringBillId, periodMonth])
   @@index([dueDate])
+  @@index([purchaseOrderId])
   @@map("supplier_bills")
   @@schema("finance")
 }
@@ -702,4 +714,115 @@ model Delivery {
 
   @@map("deliveries")
   @@schema("orders")
+}
+
+// ── Purchasing (Phase 2: procure to pay) ────────────────
+// Supplier → purchase order → goods received → bill → payment. Receiving creates the
+// stock movement in the same transaction; bills and payments live in Finance.
+
+enum PurchaseOrderStatus {
+  draft // editable
+  sent // with the supplier, nothing received yet
+  partially_received
+  received // everything ordered has arrived
+  closed // closed short: what hasn't arrived is no longer expected
+  cancelled // nothing arrived
+
+  @@schema("purchasing")
+}
+
+model PurchaseOrder {
+  id            String              @id @default(uuid()) @db.Uuid
+  number        Int                 @unique @default(autoincrement()) // PO-0001
+  supplierId    String              @map("supplier_id") @db.Uuid
+  categoryId    String              @map("category_id") @db.Uuid // what its bills and budget commitment count against
+  subcategoryId String              @map("subcategory_id") @db.Uuid
+  status        PurchaseOrderStatus @default(draft)
+  orderDate     DateTime            @map("order_date") @db.Date
+  expectedDate  DateTime?           @map("expected_date") @db.Date
+  vatRateBp     Int                 @default(1500) @map("vat_rate_bp")
+  notes         String?             @db.Text
+  version       Int                 @default(1)
+  createdBy     String              @map("created_by") @db.Uuid
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  sentAt        DateTime?           @map("sent_at") @db.Timestamptz
+  sentBy        String?             @map("sent_by") @db.Uuid
+  closedAt      DateTime?           @map("closed_at") @db.Timestamptz // closed short or cancelled
+  closedBy      String?             @map("closed_by") @db.Uuid
+  closeReason   String?             @map("close_reason") @db.Text
+
+  supplier    Supplier            @relation(fields: [supplierId], references: [id])
+  category    ExpenseCategory     @relation(fields: [categoryId], references: [id])
+  subcategory ExpenseSubcategory  @relation(fields: [subcategoryId], references: [id])
+  creator     User                @relation("PurchaseOrderCreatedBy", fields: [createdBy], references: [id])
+  sender      User?               @relation("PurchaseOrderSentBy", fields: [sentBy], references: [id])
+  closer      User?               @relation("PurchaseOrderClosedBy", fields: [closedBy], references: [id])
+  lines       PurchaseOrderLine[]
+  receipts    GoodsReceipt[]
+  bills       SupplierBill[]
+
+  @@index([supplierId])
+  @@index([status])
+  @@map("purchase_orders")
+  @@schema("purchasing")
+}
+
+model PurchaseOrderLine {
+  id              String  @id @default(uuid()) @db.Uuid
+  purchaseOrderId String  @map("purchase_order_id") @db.Uuid
+  position        Int     @default(0)
+  itemId          String  @map("item_id") @db.Uuid
+  quantity        Decimal @db.Decimal(12, 4) // in the item's unit of measure
+  unitPrice       BigInt  @map("unit_price") // santim, excluding VAT
+  notes           String? @db.Text
+
+  purchaseOrder PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  item          InventoryItem      @relation(fields: [itemId], references: [id])
+  receiptLines  GoodsReceiptLine[]
+
+  @@index([purchaseOrderId])
+  @@map("purchase_order_lines")
+  @@schema("purchasing")
+}
+
+/**
+ * One delivery from the supplier (goods received note). Immutable once recorded.
+ */
+model GoodsReceipt {
+  id              String   @id @default(uuid()) @db.Uuid
+  number          Int      @unique @default(autoincrement()) // GRN-0001
+  purchaseOrderId String   @map("purchase_order_id") @db.Uuid
+  receivedOn      DateTime @map("received_on") @db.Date
+  deliveredBy     String?  @map("delivered_by") @db.VarChar(120)
+  deliveryNote    String?  @map("delivery_note") @db.VarChar(120) // the supplier's delivery note number
+  notes           String?  @db.Text
+  receivedBy      String   @map("received_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  idempotencyKey  String   @unique @map("idempotency_key") @db.VarChar(64)
+
+  purchaseOrder PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id])
+  receiver      User               @relation(fields: [receivedBy], references: [id])
+  lines         GoodsReceiptLine[]
+
+  @@index([purchaseOrderId])
+  @@map("goods_receipts")
+  @@schema("purchasing")
+}
+
+model GoodsReceiptLine {
+  id                  String  @id @default(uuid()) @db.Uuid
+  goodsReceiptId      String  @map("goods_receipt_id") @db.Uuid
+  purchaseOrderLineId String  @map("purchase_order_line_id") @db.Uuid
+  quantity            Decimal @db.Decimal(12, 4)
+  unitPrice           BigInt  @map("unit_price") // copied from the order line: what this stock cost
+  stockMovementId     String  @unique @map("stock_movement_id") @db.Uuid
+
+  goodsReceipt      GoodsReceipt      @relation(fields: [goodsReceiptId], references: [id])
+  purchaseOrderLine PurchaseOrderLine @relation(fields: [purchaseOrderLineId], references: [id])
+  stockMovement     StockMovement     @relation(fields: [stockMovementId], references: [id])
+
+  @@index([purchaseOrderLineId])
+  @@map("goods_receipt_lines")
+  @@schema("purchasing")
 }

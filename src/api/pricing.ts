@@ -35,3 +35,9 @@ export function percentTextToBp(text: string): number | null {
   const bp = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
   return bp <= 10000 ? bp : null;
 }
+
+/** quantity (up to 4 decimals) × unit price in santim, rounded half up: same as the server. */
+export function quantityTimesPrice(quantity: number, unitPrice: number): number {
+  const scaled = BigInt(quantity.toFixed(4).replace('.', ''));
+  return Number((scaled * BigInt(unitPrice) + 5000n) / 10000n);
+}

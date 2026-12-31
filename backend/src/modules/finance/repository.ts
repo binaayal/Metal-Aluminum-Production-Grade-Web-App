@@ -293,7 +293,7 @@ export function monthRange(date: Date): { start: Date; next: Date } {
 /**
  * Per category for one month: spent = posted expenses (reversals net them out),
  * committed = unpaid remainder of open (non-voided) bills dated that month, plus approved
- * claims not yet paid back (by spend month).
+ * claims not yet paid back (by spend month), plus purchase orders not yet billed (by order month).
  */
 export async function spendingForMonth(client: TxClient | typeof prisma, start: Date, next: Date, categoryId?: string) {
   const byCategory = categoryId ? Prisma.sql`AND category_id = ${categoryId}::uuid` : Prisma.empty;
@@ -322,6 +322,11 @@ export async function spendingForMonth(client: TxClient | typeof prisma, start: 
   ]);
   const committedTotals = new Map<string, number>();
   for (const r of [...committed, ...claims]) committedTotals.set(r.category_id, (committedTotals.get(r.category_id) ?? 0) + fromDb(r.total));
+  // Purchase orders not yet billed. Purchasing imports Finance, so it's loaded lazily here
+  const purchasing = await import('../purchasing/index.js');
+  for (const [id, total] of await purchasing.committedByCategory(start, next, categoryId)) {
+    committedTotals.set(id, (committedTotals.get(id) ?? 0) + total);
+  }
   return {
     spent: new Map(spent.map((r) => [r.category_id, fromDb(r.total)])),
     committed: committedTotals,
@@ -444,6 +449,19 @@ export async function findBill(client: TxClient | typeof prisma, id: string, tod
   const b = await client.supplierBill.findUnique({ where: { id }, include: billInclude });
   if (!b) return null;
   return toBillResponse(b, (await paidByBill(client, [id])).get(id) ?? 0, today);
+}
+
+/** Per purchase order: total of its non-voided bills and what has been paid on them. */
+export async function billTotalsByPurchaseOrder(orderIds: string[]) {
+  if (orderIds.length === 0) return new Map<string, { billed: number; paid: number }>();
+  const rows = await prisma.$queryRaw<Array<{ purchase_order_id: string; billed: bigint; paid: bigint }>>`
+    SELECT b.purchase_order_id,
+           SUM(b.amount) AS billed,
+           COALESCE(SUM((SELECT SUM(e.amount) FROM finance.entries e WHERE e.bill_id = b.id AND e.status = 'posted')), 0) AS paid
+    FROM finance.supplier_bills b
+    WHERE b.voided_at IS NULL AND b.purchase_order_id = ANY(${orderIds}::uuid[])
+    GROUP BY b.purchase_order_id`;
+  return new Map(rows.map((r) => [r.purchase_order_id, { billed: fromDb(r.billed), paid: fromDb(r.paid) }]));
 }
 
 export const findBillByKey = (idempotencyKey: string) => prisma.supplierBill.findUnique({ where: { idempotencyKey }, select: { id: true, createdBy: true } });

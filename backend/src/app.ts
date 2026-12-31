@@ -22,6 +22,7 @@ import { registerInventoryRoutes } from './modules/inventory/routes.js';
 import { registerOrderRoutes } from './modules/orders/routes.js';
 import { registerReportRoutes } from './modules/reporting/routes.js';
 import { registerFinanceRoutes } from './modules/finance/routes.js';
+import { registerPurchasingRoutes } from './modules/purchasing/routes.js';
 
 // Routes opt out of authentication with `config: { public: true }`
 declare module 'fastify' {
@@ -267,6 +268,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await registerOrderRoutes(app);
   await registerReportRoutes(app);
   await registerFinanceRoutes(app);
+  await registerPurchasingRoutes(app);
 
   // ── Frontend (production build) ───────────────────────
   const frontendRoot = staticDir();
