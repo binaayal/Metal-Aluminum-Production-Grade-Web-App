@@ -15,6 +15,7 @@ import { QuoteDetail } from '../features/quotes/QuoteDetail';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { UserManagement } from '../features/admin/UserManagement';
 import { AccountsPage } from '../features/finance/AccountsPage';
+import { AccountStatementPage } from '../features/finance/AccountStatementPage';
 import { MoneyInPage } from '../features/finance/MoneyInPage';
 import { MoneyOutPage } from '../features/finance/MoneyOutPage';
 import { ApprovalsPage } from '../features/finance/ApprovalsPage';
@@ -51,6 +52,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <RequireAuth permission="viewFinance">
               <AccountsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="finance/accounts/:accountId/statement"
+          element={
+            <RequireAuth permission="viewFinance">
+              <AccountStatementPage />
             </RequireAuth>
           }
         />

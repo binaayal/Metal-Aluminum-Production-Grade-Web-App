@@ -390,3 +390,33 @@ export const getWeeklyReport = (week?: string) => apiGet<WeeklyReport>('/api/fin
 export const getMonthlyReport = (year: number, month?: string) => apiGet<MonthlyReport>('/api/finance/reports/monthly', { year: String(year), month });
 export const weeklyReportCsvUrl = (week: string) => `/api/finance/reports/weekly?week=${week}&format=csv`;
 export const monthlyReportCsvUrl = (year: number, month?: string) => `/api/finance/reports/monthly?year=${year}${month ? `&month=${month}` : ''}&format=csv`;
+
+export interface StatementLine {
+  date: string;
+  type: string;
+  detail: string;
+  note: string | null;
+  moneyIn: number;
+  moneyOut: number;
+  balance: number;
+  entryId: string | null;
+  recordedBy: string | null;
+}
+
+export interface AccountStatement {
+  account: { id: string; name: string; type: AccountType; openingDate: string; active: boolean };
+  from: string;
+  to: string;
+  opening: number;
+  moneyIn: number;
+  moneyOut: number;
+  closing: number;
+  balanced: boolean; // the lines add up to the independently computed closing balance
+  currentBalance: number | null;
+  lines: StatementLine[];
+}
+
+export const getAccountStatement = (accountId: string, from?: string, to?: string) =>
+  apiGet<AccountStatement>(`/api/finance/accounts/${accountId}/statement`, { from, to });
+export const accountStatementCsvUrl = (accountId: string, from: string, to: string) =>
+  `/api/finance/accounts/${accountId}/statement?from=${from}&to=${to}&format=csv`;

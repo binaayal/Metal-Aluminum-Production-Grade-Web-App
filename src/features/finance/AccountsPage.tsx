@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { ArrowRightLeft, Plus, Undo2, Wallet } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
 import { Pagination } from '../../components/common/Pagination';
@@ -261,7 +261,10 @@ export const AccountsPage: React.FC = () => {
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>
                       <Money santim={a.balance} />
                     </td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <Link className="btn btn-ghost" style={{ fontSize: '0.75rem' }} to={`/finance/accounts/${a.id}/statement`}>
+                        Statement
+                      </Link>
                       {can('addMoney') && (
                         <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => toggleActive(a)}>
                           {a.active ? 'Deactivate' : 'Reactivate'}

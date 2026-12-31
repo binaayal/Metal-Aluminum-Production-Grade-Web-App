@@ -1,7 +1,7 @@
 import prisma, { Prisma } from '../../lib/prisma.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { can, type Role } from '../../lib/permissions.js';
-import { fromDbDate, toDbDate } from '../../lib/money.js';
+import { fromDb, fromDbDate, toDbDate } from '../../lib/money.js';
 import { addDays, businessDay, monthStart, nextMonthStart, weekStart, withDay } from '../../lib/dates.js';
 import { vatOf } from '../../lib/pricing.js';
 import { createHash } from 'node:crypto';
@@ -1078,6 +1078,114 @@ export async function monthlyReport(year: number, selectedMonth?: string) {
     spendingByCategory: [...byCategory.values()],
     accounts,
   };
+}
+
+// ── Account statement ───────────────────────────────────
+
+const MAX_STATEMENT_DAYS = 400;
+
+/** What a statement line says, in words, from this account's point of view. */
+function statementText(e: EntryResponse, accountId: string): { type: string; detail: string } {
+  const prefix = e.reversalOfId ? 'Reversal: ' : '';
+  if (e.kind === 'transfer') {
+    return e.accountId === accountId
+      ? { type: `${prefix}Transfer out`, detail: `to ${e.toAccountName}` }
+      : { type: `${prefix}Transfer in`, detail: `from ${e.accountName}` };
+  }
+  if (e.kind === 'income') {
+    const purpose = e.paymentPurpose ? ` (${e.paymentPurpose})` : '';
+    return { type: `${prefix}Money in`, detail: `${e.customerName ?? 'No customer'}${e.orderId ? ` · order${purpose}` : ''}` };
+  }
+  const parts = [`${e.categoryName} / ${e.subcategoryName}`, e.supplierName, e.paidBy && (e.reimburse ? `paid back to ${e.paidBy}` : `paid by ${e.paidBy}`)];
+  return { type: `${prefix}Money out`, detail: parts.filter(Boolean).join(' · ') };
+}
+
+/**
+ * Opening balance, every posted movement with a running balance, closing balance.
+ * The closing balance is checked against the balance computed independently, so a
+ * statement that doesn't add up says so instead of looking right.
+ */
+export async function accountStatementFor(accountId: string, range: { from?: string; to?: string }) {
+  const account = await repo.findAccountRaw(accountId);
+  if (!account) throw new NotFoundError('Account', accountId);
+  const today = businessDay();
+  const from = range.from ?? monthStart(today);
+  const to = range.to ?? today;
+  if (to < from) throw new ValidationError('The end date is before the start date.', { to: 'Before start' });
+  if (Date.parse(to) - Date.parse(from) > MAX_STATEMENT_DAYS * 86_400_000) {
+    throw new ValidationError(`A statement can cover at most ${MAX_STATEMENT_DAYS} days.`, { from: 'Range too long' });
+  }
+
+  const [openingAll, closingAll, entries, live] = await Promise.all([
+    repo.balancesAsOf(addDays(from, -1)),
+    repo.balancesAsOf(to),
+    repo.accountLines(accountId, from, to),
+    repo.findAccounts(),
+  ]);
+  const opening = openingAll.get(accountId) ?? 0;
+  const openingDate = fromDbDate(account.openingDate);
+  // An account opened inside the range brings its opening balance in as a line of its own
+  const openedInPeriod = openingDate >= from && openingDate <= to ? fromDb(account.openingBalance) : 0;
+
+  let running = opening;
+  const lines: Array<{ date: string; type: string; detail: string; note: string | null; moneyIn: number; moneyOut: number; balance: number; entryId: string | null; recordedBy: string | null }> = [];
+  const pushOpening = () => {
+    running += openedInPeriod;
+    lines.push({ date: openingDate, type: 'Opening balance', detail: 'Account opened', note: null, moneyIn: Math.max(openedInPeriod, 0), moneyOut: Math.max(-openedInPeriod, 0), balance: running, entryId: null, recordedBy: null });
+  };
+  let openingShown = !openedInPeriod;
+  for (const e of entries) {
+    if (!openingShown && e.businessDate >= openingDate) {
+      pushOpening();
+      openingShown = true;
+    }
+    const incoming = e.kind === 'income' || (e.kind === 'transfer' && e.toAccountId === accountId);
+    const signed = incoming ? e.amount : -e.amount; // reversals carry negative amounts
+    running += signed;
+    lines.push({
+      date: e.businessDate,
+      ...statementText(e, accountId),
+      note: e.description,
+      moneyIn: Math.max(signed, 0),
+      moneyOut: Math.max(-signed, 0),
+      balance: running,
+      entryId: e.id,
+      recordedBy: e.createdByName,
+    });
+  }
+  if (!openingShown) pushOpening();
+
+  const moneyIn = lines.reduce((s, l) => s + l.moneyIn, 0);
+  const moneyOut = lines.reduce((s, l) => s + l.moneyOut, 0);
+  const closing = closingAll.get(accountId) ?? 0;
+  return {
+    account: { id: account.id, name: account.name, type: account.type, openingDate, active: account.active },
+    from,
+    to,
+    opening,
+    moneyIn,
+    moneyOut,
+    closing,
+    balanced: running === closing,
+    currentBalance: live.find((a) => a.id === accountId)?.balance ?? null,
+    lines,
+  };
+}
+
+export function accountStatementCsv(s: Awaited<ReturnType<typeof accountStatementFor>>): string {
+  return toCsv([
+    [`Account statement: ${s.account.name}`],
+    ['Period', s.from, s.to],
+    ['Opening balance', etb(s.opening)],
+    [],
+    ['Date', 'Type', 'Details', 'Note', 'Money in', 'Money out', 'Balance', 'Recorded by'],
+    ...s.lines.map((l) => [l.date, l.type, l.detail, l.note, l.moneyIn ? etb(l.moneyIn) : '', l.moneyOut ? etb(l.moneyOut) : '', etb(l.balance), l.recordedBy]),
+    [],
+    ['Total money in', etb(s.moneyIn)],
+    ['Total money out', etb(s.moneyOut)],
+    ['Closing balance', etb(s.closing)],
+    ...(s.balanced ? [] : [['WARNING: the lines do not add up to the closing balance']]),
+  ]);
 }
 
 // ── CSV export ──────────────────────────────────────────

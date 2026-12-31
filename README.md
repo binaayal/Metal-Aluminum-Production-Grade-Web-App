@@ -361,6 +361,14 @@ Full interface contracts are documented in [`module-interfaces.md`](module-inter
 | **Reports** | Weekly report (Monday–Sunday, Africa/Addis_Ababa) and monthly profit on a **cash basis**, on screen and as CSV. |
 | **Receipts** | JPEG/PNG/WebP/PDF up to 5 MB, identified by content, stored in Postgres (shared by all instances, included in backups), served only to authorized users. |
 
+## Expenses and accounts (Phase 2)
+
+| Area | What it does |
+| --- | --- |
+| **Record → approve → pay** | An expense paid with someone's own money is a *claim*: no account until it's paid back. Once approved it waits as *approved, to pay back* (counted as committed in the budget, moving no balance). Paying it back, one claim or all of one person's at once, posts it on the payment date (cash basis) and keeps the spend date. Finance can't approve or pay back their own. |
+| **Approval queue** | To approve (oldest first, days waiting, budget impact, filters by person, category and over budget), To pay back (grouped by person) and Rejected (with reasons). Staff filter My Expenses by status. The weekly report lists claims awaiting payment. |
+| **Account statements** | Per account and period: opening balance, every posted movement with a running balance, and closing balance, checked against the independently computed balance. On screen, CSV and print. |
+
 ## Order to cash (Phase 2)
 
 Quote → order → deposit → production → delivery → balance paid.
@@ -417,6 +425,9 @@ All API routes are prefixed with `/api`. The backend runs on port `4000` by defa
 | GET/POST | `/api/finance/suppliers`, `/bills`, `/bills/due`, `/bills/:id/payments`, `/bills/:id/void`, `/recurring-bills` | Finance | Owner, Finance |
 | GET    | `/api/finance/owed/customers`, `/owed/suppliers` | Finance | Owner, Finance |
 | GET    | `/api/finance/orders/:id/payments`    | Finance    | Owner, Finance |
+| GET    | `/api/finance/approvals?tab=pending\|to-pay\|rejected` | Finance | Owner, Finance |
+| POST   | `/api/finance/claims/pay`             | Finance    | Owner, Finance (not their own claim) |
+| GET    | `/api/finance/accounts/:id/statement[?from&to&format=csv]` | Finance | Owner, Finance |
 | GET    | `/api/finance/reports/weekly`, `/reports/monthly` (`?format=csv`) | Finance | Owner, Finance |
 | GET    | `/api/users`                          | Users      | Owner   |
 | POST   | `/api/users`                          | Users      | Owner   |

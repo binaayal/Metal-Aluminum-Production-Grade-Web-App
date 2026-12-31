@@ -524,6 +524,16 @@ export async function balancesAsOf(day: string): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.id, fromDb(r.balance)]));
 }
 
+/** Posted entries touching one account and dated within [from, to], in posting order. */
+export async function accountLines(accountId: string, from: string, to: string) {
+  const rows = await prisma.financeEntry.findMany({
+    where: { status: 'posted', businessDate: { gte: asDate(from), lte: asDate(to) }, OR: [{ accountId }, { toAccountId: accountId }] },
+    include: entryInclude,
+    orderBy: [{ businessDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+  });
+  return rows.map(toEntryResponse);
+}
+
 /** Per account, posted flows dated within [from, to]. Transfers are kept apart from in/out. */
 export async function flowsBetween(from: string, to: string) {
   const rows = await prisma.$queryRaw<Array<{ id: string; money_in: bigint; money_out: bigint; transfers_in: bigint; transfers_out: bigint }>>`

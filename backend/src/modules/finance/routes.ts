@@ -76,6 +76,12 @@ const ExpenseBody = z.object({
   idempotencyKey,
 });
 
+const StatementQuery = z.object({
+  from: businessDate.optional(),
+  to: businessDate.optional(),
+  format: z.enum(['json', 'csv']).default('json'),
+});
+
 const QueueQuery = z.object({
   tab: z.enum(['pending', 'to-pay', 'rejected']).default('pending'),
   submittedBy: z.string().uuid().optional(),
@@ -158,6 +164,19 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
   });
 
   // Names only (no balances), so staff can pick the paying account on an expense
+  // Statement for one account and period (default: this month), on screen or CSV
+  app.get('/api/finance/accounts/:id/statement', async (request, reply) => {
+    requirePermission(request, 'viewFinance');
+    const q = StatementQuery.parse(request.query);
+    const statement = await finance.accountStatementFor(idOf(request), q);
+    if (q.format !== 'csv') return statement;
+    const safeName = statement.account.name.replace(/[^\w-]+/g, '-').slice(0, 40);
+    return reply
+      .header('Content-Type', 'text/csv; charset=utf-8')
+      .header('Content-Disposition', `attachment; filename="statement-${safeName}-${statement.from}-to-${statement.to}.csv"`)
+      .send(finance.accountStatementCsv(statement));
+  });
+
   app.get('/api/finance/accounts/options', async (request) => {
     requirePermission(request, 'addExpense');
     return (await finance.listAccounts()).filter((a) => a.active).map(({ id, name, type }) => ({ id, name, type }));
