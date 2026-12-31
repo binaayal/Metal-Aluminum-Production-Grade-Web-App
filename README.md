@@ -19,8 +19,14 @@ A production-grade, full-stack business dashboard for a single-facility metal & 
 - [Roles & Permissions](#roles--permissions)
 - [API Overview](#api-overview)
 - [Finance (Phase 1)](#finance-phase-1)
+- [Expenses and accounts (Phase 2)](#expenses-and-accounts-phase-2)
+- [Procure to pay (Phase 2)](#procure-to-pay-phase-2)
+- [Bill of materials and costing (Phase 2)](#bill-of-materials-and-costing-phase-2)
+- [Order to production (Phase 2)](#order-to-production-phase-2)
+- [Order to cash (Phase 2)](#order-to-cash-phase-2)
 - [Testing](#testing)
 - [Deployment](#deployment)
+- [Handover: what only the owner can do](#handover-what-only-the-owner-can-do)
 - [Design Documents](#design-documents)
 - [License](#license)
 
@@ -36,7 +42,7 @@ Key design decisions:
 
 - **Manual data entry only** — no IoT/sensor/ERP ingestion.
 - **No live push** — viewers see updates on manual page refresh (standard HTTP request/response).
-- **Modular monolith** — three bounded contexts (Production, Inventory, Orders) deployed as one application with enforced module boundaries.
+- **Modular monolith** — Production, Inventory, Orders, Finance, Purchasing and Reporting (plus Auth and Users), deployed as one application; modules call each other only through their `index.ts` barrels.
 - **Append-only inventory** — stock levels are derived from the sum of `StockMovement` records, never directly edited.
 - **Money you can trust** — amounts are integer santim (`BIGINT`), posted records are immutable (enforced by database triggers) and corrected only by linked reversals, every submission is retry-safe, and balances are computed, never stored.
 
@@ -104,20 +110,22 @@ POST /api/production/jobs/:id/runs (Owner logs a production run)
 .
 ├── backend/                        # Fastify API server
 │   ├── prisma/
-│   │   ├── schema.prisma           # Database schema (4 Postgres schemas)
+│   │   ├── schema.prisma           # Database schema (6 Postgres schemas)
 │   │   ├── migrations/             # Versioned SQL migrations (0_init = baseline)
 │   │   └── seed.ts                 # Owner + Viewer accounts and sample data
 │   ├── tests/                      # Vitest integration tests (run against a _test DB)
 │   ├── src/
 │   │   ├── app.ts                  # Fastify app setup (plugins, routes)
 │   │   ├── server.ts               # Server entry point
-│   │   ├── lib/                    # Shared utilities
-│   │   └── modules/
+│   │   ├── lib/                    # Shared: money, dates, pricing, CSV, permissions, errors
+│   │   └── modules/                # each: routes, service, repository, types, index (barrel)
 │   │       ├── auth/               # Authentication (login/logout/session)
-│   │       ├── production/         # Jobs & production runs
-│   │       ├── inventory/          # Items, stock movements, thresholds
-│   │       ├── orders/             # Orders, line items, customers
-│   │       ├── reporting/          # Trend aggregation (read-only)
+│   │       ├── production/         # Jobs, runs, recipes (BOM), material costing
+│   │       ├── inventory/          # Items, stock movements, reservations, standard cost
+│   │       ├── orders/             # Customers, quotes, orders, deliveries, stock check
+│   │       ├── finance/            # Accounts, money in/out, approvals, claims, bills, budgets, reports
+│   │       ├── purchasing/         # Purchase orders, goods received, bill from order
+│   │       ├── reporting/          # Trends, dashboard summary, margin per order (read-only)
 │   │       └── users/              # User management (Owner-only)
 │   ├── docker-compose.yml          # Local PostgreSQL container
 │   ├── .env.example                # Environment variable template
@@ -141,9 +149,14 @@ POST /api/production/jobs/:id/runs (Owner logs a production run)
 │   │   ├── admin/                  # User management UI
 │   │   ├── auth/                   # Login/session UI
 │   │   ├── dashboard/              # Home summary dashboard
-│   │   ├── inventory/              # Inventory management UI
-│   │   ├── orders/                 # Orders management UI
-│   │   ├── production/             # Production management UI
+│   │   ├── inventory/              # Items, stock, reservations
+│   │   ├── orders/                 # Orders, payments, stock & production, delivery
+│   │   ├── quotes/                 # Quotes and the printable quotation
+│   │   ├── production/             # Jobs, runs, planned against actual
+│   │   ├── recipes/                # Bills of materials
+│   │   ├── purchasing/             # Purchase orders, receiving, bills
+│   │   ├── finance/                # Money in/out, approvals, bills, budgets, statements, reports
+│   │   ├── costing/                # Cost and margin panels (owner, finance)
 │   │   └── reports/                # Trend charts & reporting UI
 │   ├── layouts/                    # Page layout wrappers
 │   ├── routes/                     # Route definitions
@@ -284,19 +297,21 @@ All backend environment variables are defined in `backend/.env`. See `backend/.e
 
 ## Database
 
-The application uses **PostgreSQL with four schemas** to enforce module boundaries at the database level:
+The application uses **PostgreSQL with six schemas**, one per module, to keep module boundaries visible at the database level:
 
 | Schema       | Contents                                            |
 | ------------ | --------------------------------------------------- |
 | `public`     | `users`, `session` tables, `Role` enum              |
-| `production` | `jobs`, `production_runs`, `production_run_materials`, `JobStatus` enum |
-| `inventory`  | `inventory_items`, `stock_movements`, `ItemType`/`MovementType` enums |
-| `orders`     | `customers`, `orders`, `order_line_items`, `quotes`, `quote_line_items`, `deliveries`, `OrderStatus` enum |
+| `production` | `jobs`, `production_runs`, `production_run_materials` (with cost snapshot), `recipes`, `recipe_lines`, `job_status_events`, `JobStatus` enum |
+| `inventory`  | `inventory_items` (with standard cost), `stock_movements`, `stock_reservations`, `ItemType`/`MovementType`/`ReservationStatus` enums |
+| `finance`    | `accounts`, `entries`, `receipts`, `entry_receipts`, `expense_categories`, `expense_subcategories`, `budgets`, `suppliers`, `supplier_bills`, `recurring_bills` |
+| `orders`     | `customers`, `orders`, `order_line_items`, `order_status_events`, `quotes`, `quote_line_items`, `deliveries`, `OrderStatus` enum |
 | `purchasing` | `purchase_orders`, `purchase_order_lines`, `goods_receipts`, `goods_receipt_lines`, `PurchaseOrderStatus` enum |
 
 Key design choices:
 
-- **Optimistic concurrency control** via `version` columns on `jobs` and `orders`.
+- **Optimistic concurrency control** via `version` columns on jobs, orders, quotes and purchase orders.
+- **Write-once records enforced by triggers** — posted money entries, voided bills, receipts, goods received notes, recipe versions and closed reservations can't be changed or deleted.
 - **Append-only inventory** — `stock_movements` is an immutable audit trail; current stock = `SUM(movements)`, and it can never go below zero (checked under a row lock).
 - **Status audit trail (NFR-2.3)** — every job and order status change is appended to `production.job_status_events` / `orders.order_status_events` (from, to, actor, time) in the same transaction as the change, and shown as a timeline on the detail pages. Reports use these timestamps: on-time delivery compares the actual Fulfilled time to the requested date, and completion time uses the actual Completed time. Rows that existed before the log were backfilled with their creation event and, if they had moved on, their current status with an unknown actor.
 - **Sign rules enforced by the database** — a `CHECK` constraint requires receipts > 0, consumption/shipments < 0, adjustments ≠ 0.
@@ -307,24 +322,24 @@ Key design choices:
 
 ## Module Boundaries
 
-The three core modules interact through **explicit service interfaces only**:
+Modules interact **only through each other's `index.ts` barrel**; repositories never query another module's tables.
 
-```
-┌──────────────┐      recordMovement()      ┌──────────────┐
-│  Production  │ ─────────────────────────→  │  Inventory   │
-│              │      getCurrentStock()      │              │
-│              │ ←───────────────────────── │              │
-└──────────────┘                             └──────────────┘
-       │                                            ↑
-       │ getOrdersForJob()                          │ getCurrentStock()
-       ↓                                            │
-┌──────────────┐                             ┌──────────────┐
-│    Orders    │                              │  Reporting   │
-│              │ ←──── reads from all ─────  │  (read-only) │
-└──────────────┘                             └──────────────┘
-```
+| Caller | Calls | For |
+| --- | --- | --- |
+| Production | Inventory | stock movements for runs, reservations, standard cost |
+| Production | Purchasing | average purchase price (costing) |
+| Production | Orders | the order a job makes goods for (output is held for it) |
+| Orders | Inventory | stock check, reservations, shipping on delivery |
+| Orders | Production *(lazy)* | jobs for an order, creating a job for a shortfall |
+| Orders | Finance *(lazy)* | deposit paid before production |
+| Finance | Orders | validating an order on income, order totals for balances |
+| Finance | Purchasing *(lazy)* | purchase orders committed against budgets |
+| Purchasing | Finance, Inventory | suppliers, categories, bills; receiving into stock |
+| Reporting | Inventory, Orders, Production | dashboard, trends, margin per order |
 
-Full interface contracts are documented in [`module-interfaces.md`](module-interfaces.md).
+*Lazy* means the barrel is imported inside the function (`await import(...)`), because the other module imports this one. Cross-module work that must be atomic passes the transaction client along (e.g. receiving goods writes the stock movement in Purchasing's transaction).
+
+[`module-interfaces.md`](module-interfaces.md) documents the original three-module contracts (v1.0); this table reflects the current code.
 
 ---
 
@@ -493,7 +508,7 @@ npm test                 # (project root) frontend unit tests
 
 The backend suite needs a running PostgreSQL. Before each run it creates the test database if missing and rebuilds it from `prisma/migrations` — so every run also proves the migrations apply cleanly. **That database is wiped each time**: it defaults to your `DATABASE_URL` with `_test` appended (e.g. `metal_aluminum_db_test`), can be overridden with `TEST_DATABASE_URL`, and the suite refuses to run against any database whose name doesn't end in `_test`.
 
-Coverage includes route protection (including percent-encoded path bypass attempts), session handling, deactivation and role changes, the negative-stock guard under concurrent requests, production-run rollback and version bumps, deadlock-free concurrent runs, pagination and search, and dashboard summary counts.
+Coverage includes an **authorization sweep over every API route** (`tests/authorization-sweep.test.ts`: each route's rule is listed, every non-public route refuses anonymous requests, each role gets 403 exactly where it lacks the permission, and adding a route without a rule fails the suite), route protection (including percent-encoded path bypass attempts), session handling, deactivation and role changes, the negative-stock guard under concurrent requests, production-run rollback and version bumps, deadlock-free concurrent runs, money immutability and retry safety, concurrent reservations, receipts, bills and quote acceptance, cost and margin arithmetic, pagination and search, and dashboard summary counts.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs typechecks, builds, and both suites on every push to `main` and every pull request, using a Postgres 16 service container. A third job builds and starts the app exactly as `render.yaml` does — fresh database, `migrate deploy`, `seed:owner`, `NODE_ENV=production` — and runs `scripts/smoke-test.sh` against it: health check, UI and asset serving, security headers, auth, and a login through a simulated TLS proxy. It then backs up that database with `scripts/backup-db.sh` and proves the backup restores with `scripts/restore-check.sh`.
 
@@ -512,6 +527,12 @@ First deploy, the one-time Owner bootstrap (`npm run seed:owner`), rollback rule
 
 ---
 
+## Handover: what only the owner can do
+
+Everything in phases 0–2 of [`system.md`](system.md) is built and tested. Going live, open decisions (accountant requirements, Amharic or the Ethiopian calendar), first-day data entry and the known limits are listed in the **[handover checklist](docs/operations.md#7-handover-checklist-what-only-the-owner-can-do)**.
+
+---
+
 ## Design Documents
 
 Detailed specifications and architectural decisions are captured in the following documents:
@@ -524,7 +545,9 @@ Detailed specifications and architectural decisions are captured in the followin
 | [`dashboard_erd.html`](dashboard_erd.html)                | Entity-Relationship Diagram                          |
 | [`full-stack-design-v1.0.md`](full-stack-design-v1.0.md)  | Full-stack design document                           |
 | [`docs/operations.md`](docs/operations.md)                | Operations runbook (deploy, backups, monitoring)     |
-| [`system.md`](system.md)                                  | Current system overview and status                   |
+| [`system.md`](system.md)                                  | Work plan: phases 0–2 and working rules (all built)  |
+
+The `*-v1.0.md` documents describe the original three-module system. Where they disagree with the current code (for example FR-4.4 on stock reservations), the affected passages carry a note pointing to the current behaviour, which this README describes.
 
 ---
 

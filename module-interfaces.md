@@ -1,4 +1,7 @@
 # Metal & Aluminum Works Dashboard — Module Interface Contracts
+
+> **Note:** this document describes the original three-module design (v1.0). Finance, Purchasing, recipes, costing and reservations were added later; README § Module Boundaries lists the current cross-module calls.
+
 ## Companion to Requirements Spec v1.0 and ERD
 
 This defines the **only** sanctioned entry points between modules. If code in one module needs data or behavior from another, it calls one of these — never a direct query against another module's tables. This is what makes "modular monolith" enforceable instead of aspirational.
@@ -62,6 +65,11 @@ OrdersService.createOrder(customerId, lineItems[], requestedDeliveryDate, create
   Does NOT call InventoryService (§2.4 decision 1 — no stock check/reservation
   at order creation). lineItems reference InventoryItem.id (finished goods)
   via a plain FK for display/reporting purposes only, not a stock hold.
+  > Updated (system.md Phase 2): still true at creation. Stock checks and
+  > reservations are now separate Orders functions (getOrderStock,
+  > reserveOrderStock, createJobForLine) that call Inventory and Production
+  > through their barrels, and recordDelivery ships the goods. The current
+  > module-to-module calls are listed in README § Module Boundaries.
 
 OrdersService.updateOrderStatus(orderId, newStatus, updatedBy) -> Order
   Called only by Owner UI action — never called automatically by Production

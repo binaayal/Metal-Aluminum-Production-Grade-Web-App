@@ -34,7 +34,7 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
   || { echo "FAIL: restored database is not at the latest migration"; exit 1; }
 echo "ok   schema is at the latest migration"
 
-tables="public.users orders.orders orders.customers production.jobs inventory.stock_movements finance.accounts finance.entries finance.supplier_bills finance.receipts"
+tables="public.users orders.orders orders.customers orders.quotes production.jobs production.recipes inventory.stock_movements inventory.stock_reservations finance.accounts finance.entries finance.supplier_bills finance.receipts purchasing.purchase_orders purchasing.goods_receipts"
 count() { psql -tA "$1" -c "SELECT count(*) FROM $2" 2>/dev/null; }
 mismatch=0
 for t in $tables; do

@@ -85,6 +85,7 @@ Note: `StockMovement` as append-only is the right call **regardless** of the wri
 - **FR-4.1:** Owner can create an Order with Customer, one or more Line Items (product, quantity, spec), and requested delivery date.
 - **FR-4.2:** Owner can update Order status manually through its lifecycle. No automatic status change is triggered by Production Job completion (§2.4).
 - **FR-4.4:** Order creation shall NOT check or reserve Inventory stock (§2.4 decision 1). If stock-checking is desired later, it is a separate reporting feature, not part of order creation.
+  > **Updated (system.md Phase 2, priority 5):** creating an order still reserves nothing, but the owner can now check stock and reserve it for an order as a separate step, and recording a delivery ships the goods out of stock. See README § Order to production.
 - **FR-4.3:** Viewer can see Order status, associated Jobs, and delivery timeline.
 
 ### 3.5 Dashboard / Reporting

@@ -128,7 +128,7 @@ Every quarter, restore the latest dump into a scratch database and check:
 - **On-call owner:** `<name, contact>` — the requirement is a named person, not just a dashboard.
 - **Deploy failures:** enable Render notifications for failed deploys.
 - **Logs:** JSON lines in Render's log stream. Worth alerting on: `"level":50` (unhandled errors), `Health check: database unreachable`, and bursts of `RATE_LIMITED` (someone guessing passwords).
-- **Audit trail (NFR-2.3):** who changed what is in the database, not the logs: `inventory.stock_movements`, `orders.order_status_events`, and `production.job_status_events`.
+- **Audit trail (NFR-2.3):** who changed what is in the database, not the logs: `inventory.stock_movements`, `inventory.stock_reservations`, `orders.order_status_events`, `production.job_status_events`, `finance.entries` (who recorded, approved, paid back or reversed each entry), `purchasing.goods_receipts`, and the recipe versions in `production.recipes`.
 
 ### First checks during an incident
 
@@ -136,3 +136,39 @@ Every quarter, restore the latest dump into a scratch database and check:
 2. Render dashboard — are instances up? Did a deploy just happen? (Roll back if so.)
 3. Render database metrics — connections, CPU, storage.
 4. Recent `"level":50` log lines for the failing route.
+
+---
+
+## 7. Handover checklist (what only the owner can do)
+
+The software for phases 0–2 of `system.md` is built and tested. These steps need an account, a decision or a person, so they are yours:
+
+**Go live**
+- [ ] Create the Render services from `render.yaml` and let the first deploy finish (section 1).
+- [ ] Bootstrap the Owner with `npm run seed:owner` from the Render shell, then create the other users (owner, finance, staff, viewer).
+- [ ] Choose the backup scheduler and off-platform storage, fill in the three placeholders in section 5, and run the first restore check.
+- [ ] Add an uptime monitor on `/health`, name the on-call person in section 6, and turn on Render's failed-deploy notifications.
+
+**Decisions still open (system.md, "Confirm with the owner")**
+- [ ] What the official books and receipts must contain: ask an accountant (VAT invoice details, TIN, numbering, retention).
+- [ ] Whether Amharic or the Ethiopian calendar is needed. The app uses Gregorian dates in `Africa/Addis_Ababa` time today.
+- [ ] Review the permission matrix (README § Roles & Permissions), expense categories, budgets and who approves over-budget spending.
+
+**Before real data goes in**
+- [ ] Count stock and enter it as stock adjustments, so on-hand figures start true.
+- [ ] Create finance accounts with their opening balances and dates (balances are computed from these).
+- [ ] Add suppliers, recipes for the products you make, and standard costs for materials you won't buy through Purchasing.
+- [ ] Check finished-goods stock: until Phase 2 priority 5, recording a delivery did not take goods out of stock. The development database had no delivered orders, so nothing needed correcting there.
+
+**Local development machine**
+- [ ] Postgres warns on every query that the database collation version (2.42) doesn't match the OS (2.43). Fix it once, as the database owner, during a quiet moment (it rebuilds indexes):
+  ```sql
+  REINDEX DATABASE metal_aluminum_db;
+  ALTER DATABASE metal_aluminum_db REFRESH COLLATION VERSION;
+  ```
+
+**Known limits (by design, not yet built)**
+- Costs and margins are material cost only: no labour or overheads.
+- Reimbursements are paid in full; there is no bank reconciliation.
+- Not built yet, per `system.md`: quality checks and rework, delivery and installation, payroll.
+
