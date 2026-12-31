@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Factory } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
+  // Sent here by the route guard: where to return to, and whether the session had ended
+  const state = useLocation().state as { from?: { pathname: string; search?: string }; sessionEnded?: boolean } | null;
+  const returnTo = state?.from && state.from.pathname !== '/login' ? `${state.from.pathname}${state.from.search ?? ''}` : '/';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,7 +22,7 @@ export const LoginPage: React.FC = () => {
 
     try {
       await login(email, password);
-      navigate('/');
+      navigate(returnTo, { replace: true });
     } catch (err: any) {
       setError(err.message || 'Login failed');
     } finally {
@@ -70,6 +73,9 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
 
+        {state?.sessionEnded && !error && (
+          <div className="info-banner" role="status">Your session ended (an hour without activity, the 8-hour limit, or a password change). Sign in to carry on where you were.</div>
+        )}
         {error && (
           <div
             style={{

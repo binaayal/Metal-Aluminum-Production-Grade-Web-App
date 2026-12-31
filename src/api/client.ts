@@ -21,12 +21,20 @@ export class ApiRequestError extends Error {
   }
 }
 
+/** Fired when the server says the session is gone (expired, signed out elsewhere). */
+export const SESSION_ENDED_EVENT = 'auth:session-ended';
+
 async function handleResponse<T>(response: Response): Promise<T> {
   if (response.status === 204) {
     return undefined as T;
   }
 
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
+
+  // A 401 anywhere except signing in or checking who you are means the session ended
+  if (response.status === 401 && !/\/api\/auth\/(login|me)$/.test(new URL(response.url, window.location.origin).pathname)) {
+    window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: data?.error?.code }));
+  }
 
   if (!response.ok) {
     if (data?.error) {

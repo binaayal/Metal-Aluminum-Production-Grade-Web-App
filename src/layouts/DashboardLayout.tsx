@@ -2,6 +2,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck, Truck, Scale, PiggyBank, FileSpreadsheet, FileText, KeyRound, ListChecks, Menu, PackagePlus, X } from 'lucide-react';
+import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { ChangePasswordModal } from '../features/auth/ChangePasswordModal';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../api/permissions';
@@ -330,9 +331,12 @@ export const DashboardLayout: React.FC = () => {
         {/* Content Area */}
         <main className="app-main">
           {/* Screens load on first visit; the frame stays put meanwhile */}
-          <Suspense fallback={<div className="empty-state">Loading…</div>}>
-            <Outlet context={{ setToast }} />
-          </Suspense>
+          {/* A crash in one screen keeps the menu working; moving to another screen clears it */}
+          <ErrorBoundary where="screen" key={location.pathname}>
+            <Suspense fallback={<div className="empty-state">Loading…</div>}>
+              <Outlet context={{ setToast }} />
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
 

@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './context/AuthContext';
 import { AppRoutes } from './routes/AppRoutes';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import './index.css';
 
 // P5 Requirement Configuration: Manual Refresh Only
@@ -16,7 +17,8 @@ const queryClient = new QueryClient({
       staleTime: 30_000, // 30 seconds
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
-      retry: 1
+      // Retry a failed read once, but not when the session ended or access is refused
+      retry: (count, error) => ![401, 403, 404].includes((error as { statusCode?: number })?.statusCode ?? 0) && count < 1
     }
   }
 });
@@ -26,7 +28,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
-          <AppRoutes />
+          <ErrorBoundary where="app" fullPage>
+            <AppRoutes />
+          </ErrorBoundary>
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>

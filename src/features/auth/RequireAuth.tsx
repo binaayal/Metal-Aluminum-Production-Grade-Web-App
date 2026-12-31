@@ -8,7 +8,7 @@ export const RequireAuth: React.FC<{ children: React.ReactNode; requireOwner?: b
   requireOwner = false,
   permission
 }) => {
-  const { user, loading, isOwner, can } = useAuth();
+  const { user, loading, isOwner, can, sessionEnded } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -20,7 +20,7 @@ export const RequireAuth: React.FC<{ children: React.ReactNode; requireOwner?: b
   }
 
   if (!user) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to="/login" state={{ from: location, sessionEnded }} replace />;
   }
 
   if (permission && !can(permission)) {
