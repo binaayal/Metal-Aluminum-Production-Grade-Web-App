@@ -192,6 +192,12 @@ export const OrderDetail: React.FC = () => {
               Customer: {order.customerName}
             </h1>
             <div style={{ display: 'flex', gap: '1.5rem', marginTop: '0.75rem', fontSize: '0.875rem', color: 'var(--text-muted)' }}>
+              {order.quoteId && (
+                <div>
+                  <span style={{ color: 'var(--text-dim)' }}>From quote: </span>
+                  <Link to={`/quotes/${order.quoteId}`} style={{ fontWeight: 600, color: '#38bdf8' }}>view quote</Link>
+                </div>
+              )}
               <div>
                 <span style={{ color: 'var(--text-dim)' }}>Requested Delivery: </span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{order.requestedDeliveryDate}</span>

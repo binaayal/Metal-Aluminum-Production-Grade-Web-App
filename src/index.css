@@ -771,3 +771,58 @@ input, select, textarea {
   max-width: none;
   margin-left: 0;
 }
+
+.line-editor {
+  background-color: rgba(15, 23, 42, 0.5);
+  padding: 0.75rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  margin-bottom: 0.75rem;
+}
+
+/* Printing: only the page's .print-doc (e.g. a quote), black on white.
+   The app chrome is removed from layout, not just hidden, so nothing shows through. */
+@media print {
+  .app-header,
+  .sidebar,
+  .sidebar-backdrop,
+  .no-print,
+  .toast,
+  [role='status'],
+  [role='alert'] {
+    display: none !important;
+  }
+
+  html,
+  body,
+  #root,
+  .app-main {
+    background: #fff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  .page > :not(.print-doc) {
+    display: none !important;
+  }
+
+  .print-doc,
+  .print-doc * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: #999 !important;
+    backdrop-filter: none !important;
+  }
+
+  .print-doc {
+    border: none !important;
+    padding: 0 !important;
+  }
+
+  .print-doc .data-table th,
+  .print-doc .data-table td {
+    border-bottom: 1px solid #bbb !important;
+  }
+}

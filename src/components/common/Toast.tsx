@@ -44,6 +44,8 @@ export const Toast: React.FC<ToastProps> = ({ toast, onClose }) => {
 
   return (
     <div
+      className="toast"
+      role="status"
       style={{
         position: 'fixed',
         bottom: '1.5rem',

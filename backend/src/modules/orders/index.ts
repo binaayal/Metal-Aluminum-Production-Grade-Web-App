@@ -8,6 +8,13 @@ export {
   createOrder,
   updateOrderStatus,
   updateOrderPricing,
+  listQuotes,
+  getQuote,
+  createQuote,
+  updateQuote,
+  sendQuote,
+  rejectQuote,
+  acceptQuote,
   getOrderForJob,
 } from './service.js';
 

@@ -311,3 +311,133 @@ export async function updateOrderPricing(
     return toOrderResponse(order);
   });
 }
+
+// ── Quotes (Phase 2: quote → order) ─────────────────────
+
+const quoteInclude = {
+  customer: { select: { name: true } },
+  creator: { select: { name: true } },
+  decider: { select: { name: true } },
+  lines: { include: { finishedGood: { select: { name: true } } }, orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }] },
+  order: { select: { id: true } },
+} satisfies Prisma.QuoteInclude;
+
+type QuoteRow = Prisma.QuoteGetPayload<{ include: typeof quoteInclude }>;
+
+export const quoteRef = (n: number) => `Q-${String(n).padStart(4, '0')}`;
+
+export function toQuoteResponse(q: QuoteRow, today: string) {
+  const validUntil = q.validUntil.toISOString().slice(0, 10);
+  const lines = q.lines.map((l) => ({
+    id: l.id,
+    finishedGoodId: l.finishedGoodId,
+    finishedGoodName: l.finishedGood.name,
+    quantity: l.quantity,
+    unitPrice: fromDb(l.unitPrice),
+    lineTotal: lineTotal(l.quantity, fromDb(l.unitPrice)),
+    specNotes: l.specNotes,
+  }));
+  // Expiry is derived, not stored: an open quote past its date can no longer be accepted
+  const expired = (q.status === 'draft' || q.status === 'sent') && validUntil < today;
+  return {
+    id: q.id,
+    number: q.number,
+    ref: quoteRef(q.number),
+    customerId: q.customerId,
+    customerName: q.customer.name,
+    status: q.status,
+    effectiveStatus: expired ? ('expired' as const) : q.status,
+    validUntil,
+    vatRateBp: q.vatRateBp,
+    depositPercent: q.depositPercent,
+    notes: q.notes,
+    version: q.version,
+    lines,
+    totals: documentTotals({ lines, vatRateBp: q.vatRateBp, depositPercent: q.depositPercent }),
+    createdBy: q.createdBy,
+    createdByName: q.creator.name,
+    createdAt: q.createdAt.toISOString(),
+    sentAt: q.sentAt?.toISOString() ?? null,
+    decidedAt: q.decidedAt?.toISOString() ?? null,
+    decidedByName: q.decider?.name ?? null,
+    orderId: q.order?.id ?? null,
+  };
+}
+
+export async function findQuotes(where: Prisma.QuoteWhereInput, today: string, limit: number, offset: number) {
+  const [rows, total] = await Promise.all([
+    prisma.quote.findMany({ where, include: quoteInclude, orderBy: { number: 'desc' }, take: limit, skip: offset }),
+    prisma.quote.count({ where }),
+  ]);
+  return { items: rows.map((q) => toQuoteResponse(q, today)), total };
+}
+
+export async function findQuote(client: Prisma.TransactionClient | typeof prisma, id: string, today: string) {
+  const q = await client.quote.findUnique({ where: { id }, include: quoteInclude });
+  return q ? toQuoteResponse(q, today) : null;
+}
+
+type QuoteLineInput = { finishedGoodId: string; quantity: number; unitPrice: number; specNotes?: string };
+const lineRows = (lines: QuoteLineInput[]) =>
+  lines.map((l, position) => ({ position, finishedGoodId: l.finishedGoodId, quantity: l.quantity, unitPrice: BigInt(l.unitPrice), specNotes: l.specNotes?.trim() || null }));
+
+export async function createQuote(data: {
+  customerId: string;
+  validUntil: Date;
+  vatRateBp: number;
+  depositPercent: number;
+  notes?: string;
+  lines: QuoteLineInput[];
+  createdBy: string;
+}, today: string) {
+  const q = await prisma.quote.create({
+    data: {
+      customerId: data.customerId,
+      validUntil: data.validUntil,
+      vatRateBp: data.vatRateBp,
+      depositPercent: data.depositPercent,
+      notes: data.notes?.trim() || null,
+      createdBy: data.createdBy,
+      lines: { create: lineRows(data.lines) },
+    },
+    include: quoteInclude,
+  });
+  return toQuoteResponse(q, today);
+}
+
+export async function lockQuote(tx: Prisma.TransactionClient, id: string) {
+  await tx.$queryRaw`SELECT id FROM orders.quotes WHERE id = ${id}::uuid FOR UPDATE`;
+  return tx.quote.findUnique({ where: { id }, include: { lines: { orderBy: [{ position: 'asc' }, { id: 'asc' }] } } });
+}
+
+/** Replace a draft's fields and lines in one go (versioned). Returns false on a version conflict. */
+export async function updateDraftQuote(
+  tx: Prisma.TransactionClient,
+  id: string,
+  expectedVersion: number,
+  data: { customerId?: string; validUntil?: Date; vatRateBp?: number; depositPercent?: number; notes?: string | null; lines?: QuoteLineInput[] }
+): Promise<boolean> {
+  const result = await tx.quote.updateMany({
+    where: { id, version: expectedVersion, status: 'draft' },
+    data: {
+      version: { increment: 1 },
+      ...(data.customerId && { customerId: data.customerId }),
+      ...(data.validUntil && { validUntil: data.validUntil }),
+      ...(data.vatRateBp !== undefined && { vatRateBp: data.vatRateBp }),
+      ...(data.depositPercent !== undefined && { depositPercent: data.depositPercent }),
+      ...(data.notes !== undefined && { notes: data.notes?.trim() || null }),
+    },
+  });
+  if (result.count === 0) return false;
+  if (data.lines) {
+    await tx.quoteLineItem.deleteMany({ where: { quoteId: id } });
+    await tx.quoteLineItem.createMany({ data: lineRows(data.lines).map((l) => ({ ...l, quoteId: id })) });
+  }
+  return true;
+}
+
+export const setQuoteStatus = (
+  tx: Prisma.TransactionClient,
+  id: string,
+  data: { status: 'sent' | 'accepted' | 'rejected'; sentAt?: Date; decidedAt?: Date; decidedBy?: string }
+) => tx.quote.update({ where: { id }, data: { ...data, version: { increment: 1 } } });

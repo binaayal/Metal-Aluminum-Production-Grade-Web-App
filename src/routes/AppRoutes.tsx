@@ -10,6 +10,8 @@ import { ItemList } from '../features/inventory/ItemList';
 import { ItemDetail } from '../features/inventory/ItemDetail';
 import { OrderList } from '../features/orders/OrderList';
 import { OrderDetail } from '../features/orders/OrderDetail';
+import { QuoteList } from '../features/quotes/QuoteList';
+import { QuoteDetail } from '../features/quotes/QuoteDetail';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { UserManagement } from '../features/admin/UserManagement';
 import { AccountsPage } from '../features/finance/AccountsPage';
@@ -41,6 +43,8 @@ export const AppRoutes: React.FC = () => {
         <Route path="inventory/:itemId" element={<ItemDetail />} />
         <Route path="orders" element={<OrderList />} />
         <Route path="orders/:orderId" element={<OrderDetail />} />
+        <Route path="quotes" element={<QuoteList />} />
+        <Route path="quotes/:quoteId" element={<QuoteDetail />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route
           path="finance/accounts"

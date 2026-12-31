@@ -1,6 +1,8 @@
 import { NotFoundError, ConflictError, ValidationError } from '../../lib/errors.js';
 import * as repo from './repository.js';
-import { DEFAULT_DEPOSIT_PERCENT, DEFAULT_VAT_RATE_BP } from '../../lib/pricing.js';
+import { DEFAULT_DEPOSIT_PERCENT, DEFAULT_QUOTE_VALID_DAYS, DEFAULT_VAT_RATE_BP } from '../../lib/pricing.js';
+import { addDays, businessDay } from '../../lib/dates.js';
+import prisma, { Prisma } from '../../lib/prisma.js';
 import type { CustomerResponse, OrderResponse } from './types.js';
 
 // ── Public Interface (module-interfaces.md) ─────────────
@@ -112,4 +114,139 @@ export async function updateOrderPricing(
     }
     throw err;
   }
+}
+
+// ── Quotes: quote → order (Phase 2) ─────────────────────
+
+type QuoteLineInput = { finishedGoodId: string; quantity: number; unitPrice: number; specNotes?: string };
+const fkViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003';
+
+export async function listQuotes(params: { status?: string; customerId?: string; limit: number; offset: number }) {
+  const today = businessDay();
+  const where: Prisma.QuoteWhereInput = {};
+  if (params.customerId) where.customerId = params.customerId;
+  if (params.status === 'expired') {
+    Object.assign(where, { status: { in: ['draft', 'sent'] }, validUntil: { lt: new Date(`${today}T00:00:00Z`) } });
+  } else if (params.status === 'draft' || params.status === 'sent') {
+    Object.assign(where, { status: params.status, validUntil: { gte: new Date(`${today}T00:00:00Z`) } });
+  } else if (params.status) {
+    where.status = params.status as 'accepted' | 'rejected';
+  }
+  return repo.findQuotes(where, today, params.limit, params.offset);
+}
+
+export async function getQuote(id: string) {
+  const quote = await repo.findQuote(prisma, id, businessDay());
+  if (!quote) throw new NotFoundError('Quote', id);
+  return quote;
+}
+
+export async function createQuote(data: {
+  customerId: string;
+  validUntil?: string;
+  vatRateBp?: number;
+  depositPercent?: number;
+  notes?: string;
+  lines: QuoteLineInput[];
+  createdBy: string;
+}) {
+  const today = businessDay();
+  await getCustomer(data.customerId).catch(() => {
+    throw new ValidationError('Customer not found.', { customerId: 'Unknown customer' });
+  });
+  const validUntil = data.validUntil ?? addDays(today, DEFAULT_QUOTE_VALID_DAYS);
+  if (validUntil < today) throw new ValidationError('The quote would already be expired.', { validUntil: 'In the past' });
+  try {
+    return await repo.createQuote(
+      {
+        ...data,
+        validUntil: new Date(`${validUntil}T00:00:00Z`),
+        vatRateBp: data.vatRateBp ?? DEFAULT_VAT_RATE_BP,
+        depositPercent: data.depositPercent ?? DEFAULT_DEPOSIT_PERCENT,
+      },
+      today
+    );
+  } catch (err) {
+    if (fkViolation(err)) throw new ValidationError('A product on the quote was not found.', { lines: 'Unknown product' });
+    throw err;
+  }
+}
+
+/** Only drafts can change; a sent quote is what the customer saw. */
+export async function updateQuote(
+  id: string,
+  data: { version: number; customerId?: string; validUntil?: string; vatRateBp?: number; depositPercent?: number; notes?: string | null; lines?: QuoteLineInput[] }
+) {
+  const today = businessDay();
+  const existing = await getQuote(id);
+  if (existing.status !== 'draft') throw new ValidationError(`A ${existing.status} quote can't be edited.`);
+  if (data.validUntil && data.validUntil < today) throw new ValidationError('The quote would already be expired.', { validUntil: 'In the past' });
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const ok = await repo.updateDraftQuote(tx, id, data.version, {
+        ...data,
+        validUntil: data.validUntil ? new Date(`${data.validUntil}T00:00:00Z`) : undefined,
+      });
+      if (!ok) throw new ConflictError('This quote was changed by someone else. Reload it and try again.');
+      return (await repo.findQuote(tx, id, today))!;
+    });
+  } catch (err) {
+    if (fkViolation(err)) throw new ValidationError('A product or customer on the quote was not found.');
+    throw err;
+  }
+}
+
+/** Lock the quote and check it is still open (not decided, not expired). */
+async function openQuote(tx: Prisma.TransactionClient, id: string, allowed: Array<'draft' | 'sent'>) {
+  const quote = await repo.lockQuote(tx, id);
+  if (!quote) throw new NotFoundError('Quote', id);
+  if (!allowed.includes(quote.status as 'draft' | 'sent')) throw new ConflictError(`This quote is already ${quote.status}.`);
+  if (quote.validUntil.toISOString().slice(0, 10) < businessDay()) {
+    throw new ValidationError('This quote has expired. Create a new quote with current prices.');
+  }
+  return quote;
+}
+
+export async function sendQuote(id: string) {
+  return prisma.$transaction(async (tx) => {
+    await openQuote(tx, id, ['draft']);
+    await repo.setQuoteStatus(tx, id, { status: 'sent', sentAt: new Date() });
+    return (await repo.findQuote(tx, id, businessDay()))!;
+  });
+}
+
+export async function rejectQuote(id: string, actorId: string) {
+  return prisma.$transaction(async (tx) => {
+    const quote = await repo.lockQuote(tx, id);
+    if (!quote) throw new NotFoundError('Quote', id);
+    if (quote.status !== 'draft' && quote.status !== 'sent') throw new ConflictError(`This quote is already ${quote.status}.`);
+    await repo.setQuoteStatus(tx, id, { status: 'rejected', decidedAt: new Date(), decidedBy: actorId });
+    return (await repo.findQuote(tx, id, businessDay()))!;
+  });
+}
+
+/**
+ * The customer accepted: turn the quote into an order with the same lines, prices,
+ * VAT and deposit, in one transaction. The quote row is locked and orders.quote_id is
+ * unique, so accepting twice (double click, two people) can only make one order.
+ */
+export async function acceptQuote(id: string, data: { requestedDeliveryDate: string }, actorId: string) {
+  return prisma.$transaction(async (tx) => {
+    const quote = await openQuote(tx, id, ['draft', 'sent']);
+    if (quote.lines.length === 0) throw new ValidationError('The quote has no lines.');
+    const order = await repo.createOrder(
+      {
+        customerId: quote.customerId,
+        createdBy: actorId,
+        requestedDeliveryDate: data.requestedDeliveryDate,
+        vatRateBp: quote.vatRateBp,
+        depositPercent: quote.depositPercent,
+        quoteId: quote.id,
+        lineItems: quote.lines.map((l) => ({ finishedGoodId: l.finishedGoodId, quantity: l.quantity, unitPrice: Number(l.unitPrice), specNotes: l.specNotes ?? undefined })),
+      },
+      tx
+    );
+    await repo.setQuoteStatus(tx, id, { status: 'accepted', decidedAt: new Date(), decidedBy: actorId });
+    return { quote: (await repo.findQuote(tx, id, businessDay()))!, order };
+  });
 }
