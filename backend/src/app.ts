@@ -4,6 +4,8 @@ import fastifySession from '@fastify/session';
 import fastifyCors from '@fastify/cors';
 import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
+import fastifyCompress from '@fastify/compress';
+import { constants as zlibConstants } from 'node:zlib';
 import fastifyMultipart from '@fastify/multipart';
 import pgSimple from 'connect-pg-simple';
 import pg from 'pg';
@@ -135,6 +137,15 @@ export async function buildApp(): Promise<FastifyInstance> {
   // ── Rate limiting ─────────────────────────────────────
   // Opt-in per route (login). Counters are per instance; with N instances the
   // effective limit is up to N times higher, still ample against brute force.
+  // Compress API responses (JSON, CSV) over 1 kB. Static files are pre-compressed at
+  // build time instead, so they skip this. Brotli at a light level keeps CPU low.
+  await app.register(fastifyCompress, {
+    global: true,
+    threshold: 1024,
+    encodings: ['br', 'gzip'],
+    brotliOptions: { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } },
+  });
+
   // API-wide limit per signed-in user (per IP before sign-in); login has its own, stricter
   // one. Counted per instance. Off in tests unless API_RATE_LIMIT_PER_MINUTE is set.
   const apiLimit = Number(process.env.API_RATE_LIMIT_PER_MINUTE ?? (process.env.NODE_ENV === 'test' ? 0 : 1200));
@@ -200,6 +211,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   const PgSession = pgSimple(fastifySession as any);
   const pgPool = new pg.Pool({
     connectionString: process.env.DATABASE_URL,
+    max: Number(process.env.SESSION_POOL_SIZE ?? 5), // sessions only; see lib/prisma.ts for sizing
   });
   app.addHook('onClose', async () => {
     await pgPool.end();

@@ -1,35 +1,40 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RequireAuth } from '../features/auth/RequireAuth';
-import { HomeSummaryView } from '../features/dashboard/HomeSummaryView';
-import { JobList } from '../features/production/JobList';
-import { JobDetail } from '../features/production/JobDetail';
-import { ItemList } from '../features/inventory/ItemList';
-import { ItemDetail } from '../features/inventory/ItemDetail';
-import { OrderList } from '../features/orders/OrderList';
-import { OrderDetail } from '../features/orders/OrderDetail';
-import { QuoteList } from '../features/quotes/QuoteList';
-import { QuoteDetail } from '../features/quotes/QuoteDetail';
-import { PurchaseOrderList } from '../features/purchasing/PurchaseOrderList';
-import { RecipesPage } from '../features/recipes/RecipesPage';
-import { RecipeDetail } from '../features/recipes/RecipeDetail';
-import { PurchaseOrderDetail } from '../features/purchasing/PurchaseOrderDetail';
-import { ReportsPage } from '../features/reports/ReportsPage';
-import { UserManagement } from '../features/admin/UserManagement';
-import { AccountsPage } from '../features/finance/AccountsPage';
-import { AccountStatementPage } from '../features/finance/AccountStatementPage';
-import { MoneyInPage } from '../features/finance/MoneyInPage';
-import { MoneyOutPage } from '../features/finance/MoneyOutPage';
-import { ApprovalsPage } from '../features/finance/ApprovalsPage';
-import { BudgetsPage } from '../features/finance/BudgetsPage';
-import { BillsPage } from '../features/finance/BillsPage';
-import { OwedPage } from '../features/finance/OwedPage';
-import { FinanceReportsPage } from '../features/finance/FinanceReportsPage';
+
+// Each screen is its own chunk, loaded when first opened (smaller first download)
+const HomeSummaryView = lazy(() => import('../features/dashboard/HomeSummaryView').then((m) => ({ default: m.HomeSummaryView })));
+const JobList = lazy(() => import('../features/production/JobList').then((m) => ({ default: m.JobList })));
+const JobDetail = lazy(() => import('../features/production/JobDetail').then((m) => ({ default: m.JobDetail })));
+const ItemList = lazy(() => import('../features/inventory/ItemList').then((m) => ({ default: m.ItemList })));
+const ItemDetail = lazy(() => import('../features/inventory/ItemDetail').then((m) => ({ default: m.ItemDetail })));
+const OrderList = lazy(() => import('../features/orders/OrderList').then((m) => ({ default: m.OrderList })));
+const OrderDetail = lazy(() => import('../features/orders/OrderDetail').then((m) => ({ default: m.OrderDetail })));
+const QuoteList = lazy(() => import('../features/quotes/QuoteList').then((m) => ({ default: m.QuoteList })));
+const QuoteDetail = lazy(() => import('../features/quotes/QuoteDetail').then((m) => ({ default: m.QuoteDetail })));
+const PurchaseOrderList = lazy(() => import('../features/purchasing/PurchaseOrderList').then((m) => ({ default: m.PurchaseOrderList })));
+const RecipesPage = lazy(() => import('../features/recipes/RecipesPage').then((m) => ({ default: m.RecipesPage })));
+const RecipeDetail = lazy(() => import('../features/recipes/RecipeDetail').then((m) => ({ default: m.RecipeDetail })));
+const PurchaseOrderDetail = lazy(() => import('../features/purchasing/PurchaseOrderDetail').then((m) => ({ default: m.PurchaseOrderDetail })));
+const ReportsPage = lazy(() => import('../features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
+const UserManagement = lazy(() => import('../features/admin/UserManagement').then((m) => ({ default: m.UserManagement })));
+const AccountsPage = lazy(() => import('../features/finance/AccountsPage').then((m) => ({ default: m.AccountsPage })));
+const AccountStatementPage = lazy(() => import('../features/finance/AccountStatementPage').then((m) => ({ default: m.AccountStatementPage })));
+const MoneyInPage = lazy(() => import('../features/finance/MoneyInPage').then((m) => ({ default: m.MoneyInPage })));
+const MoneyOutPage = lazy(() => import('../features/finance/MoneyOutPage').then((m) => ({ default: m.MoneyOutPage })));
+const ApprovalsPage = lazy(() => import('../features/finance/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })));
+const BudgetsPage = lazy(() => import('../features/finance/BudgetsPage').then((m) => ({ default: m.BudgetsPage })));
+const BillsPage = lazy(() => import('../features/finance/BillsPage').then((m) => ({ default: m.BillsPage })));
+const OwedPage = lazy(() => import('../features/finance/OwedPage').then((m) => ({ default: m.OwedPage })));
+const FinanceReportsPage = lazy(() => import('../features/finance/FinanceReportsPage').then((m) => ({ default: m.FinanceReportsPage })));
+
+const PageLoading: React.FC = () => <div className="empty-state">Loading…</div>;
 
 export const AppRoutes: React.FC = () => {
   return (
+    <Suspense fallback={<PageLoading />}>
     <Routes>
       <Route path="/login" element={<LoginPage />} />
 
@@ -140,5 +145,6 @@ export const AppRoutes: React.FC = () => {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 };

@@ -122,6 +122,8 @@ model Job {
   @@index([status])
   @@index([orderId])
   @@index([createdAt])
+  @@index([finishedGoodId])
+  @@index([recipeId])
   @@map("jobs")
   @@schema("production")
 }
@@ -159,6 +161,8 @@ model ProductionRunMaterial {
   productionRun ProductionRun @relation(fields: [productionRunId], references: [id])
   item          InventoryItem @relation(fields: [itemId], references: [id])
 
+  @@index([productionRunId])
+  @@index([itemId])
   @@map("production_run_materials")
   @@schema("production")
 }
@@ -199,6 +203,7 @@ model RecipeLine {
   material InventoryItem @relation(fields: [materialId], references: [id])
 
   @@unique([recipeId, materialId])
+  @@index([materialId])
   @@map("recipe_lines")
   @@schema("production")
 }
@@ -417,6 +422,8 @@ model OrderLineItem {
 
   reservations StockReservation[]
 
+  @@index([orderId])
+  @@index([finishedGoodId])
   @@map("order_line_items")
   @@schema("orders")
 }
@@ -601,6 +608,8 @@ model SupplierBill {
   @@unique([recurringBillId, periodMonth])
   @@index([dueDate])
   @@index([purchaseOrderId])
+  @@index([supplierId])
+  @@index([categoryId, billDate])
   @@map("supplier_bills")
   @@schema("finance")
 }
@@ -711,6 +720,10 @@ model FinanceEntry {
   @@index([billId])
   @@index([status, createdAt])
   @@index([reimburse, status])
+  @@index([createdBy, createdAt])
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([subcategoryId])
   @@map("entries")
   @@schema("finance")
 }
@@ -799,6 +812,7 @@ model QuoteLineItem {
   quote        Quote         @relation(fields: [quoteId], references: [id], onDelete: Cascade)
   finishedGood InventoryItem @relation(fields: [finishedGoodId], references: [id])
 
+  @@index([quoteId])
   @@map("quote_line_items")
   @@schema("orders")
 }
@@ -869,6 +883,7 @@ model PurchaseOrder {
 
   @@index([supplierId])
   @@index([status])
+  @@index([orderDate])
   @@map("purchase_orders")
   @@schema("purchasing")
 }
@@ -887,6 +902,7 @@ model PurchaseOrderLine {
   receiptLines  GoodsReceiptLine[]
 
   @@index([purchaseOrderId])
+  @@index([itemId])
   @@map("purchase_order_lines")
   @@schema("purchasing")
 }
@@ -928,6 +944,7 @@ model GoodsReceiptLine {
   stockMovement     StockMovement     @relation(fields: [stockMovementId], references: [id])
 
   @@index([purchaseOrderLineId])
+  @@index([goodsReceiptId])
   @@map("goods_receipt_lines")
   @@schema("purchasing")
 }

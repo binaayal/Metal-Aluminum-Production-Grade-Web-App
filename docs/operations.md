@@ -35,6 +35,11 @@ Set on the Render service (`render.yaml` sets the defaults marked *).
 | `LOG_LEVEL` * | `info` | One JSON line per request; errors at level 50. |
 | `CORS_ORIGINS` | *unset* | The UI is same-origin; only set this if another origin must call the API. |
 | `STATIC_DIR` | *unset* | Defaults to the repo's `dist/`. |
+| `DB_POOL_SIZE` | *unset* (10) | Database connections per instance for the app. |
+| `SESSION_POOL_SIZE` | *unset* (5) | Database connections per instance for sessions. Keep instances × (DB_POOL_SIZE + SESSION_POOL_SIZE) + 5 under the database's connection limit. |
+| `SESSION_MAX_HOURS` | *unset* (8) | A session ends this long after sign-in, however active. |
+| `SESSION_IDLE_MINUTES` | *unset* (60) | A session ends after this long without activity. |
+| `API_RATE_LIMIT_PER_MINUTE` | *unset* (1200) | Requests per minute per signed-in user (per IP before sign-in), per instance. Login has its own limit of 10 per 15 minutes per IP + email. |
 
 HTTPS is enforced by Render; the app adds HSTS and a strict Content-Security-Policy (NFR-2.4).
 

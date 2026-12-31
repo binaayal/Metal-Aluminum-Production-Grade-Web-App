@@ -25,7 +25,8 @@ export async function registerFrontend(app: FastifyInstance, root: string): Prom
   }
 
   const files = new Set(listFiles(root));
-  await app.register(fastifyStatic, { root, serve: false });
+  // preCompressed: send the .br / .gz written at build time when the browser accepts them
+  await app.register(fastifyStatic, { root, serve: false, preCompressed: true });
 
   app.get('/*', { config: { public: true } }, async (request, reply) => {
     const requested = (request.params as { '*': string })['*'] || ''; // already URL-decoded by the router
