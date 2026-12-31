@@ -178,3 +178,35 @@ export const setStatus = (
   id: string,
   data: { status: PurchaseOrderStatus; sentAt?: Date; sentBy?: string; closedAt?: Date; closedBy?: string; closeReason?: string }
 ) => tx.purchaseOrder.update({ where: { id }, data: { ...data, version: { increment: 1 } } });
+
+// ── Goods received ──────────────────────────────────────
+
+export const findReceiptByKey = (idempotencyKey: string) =>
+  prisma.goodsReceipt.findUnique({ where: { idempotencyKey }, select: { id: true, purchaseOrderId: true, receivedBy: true } });
+
+/** The order's lines with what has arrived so far, as exact scaled quantities. */
+export async function linesWithReceived(tx: TxClient, orderId: string) {
+  const lines = await tx.purchaseOrderLine.findMany({
+    where: { purchaseOrderId: orderId },
+    include: { item: { select: { name: true } }, receiptLines: { select: { quantity: true } } },
+    orderBy: [{ position: 'asc' }, { id: 'asc' }],
+  });
+  return lines.map((l) => ({
+    id: l.id,
+    itemId: l.itemId,
+    itemName: l.item.name,
+    unitPrice: l.unitPrice,
+    ordered: scaledQuantity(l.quantity.toString()),
+    received: l.receiptLines.reduce((sum, r) => sum + scaledQuantity(r.quantity.toString()), 0n),
+  }));
+}
+
+export const createReceipt = (
+  tx: TxClient,
+  data: { purchaseOrderId: string; receivedOn: Date; deliveredBy: string | null; deliveryNote: string | null; notes: string | null; receivedBy: string; idempotencyKey: string }
+) => tx.goodsReceipt.create({ data });
+
+export const createReceiptLine = (
+  tx: TxClient,
+  data: { goodsReceiptId: string; purchaseOrderLineId: string; quantity: number; unitPrice: bigint; stockMovementId: string }
+) => tx.goodsReceiptLine.create({ data: { ...data, quantity: new Prisma.Decimal(data.quantity.toFixed(4)) } });

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowLeft, Ban, Pencil, Printer, Send, XCircle } from 'lucide-react';
+import { ArrowLeft, Ban, PackageCheck, Pencil, Printer, Send, XCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../../components/common/Modal';
 import { ToastMessage } from '../../components/common/Toast';
@@ -11,6 +11,7 @@ import { invalidateAfter } from '../../api/invalidation';
 import * as purchasingApi from '../../api/purchasing';
 import { formatQty, PO_STATUS_BADGE, PO_STATUS_LABEL } from '../../api/purchasing';
 import { PurchaseOrderFormModal } from './PurchaseOrderFormModal';
+import { ReceiveGoodsModal } from './ReceiveGoodsModal';
 
 const ReasonModal: React.FC<{ title: string; hint: string; action: string; onClose: () => void; onSubmit: (reason: string) => Promise<void> }> = ({ title, hint, action, onClose, onSubmit }) => {
   const [reason, setReason] = useState('');
@@ -50,6 +51,7 @@ export const PurchaseOrderDetail: React.FC = () => {
   const { setToast } = useOutletContext<{ setToast: (t: ToastMessage) => void }>();
   const [editing, setEditing] = useState(false);
   const [closing, setClosing] = useState<'cancel' | 'close' | null>(null);
+  const [receiving, setReceiving] = useState(false);
   const { data: po, isLoading, error } = useQuery({ queryKey: ['purchasing', 'order', orderId], queryFn: () => purchasingApi.getPurchaseOrder(orderId!), enabled: !!orderId });
 
   if (isLoading) return <div className="empty-state">Loading…</div>;
@@ -82,6 +84,9 @@ export const PurchaseOrderDetail: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
+          {can('logProduction') && (po.status === 'sent' || po.status === 'partially_received') && (
+            <button className="btn btn-primary" onClick={() => setReceiving(true)}><PackageCheck size={16} /> Receive goods</button>
+          )}
           <button className="btn btn-secondary" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
           {manage && po.status === 'draft' && (
             <>
@@ -166,6 +171,52 @@ export const PurchaseOrderDetail: React.FC = () => {
         <div style={{ marginTop: '1rem', fontSize: '0.875rem' }}>Please quote {po.ref} on your delivery note and invoice.</div>
       </div>
 
+      {po.receipts.length > 0 && (
+        <div className="glass-panel no-print" style={{ padding: '1.5rem' }}>
+          <h2 style={{ fontSize: '1.125rem', fontWeight: 600, margin: '0 0 1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <PackageCheck size={18} color="#34d399" /> Deliveries received
+          </h2>
+          <div className="data-table-container">
+            <table className="data-table responsive-table">
+              <thead>
+                <tr><th>Note</th><th>Received</th><th>Items</th><th>Delivery</th><th style={{ textAlign: 'right' }}>Value excl. VAT</th></tr>
+              </thead>
+              <tbody>
+                {po.receipts.map((r) => (
+                  <tr key={r.id}>
+                    <td data-label="Note" style={{ fontWeight: 700 }}>{r.ref}</td>
+                    <td data-label="Received">
+                      {r.receivedOn}
+                      <div className="form-hint">by {r.receivedByName}</div>
+                    </td>
+                    <td data-label="Items">
+                      {r.lines.map((l) => (
+                        <div key={l.purchaseOrderLineId}>{formatQty(l.quantity)} {l.unitOfMeasure} {l.itemName}</div>
+                      ))}
+                    </td>
+                    <td data-label="Delivery">
+                      {[r.deliveryNote && `Delivery note ${r.deliveryNote}`, r.deliveredBy].filter(Boolean).join(' · ') || '—'}
+                      {r.notes && <div className="form-hint">{r.notes}</div>}
+                    </td>
+                    <td data-label="Value" className="money" style={{ textAlign: 'right' }}>{formatETB(r.lines.reduce((s, l) => s + l.value, 0))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {receiving && (
+        <ReceiveGoodsModal
+          order={po}
+          onClose={() => setReceiving(false)}
+          onDone={() => {
+            refresh();
+            setToast({ id: Date.now().toString(), type: 'success', title: 'Goods received', message: 'Stock updated.' });
+          }}
+        />
+      )}
       {editing && <PurchaseOrderFormModal order={po} onClose={() => setEditing(false)} onSaved={refresh} />}
       {closing === 'cancel' && (
         <ReasonModal

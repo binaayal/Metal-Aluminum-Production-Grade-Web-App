@@ -7,6 +7,7 @@ export {
   sendPurchaseOrder,
   cancelPurchaseOrder,
   closePurchaseOrder,
+  receiveGoods,
   committedByCategory,
 } from './service.js';
 export type { PurchaseOrderResponse, PurchaseOrderStatus, GoodsReceiptResponse } from './types.js';

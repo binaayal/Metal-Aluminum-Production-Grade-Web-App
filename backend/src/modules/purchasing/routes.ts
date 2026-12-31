@@ -36,6 +36,15 @@ const UpdateBody = CreateBody.partial().extend({
   version: z.number().int(),
 });
 const ReasonBody = z.object({ reason: z.string().trim().min(3, 'Say why').max(1000) });
+const ReceiveBody = z.object({
+  receivedOn: businessDate.optional(), // default today
+  deliveredBy: z.string().max(120).optional(),
+  deliveryNote: z.string().max(120).optional(), // the supplier's delivery note number
+  notes: z.string().max(2000).optional(),
+  lines: z.array(z.object({ purchaseOrderLineId: z.string().uuid(), quantity })).min(1, 'Enter what arrived').max(100),
+  idempotencyKey: z.string().min(8).max(64),
+});
+
 const ListQuery = z.object({
   status: z.enum(['draft', 'sent', 'partially_received', 'received', 'closed', 'cancelled', 'open']).optional(),
   supplierId: z.string().uuid().optional(),
@@ -64,6 +73,13 @@ export async function registerPurchasingRoutes(app: FastifyInstance): Promise<vo
   app.patch('/api/purchasing/orders/:id', async (request) => {
     requirePermission(request, 'manageOperations');
     return purchasing.updatePurchaseOrder(idOf(request.params), UpdateBody.parse(request.body));
+  });
+
+  // Goods received: owner or staff (the storekeeper at the gate)
+  app.post('/api/purchasing/orders/:id/receipts', async (request, reply) => {
+    requirePermission(request, 'logProduction');
+    const result = await purchasing.receiveGoods(idOf(request.params), ReceiveBody.parse(request.body), { id: request.session.userId! });
+    return reply.code(result.replayed ? 200 : 201).send(result.order);
   });
 
   app.post('/api/purchasing/orders/:id/send', async (request) => {

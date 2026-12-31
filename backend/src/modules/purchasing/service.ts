@@ -1,7 +1,7 @@
 import prisma, { Prisma } from '../../lib/prisma.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { businessDay } from '../../lib/dates.js';
-import { DEFAULT_VAT_RATE_BP } from '../../lib/pricing.js';
+import { DEFAULT_VAT_RATE_BP, scaledQuantity } from '../../lib/pricing.js';
 // Cross-module reads and writes go through the other modules' barrels
 import * as finance from '../finance/index.js';
 import * as inventory from '../inventory/index.js';
@@ -119,6 +119,91 @@ export async function closePurchaseOrder(id: string, reason: string, actor: Acto
   const order = await getPurchaseOrder(id);
   if (order.status === 'sent') throw new ValidationError('Nothing has arrived on this order yet: cancel it instead.');
   return transition(id, ['partially_received'], (tx) => repo.setStatus(tx, id, { status: 'closed', closedAt: new Date(), closedBy: actor.id, closeReason: reason.trim() }));
+}
+
+// ── Goods received ──────────────────────────────────────
+
+const isKeyClash = (err: unknown) =>
+  err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' && String(err.meta?.target ?? '').includes('idempotency_key');
+
+/**
+ * Record a delivery against an order. Each received line adds stock through Inventory
+ * in the same transaction, so stock and the goods received record can't disagree.
+ * More than is still outstanding is refused; repeating the same submission returns
+ * the order instead of receiving twice.
+ */
+export async function receiveGoods(
+  orderId: string,
+  data: { receivedOn?: string; deliveredBy?: string; deliveryNote?: string; notes?: string; lines: Array<{ purchaseOrderLineId: string; quantity: number }>; idempotencyKey: string },
+  actor: Actor
+): Promise<{ order: PurchaseOrderResponse; replayed: boolean }> {
+  const replay = async () => {
+    const existing = await repo.findReceiptByKey(data.idempotencyKey);
+    if (!existing) return null;
+    if (existing.receivedBy !== actor.id || existing.purchaseOrderId !== orderId) throw new ConflictError('This submission key was already used.');
+    return { order: await getPurchaseOrder(orderId), replayed: true };
+  };
+  const earlier = await replay();
+  if (earlier) return earlier;
+
+  const receivedOn = data.receivedOn ?? businessDay();
+  if (receivedOn > businessDay()) throw new ValidationError("Goods can't be received in the future.", { receivedOn: 'In the future' });
+  const ids = data.lines.map((l) => l.purchaseOrderLineId);
+  if (new Set(ids).size !== ids.length) throw new ValidationError('Each order line can appear once per delivery.', { lines: 'Duplicate line' });
+
+  try {
+    const order = await prisma.$transaction(async (tx) => {
+      const locked = await repo.lockOrder(tx, orderId);
+      if (!locked) throw new NotFoundError('Purchase order', orderId);
+      if (locked.status === 'draft') throw new ConflictError('Mark the order as sent before receiving goods against it.');
+      if (locked.status !== 'sent' && locked.status !== 'partially_received') {
+        throw new ConflictError(`Nothing more is expected on this order: it is ${locked.status.replace('_', ' ')}.`);
+      }
+      const current = await getPurchaseOrder(orderId, tx);
+      if (receivedOn < current.orderDate) {
+        throw new ValidationError(`The order was placed on ${current.orderDate}; goods can't arrive before that.`, { receivedOn: 'Before the order date' });
+      }
+
+      const lines = await repo.linesWithReceived(tx, orderId);
+      const byId = new Map(lines.map((l) => [l.id, l]));
+      for (const input of data.lines) {
+        const line = byId.get(input.purchaseOrderLineId);
+        if (!line) throw new ValidationError('A line is not on this order.', { lines: 'Unknown line' });
+        const outstanding = line.ordered - line.received;
+        if (scaledQuantity(input.quantity) > outstanding) {
+          throw new ValidationError(`Only ${Number(outstanding) / 10000} of ${line.itemName} is still expected on this order.`, { lines: 'More than outstanding' });
+        }
+      }
+
+      const receipt = await repo.createReceipt(tx, {
+        purchaseOrderId: orderId,
+        receivedOn: toDate(receivedOn),
+        deliveredBy: data.deliveredBy?.trim() || null,
+        deliveryNote: data.deliveryNote?.trim() || null,
+        notes: data.notes?.trim() || null,
+        receivedBy: actor.id,
+        idempotencyKey: data.idempotencyKey,
+      });
+      const note = `${repo.poRef(current.number)} · ${repo.grnRef(receipt.number)} · received ${receivedOn}`;
+      for (const input of data.lines) {
+        const line = byId.get(input.purchaseOrderLineId)!;
+        const movement = await inventory.recordMovement(line.itemId, 'receipt', input.quantity, 'goods_receipt', receipt.id, actor.id, note, tx);
+        await repo.createReceiptLine(tx, { goodsReceiptId: receipt.id, purchaseOrderLineId: line.id, quantity: input.quantity, unitPrice: line.unitPrice, stockMovementId: movement.id });
+        line.received += scaledQuantity(input.quantity);
+      }
+
+      const complete = lines.every((l) => l.received >= l.ordered);
+      await repo.setStatus(tx, orderId, { status: complete ? 'received' : 'partially_received' });
+      return getPurchaseOrder(orderId, tx);
+    });
+    return { order, replayed: false };
+  } catch (err) {
+    if (isKeyClash(err)) {
+      const again = await replay(); // the same submission arrived twice at once
+      if (again) return again;
+    }
+    throw err;
+  }
 }
 
 /**

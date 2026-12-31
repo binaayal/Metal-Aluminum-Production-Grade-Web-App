@@ -113,3 +113,8 @@ export function parseQty(text: string): number | null {
   const q = Number(t);
   return q > 0 ? q : null;
 }
+
+export const receiveGoods = (
+  orderId: string,
+  input: { receivedOn?: string; deliveredBy?: string; deliveryNote?: string; notes?: string; lines: Array<{ purchaseOrderLineId: string; quantity: number }>; idempotencyKey: string }
+) => apiPost<PurchaseOrder>(`/api/purchasing/orders/${orderId}/receipts`, input);
