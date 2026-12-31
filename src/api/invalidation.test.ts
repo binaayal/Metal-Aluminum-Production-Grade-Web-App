@@ -26,9 +26,9 @@ async function invalidatedBy(change: Parameters<typeof invalidateAfter>[1]) {
 }
 
 describe('invalidateAfter', () => {
-  it('refreshes inventory views and the dashboard after a production run', async () => {
+  it('refreshes inventory, order views (output is held for orders) and the dashboard after a production run', async () => {
     expect(await invalidatedBy('productionRun')).toEqual(
-      ['inventoryList', 'itemDetail', 'jobDetail', 'jobList', 'movements', 'summary'].sort()
+      ['inventoryList', 'itemDetail', 'jobDetail', 'jobList', 'movements', 'orderDetail', 'orderList', 'summary'].sort()
     );
   });
 
