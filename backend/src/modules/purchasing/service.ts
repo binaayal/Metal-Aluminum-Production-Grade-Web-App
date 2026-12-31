@@ -81,7 +81,7 @@ export async function updatePurchaseOrder(
   checkDates(data.orderDate ?? existing.orderDate, data.expectedDate === undefined ? existing.expectedDate : data.expectedDate);
   await validateReferences(data);
   const { version, orderDate, expectedDate, notes, ...rest } = data;
-  return prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const ok = await repo.updateDraft(tx, id, version, {
       ...rest,
       ...(orderDate && { orderDate: toDate(orderDate) }),
@@ -89,21 +89,23 @@ export async function updatePurchaseOrder(
       ...(notes !== undefined && { notes: notes?.trim() || null }),
     });
     if (!ok) throw new ConflictError('This order was changed by someone else. Reload it and try again.');
-    return getPurchaseOrder(id, tx);
   });
+  return getPurchaseOrder(id);
 }
 
 /** Lock the order and check its status allows the change. */
+// Transactions here use only their own connection; the full order (which includes bill
+// totals read from Finance on another connection) is read after commit
 async function transition(id: string, allowed: PurchaseOrderStatus[], change: (tx: Prisma.TransactionClient) => Promise<unknown>) {
-  return prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const order = await repo.lockOrder(tx, id);
     if (!order) throw new NotFoundError('Purchase order', id);
     if (!allowed.includes(order.status as PurchaseOrderStatus)) {
       throw new ConflictError(`This order is ${order.status.replace('_', ' ')}.`);
     }
     await change(tx);
-    return getPurchaseOrder(id, tx);
   });
+  return getPurchaseOrder(id);
 }
 
 export const sendPurchaseOrder = (id: string, actor: Actor) =>
@@ -152,16 +154,17 @@ export async function receiveGoods(
   if (new Set(ids).size !== ids.length) throw new ValidationError('Each order line can appear once per delivery.', { lines: 'Duplicate line' });
 
   try {
-    const order = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       const locked = await repo.lockOrder(tx, orderId);
       if (!locked) throw new NotFoundError('Purchase order', orderId);
       if (locked.status === 'draft') throw new ConflictError('Mark the order as sent before receiving goods against it.');
       if (locked.status !== 'sent' && locked.status !== 'partially_received') {
         throw new ConflictError(`Nothing more is expected on this order: it is ${locked.status.replace('_', ' ')}.`);
       }
-      const current = await getPurchaseOrder(orderId, tx);
-      if (receivedOn < current.orderDate) {
-        throw new ValidationError(`The order was placed on ${current.orderDate}; goods can't arrive before that.`, { receivedOn: 'Before the order date' });
+      const current = (await repo.findOrderRow(tx, orderId))!;
+      const orderDate = current.orderDate.toISOString().slice(0, 10);
+      if (receivedOn < orderDate) {
+        throw new ValidationError(`The order was placed on ${orderDate}; goods can't arrive before that.`, { receivedOn: 'Before the order date' });
       }
 
       const lines = await repo.linesWithReceived(tx, orderId);
@@ -194,9 +197,8 @@ export async function receiveGoods(
 
       const complete = lines.every((l) => l.received >= l.ordered);
       await repo.setStatus(tx, orderId, { status: complete ? 'received' : 'partially_received' });
-      return getPurchaseOrder(orderId, tx);
     });
-    return { order, replayed: false };
+    return { order: await getPurchaseOrder(orderId), replayed: false };
   } catch (err) {
     if (isKeyClash(err)) {
       const again = await replay(); // the same submission arrived twice at once
@@ -276,3 +278,6 @@ export async function committedByCategory(start: Date, next: Date, categoryId?: 
   }
   return totals;
 }
+
+/** For Production costing: weighted average purchase price per item, excl. VAT (santim, 4 decimals as text). */
+export const averagePurchaseCosts = (itemIds: string[]) => repo.averagePurchaseCosts(itemIds);

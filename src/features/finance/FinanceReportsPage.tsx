@@ -5,6 +5,9 @@ import { localDate } from '../../api/dates';
 import * as financeApi from '../../api/finance';
 import type { AccountStatementRow, FinanceEntry } from '../../api/finance';
 import { Money } from './EntryTable';
+import * as costingApi from '../../api/costing';
+import { Link } from 'react-router-dom';
+import { formatETB } from '../../api/money';
 
 /** Shift a YYYY-MM-DD date by whole days (UTC arithmetic: calendar days, no timezone). */
 const shiftDays = (day: string, n: number) => {
@@ -305,8 +308,65 @@ const MonthlyView: React.FC = () => {
   );
 };
 
+const MarginsView: React.FC = () => {
+  const today = localDate(0);
+  const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
+  const [to, setTo] = useState(today);
+  const { data: r, isLoading, error } = useQuery({ queryKey: ['finance', 'margins', from, to], queryFn: () => costingApi.getOrderMargins(from, to), enabled: from <= to });
+  return (
+    <div className="glass-panel" style={{ padding: '1rem' }}>
+      <div className="filter-bar">
+        <label className="filter-check">Orders placed from <input type="date" className="form-input" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="filter-check">to <input type="date" className="form-input" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        {r && <a className="btn btn-secondary" href={costingApi.orderMarginsCsvUrl(r.from, r.to)} download style={{ marginLeft: 'auto' }}>CSV</a>}
+      </div>
+      {error && <div className="form-error-banner">{(error as Error).message}</div>}
+      {isLoading && <div className="empty-state">Loading…</div>}
+      {r && (
+        <>
+          <div className="stat-strip" style={{ marginBottom: '1rem' }}>
+            {([['Revenue excl. VAT', formatETB(r.totals.revenue)], ['Material cost', formatETB(r.totals.materialCost)], ['Margin', formatETB(r.totals.margin)], ['Margin %', r.totals.marginPercent === null ? '—' : `${r.totals.marginPercent}%`]] as const).map(([label, value]) => (
+              <div key={label} className="stat-cell"><div className="form-hint">{label}</div><div className="money" style={{ fontWeight: 700, fontSize: '1.0625rem' }}>{value}</div></div>
+            ))}
+          </div>
+          {r.rows.length === 0 ? (
+            <div className="empty-state">No orders placed in this period.</div>
+          ) : (
+            <div className="data-table-container">
+              <table className="data-table responsive-table">
+                <thead>
+                  <tr><th>Ordered</th><th>Customer</th><th>Status</th><th style={{ textAlign: 'right' }}>Revenue</th><th style={{ textAlign: 'right' }}>Material cost</th><th style={{ textAlign: 'right' }}>Margin</th><th style={{ textAlign: 'right' }}>%</th></tr>
+                </thead>
+                <tbody>
+                  {r.rows.map((m) => (
+                    <tr key={m.orderId}>
+                      <td data-label="Ordered"><Link to={`/orders/${m.orderId}`} style={{ color: '#38bdf8' }}>{m.orderDate}</Link></td>
+                      <td data-label="Customer" style={{ fontWeight: 600 }}>
+                        {m.customerName}
+                        {(!m.fullyCosted || m.revenueSource !== 'lines') && (
+                          <div className="form-hint">{[m.revenueSource === 'none' && 'not priced', m.revenueSource === 'legacy' && 'single price', !m.fullyCosted && 'partly costed', m.jobs === 0 && 'no jobs yet'].filter(Boolean).join(' · ')}</div>
+                        )}
+                      </td>
+                      <td data-label="Status">{m.status}</td>
+                      <td data-label="Revenue" className="money" style={{ textAlign: 'right' }}>{m.revenue === null ? '—' : formatETB(m.revenue)}</td>
+                      <td data-label="Material cost" className="money" style={{ textAlign: 'right' }}>{formatETB(m.materialCost)}</td>
+                      <td data-label="Margin" className="money" style={{ textAlign: 'right', fontWeight: 600, color: m.margin !== null && m.margin < 0 ? '#f87171' : undefined }}>{m.margin === null ? '—' : formatETB(m.margin)}</td>
+                      <td data-label="%" style={{ textAlign: 'right' }}>{m.marginPercent === null ? '—' : `${m.marginPercent}%`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="form-hint" style={{ marginTop: '0.75rem' }}>Material cost only (no labour or overheads). Cancelled orders are left out; totals cover priced orders.</p>
+        </>
+      )}
+    </div>
+  );
+};
+
 export const FinanceReportsPage: React.FC = () => {
-  const [tab, setTab] = useState<'weekly' | 'monthly'>('weekly');
+  const [tab, setTab] = useState<'weekly' | 'monthly' | 'margins'>('weekly');
   return (
     <div className="page">
       <div className="page-header">
@@ -320,8 +380,9 @@ export const FinanceReportsPage: React.FC = () => {
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'weekly'} className={`btn ${tab === 'weekly' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTab('weekly')}>Weekly</button>
         <button role="tab" aria-selected={tab === 'monthly'} className={`btn ${tab === 'monthly' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTab('monthly')}>Monthly</button>
+        <button role="tab" aria-selected={tab === 'margins'} className={`btn ${tab === 'margins' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTab('margins')}>Margin per order</button>
       </div>
-      {tab === 'weekly' ? <WeeklyView /> : <MonthlyView />}
+      {tab === 'weekly' ? <WeeklyView /> : tab === 'monthly' ? <MonthlyView /> : <MarginsView />}
     </div>
   );
 };

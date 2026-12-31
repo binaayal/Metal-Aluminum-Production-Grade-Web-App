@@ -218,3 +218,17 @@ export const createReceiptLine = (
 export async function lockOrderForBilling(tx: TxClient, id: string) {
   await tx.$queryRaw`SELECT id FROM purchasing.purchase_orders WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
 }
+
+/** Per item: weighted average unit price (santim, excl. VAT, 4 decimals) over every goods received line. */
+export async function averagePurchaseCosts(itemIds: string[]) {
+  if (itemIds.length === 0) return new Map<string, { unitCost: string; quantity: string }>();
+  const rows = await prisma.$queryRaw<Array<{ item_id: string; unit_cost: string; quantity: string }>>`
+    SELECT pol.item_id,
+           ROUND(SUM(grl.quantity * grl.unit_price) / SUM(grl.quantity), 4)::text AS unit_cost,
+           SUM(grl.quantity)::text AS quantity
+    FROM purchasing.goods_receipt_lines grl
+    JOIN purchasing.purchase_order_lines pol ON pol.id = grl.purchase_order_line_id
+    WHERE pol.item_id = ANY(${itemIds}::uuid[])
+    GROUP BY pol.item_id`;
+  return new Map(rows.map((r) => [r.item_id, { unitCost: r.unit_cost, quantity: r.quantity }]));
+}

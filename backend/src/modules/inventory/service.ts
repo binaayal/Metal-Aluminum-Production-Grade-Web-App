@@ -144,3 +144,18 @@ export async function recordManualMovement(data: {
     data.notes
   );
 }
+
+// ── Standard cost (used for costing when an item has no purchase history) ──
+
+/** Standard costs in santim per unit; items without one are left out. */
+export async function getStandardCosts(itemIds: string[]): Promise<Map<string, number>> {
+  if (itemIds.length === 0) return new Map();
+  const rows = await prisma.inventoryItem.findMany({ where: { id: { in: itemIds }, standardCost: { not: null } }, select: { id: true, standardCost: true } });
+  return new Map(rows.map((r) => [r.id, Number(r.standardCost)]));
+}
+
+export async function setStandardCost(itemId: string, standardCost: number | null) {
+  const item = await prisma.inventoryItem.findUnique({ where: { id: itemId }, select: { id: true } });
+  if (!item) throw new NotFoundError('InventoryItem', itemId);
+  await prisma.inventoryItem.update({ where: { id: itemId }, data: { standardCost: standardCost === null ? null : BigInt(standardCost) } });
+}

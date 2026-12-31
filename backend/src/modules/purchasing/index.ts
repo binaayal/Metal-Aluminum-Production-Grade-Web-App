@@ -10,5 +10,6 @@ export {
   receiveGoods,
   billFromOrder,
   committedByCategory,
+  averagePurchaseCosts,
 } from './service.js';
 export type { PurchaseOrderResponse, PurchaseOrderStatus, GoodsReceiptResponse } from './types.js';

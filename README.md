@@ -380,6 +380,16 @@ Supplier → purchase order → goods received → bill → payment.
 | **Goods received** | One note (GRN-0001…) per delivery, recorded by owner or staff. Each line adds stock in the same transaction, keeping its unit price. Partial deliveries; more than is outstanding is refused, even under concurrent submissions. |
 | **Bill and pay** | *Bill from order* creates an ordinary supplier bill linked to the order: amount defaults to received but not yet billed; all bills can't exceed the order's value. Payment is the usual bill payment, partial or full. Each order shows ordered, received, billed, paid and still to pay, and warns when billed exceeds received. |
 
+## Bill of materials and costing (Phase 2)
+
+Product recipe → job → actual use, with cost and margin.
+
+| Area | What it does |
+| --- | --- |
+| **Recipes** | Materials for one unit of a finished product, each with a scrap allowance. Saving makes a new version; versions never change. A job records the version current when it was created and is always compared against it. Owner edits; everyone reads. |
+| **Planned against actual** | Runs record good and rejected units (only good units go into stock). The run form fills materials from the recipe. Each job shows the plan for its target and for the good units made, actual use, the difference (flagged beyond 10%), and the scrap rate. |
+| **Cost and margin** | Material cost = weighted-average purchase price excl. VAT from goods received, else the item's standard cost, recorded on each run line when logged (later prices never rewrite it); otherwise *not costed*. Jobs show material cost and cost per good unit; orders show revenue excl. VAT minus material cost of their jobs; *Margin per order* report with CSV. Material cost only. Owner and finance only. |
+
 ## Order to cash (Phase 2)
 
 Quote → order → deposit → production → delivery → balance paid.
@@ -427,6 +437,11 @@ All API routes are prefixed with `/api`. The backend runs on port `4000` by defa
 | POST/PATCH | `/api/purchasing/orders[/:id]`, `POST …/:id/send`, `/cancel`, `/close` | Purchasing | Owner |
 | POST   | `/api/purchasing/orders/:id/receipts` | Purchasing | Owner, Staff |
 | POST   | `/api/purchasing/orders/:id/bills`    | Purchasing | Owner, Finance |
+| GET    | `/api/production/recipes`, `/recipes/product/:id` | Production | Session |
+| POST   | `/api/production/recipes`, `/recipes/product/:id/retire` | Production | Owner |
+| GET    | `/api/production/jobs/:id/costs`, `/api/production/costs/items/:id` | Production | Owner, Finance |
+| PUT    | `/api/production/costs/items/:id/standard` | Production | Owner |
+| GET    | `/api/reports/order-margins[?from&to&format=csv]`, `/order-margins/:orderId` | Reporting | Owner, Finance |
 | GET    | `/api/reports/summary`                | Reporting  | Session |
 | GET    | `/api/reports/production`             | Reporting  | Session |
 | GET    | `/api/reports/inventory`              | Reporting  | Session |

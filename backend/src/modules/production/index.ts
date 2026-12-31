@@ -10,6 +10,8 @@ export {
   getProductRecipes,
   saveRecipe,
   retireRecipe,
+  getJobCosts,
+  materialCostByOrder,
 } from './service.js';
 
 export type { JobResponse, ProductionRunResponse, MaterialConsumedResponse } from './types.js';

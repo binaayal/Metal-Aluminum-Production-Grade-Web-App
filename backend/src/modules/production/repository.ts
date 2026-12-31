@@ -300,7 +300,7 @@ export async function createProductionRun(
     loggedBy: string;
     quantityProduced: number;
     quantityRejected: number;
-    materialsConsumed: Array<{ itemId: string; quantity: number; plannedQuantity: number | null }>;
+    materialsConsumed: Array<{ itemId: string; quantity: number; plannedQuantity: number | null; unitCost: string | null; cost: number | null; costSource: string | null }>;
   }
 ): Promise<ProductionRunResponse> {
   // Create the production run
@@ -325,6 +325,10 @@ export async function createProductionRun(
         itemId: mat.itemId,
         quantityConsumed: mat.quantity,
         plannedQuantity: mat.plannedQuantity === null ? null : new Prisma.Decimal(mat.plannedQuantity.toFixed(4)),
+        // Cost as it stands now; later price changes never rewrite it
+        unitCost: mat.unitCost === null ? null : new Prisma.Decimal(mat.unitCost),
+        cost: mat.cost === null ? null : BigInt(mat.cost),
+        costSource: mat.costSource,
       },
       include: {
         item: { select: { name: true, unitOfMeasure: true } },

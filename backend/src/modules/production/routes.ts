@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requirePermission } from '../../lib/permissions.js';
 import { parsePagination } from '../../lib/pagination.js';
 import { NotFoundError } from '../../lib/errors.js';
+import { santimAmount } from '../../lib/money.js';
 import * as productionService from './service.js';
 
 const CreateJobBody = z.object({
@@ -49,6 +50,12 @@ const RecipeBody = z.object({
     .max(100),
 });
 const RetireBody = z.object({ replacesVersion: z.number().int().positive() });
+const StandardCostBody = z.object({ standardCost: santimAmount.or(z.literal(0)).nullable() }); // santim per unit; null clears it
+const uuidOf = (params: unknown, key: string, what: string) => {
+  const parsed = z.string().uuid().safeParse((params as Record<string, string>)[key]);
+  if (!parsed.success) throw new NotFoundError(what);
+  return parsed.data;
+};
 const productIdOf = (params: unknown) => {
   const parsed = z.string().uuid().safeParse((params as { finishedGoodId?: string }).finishedGoodId);
   if (!parsed.success) throw new NotFoundError('Recipe');
@@ -56,6 +63,23 @@ const productIdOf = (params: unknown) => {
 };
 
 export async function registerProductionRoutes(app: FastifyInstance): Promise<void> {
+  // ── Costs: owner and finance only ──
+  app.get<{ Params: { id: string } }>('/api/production/jobs/:id/costs', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return productionService.getJobCosts(uuidOf(request.params, 'id', 'Job'));
+  });
+
+  app.get('/api/production/costs/items/:itemId', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return productionService.getItemCost(uuidOf(request.params, 'itemId', 'Item'));
+  });
+
+  app.put('/api/production/costs/items/:itemId/standard', async (request) => {
+    requirePermission(request, 'manageOperations');
+    const { standardCost } = StandardCostBody.parse(request.body);
+    return productionService.setStandardCost(uuidOf(request.params, 'itemId', 'Item'), standardCost);
+  });
+
   // ── Recipes: everyone signed in reads; the owner changes them ──
   app.get('/api/production/recipes', async () => productionService.listCurrentRecipes());
 

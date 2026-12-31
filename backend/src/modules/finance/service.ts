@@ -4,6 +4,7 @@ import { can, type Role } from '../../lib/permissions.js';
 import { fromDb, fromDbDate, toDbDate } from '../../lib/money.js';
 import { addDays, businessDay, monthStart, nextMonthStart, weekStart, withDay } from '../../lib/dates.js';
 import { vatOf } from '../../lib/pricing.js';
+import { etb, toCsv } from '../../lib/csv.js';
 import { createHash } from 'node:crypto';
 import * as orders from '../orders/index.js'; // cross-module reads through the barrel
 import * as repo from './repository.js';
@@ -1213,18 +1214,6 @@ export function accountStatementCsv(s: Awaited<ReturnType<typeof accountStatemen
 
 // ── CSV export ──────────────────────────────────────────
 
-/** santim → "1234.56" (plain decimal, no grouping), by integer arithmetic. */
-const etb = (santim: number) => `${santim < 0 ? '-' : ''}${Math.floor(Math.abs(santim) / 100)}.${String(Math.abs(santim) % 100).padStart(2, '0')}`;
-
-function toCsv(rows: Array<Array<string | number | null | undefined>>): string {
-  const cell = (v: string | number | null | undefined) => {
-    const text = v === null || v === undefined ? '' : String(v);
-    // Quote when needed; prefix formula-looking text so spreadsheets don't execute it
-    const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
-    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-  };
-  return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
-}
 
 export function weeklyReportCsv(r: Awaited<ReturnType<typeof weeklyReport>>): string {
   const rows: Array<Array<string | number | null>> = [

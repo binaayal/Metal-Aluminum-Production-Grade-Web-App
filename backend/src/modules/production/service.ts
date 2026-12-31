@@ -3,6 +3,9 @@ import { NotFoundError, ConflictError, ValidationError } from '../../lib/errors.
 import * as repo from './repository.js';
 import { recordMovement, getItem } from '../inventory/index.js'; // Cross-module call through barrel
 import * as recipes from './recipes.js';
+import * as costing from './costs.js';
+import { getStandardCosts, setStandardCost as setItemStandardCost } from '../inventory/index.js';
+import { averagePurchaseCosts } from '../purchasing/index.js';
 import { Prisma } from '../../lib/prisma.js';
 import { scaledQuantity } from '../../lib/pricing.js';
 import type { JobResponse, ProductionRunResponse } from './types.js';
@@ -148,6 +151,11 @@ export async function logProductionRun(
   if (new Set(ids).size !== ids.length) {
     throw new ValidationError('List each material once per run.', { materialsConsumed: 'Duplicate material' });
   }
+  // Unit costs are read before the transaction: they come from other modules on their
+  // own connections, and holding a transaction connection while waiting for another
+  // one can exhaust the pool when many runs are logged at once
+  const costs = await costing.unitCosts(ids);
+
   // Execute everything inside a single transaction
   const result = await prisma.$transaction(async (tx) => {
     // Lock the job row so a concurrent status change can't interleave with this run
@@ -175,7 +183,16 @@ export async function logProductionRun(
       loggedBy,
       quantityProduced: data.quantityProduced,
       quantityRejected: data.quantityRejected ?? 0,
-      materialsConsumed: data.materialsConsumed.map((m) => ({ ...m, plannedQuantity: plannedFor(m.itemId) })),
+      materialsConsumed: data.materialsConsumed.map((m) => {
+        const c = costs.get(m.itemId);
+        return {
+          ...m,
+          plannedQuantity: plannedFor(m.itemId),
+          unitCost: c?.unitCost ?? null,
+          cost: c ? costing.lineCost(m.quantity, c.unitCost) : null, // not costed rather than guessed
+          costSource: c?.source ?? null,
+        };
+      }),
     });
 
     // 2. For each material consumed: call InventoryService.recordMovement
@@ -311,4 +328,49 @@ export async function retireRecipe(finishedGoodId: string, replacesVersion: numb
 /** The recipe version a new job for this product should follow, if any. */
 export async function currentRecipeId(finishedGoodId: string): Promise<string | null> {
   return (await recipes.findCurrentRecipeRow(prisma, finishedGoodId))?.id ?? null;
+}
+
+// ── Costing (owner and finance see costs; enforced in routes) ──
+
+/** A job's material cost, cost per good unit, and the share that went into rejected units. */
+export async function getJobCosts(jobId: string) {
+  const job = await getJob(jobId);
+  const c = await costing.jobCosts(jobId);
+  const rejected = job.rejectedQuantity ?? 0;
+  const made = job.producedQuantity + rejected;
+  return {
+    jobId,
+    ...c,
+    fullyCosted: c.uncostedLines === 0,
+    goodUnits: job.producedQuantity,
+    rejectedUnits: rejected,
+    costPerGoodUnit: job.producedQuantity > 0 ? Math.round(c.materialCost / job.producedQuantity) : null,
+    rejectedCost: made > 0 ? Math.round((c.materialCost * rejected) / made) : 0, // material that went into scrapped units
+  };
+}
+
+export const materialCostByOrder = (orderIds: string[]) => costing.materialCostByOrder(orderIds);
+
+/** What a material costs now, and where that comes from. */
+export async function getItemCost(itemId: string) {
+  await getItem(itemId);
+  const [costs, standard, bought] = await Promise.all([
+    costing.unitCosts([itemId]),
+    getStandardCosts([itemId]),
+    averagePurchaseCosts([itemId]),
+  ]);
+  const current = costs.get(itemId);
+  return {
+    itemId,
+    unitCost: current ? Number(current.unitCost) : null, // santim per unit
+    source: current?.source ?? null,
+    averagePurchaseCost: bought.has(itemId) ? Number(bought.get(itemId)!.unitCost) : null,
+    purchasedQuantity: bought.has(itemId) ? Number(bought.get(itemId)!.quantity) : 0,
+    standardCost: standard.get(itemId) ?? null,
+  };
+}
+
+export async function setStandardCost(itemId: string, standardCost: number | null) {
+  await setItemStandardCost(itemId, standardCost);
+  return getItemCost(itemId);
 }

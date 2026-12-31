@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle, Clock, Hammer, ListChecks, Plus, XCircle } from 'lucide-react';
 import { formatQty } from '../../api/purchasing';
+import { JobCostPanel } from '../costing/CostPanels';
 import * as productionApi from '../../api/production';
 import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
@@ -238,6 +239,8 @@ export const JobDetail: React.FC = () => {
           {job.materialPlan && <p className="form-hint" style={{ marginTop: '0.75rem' }}>Highlighted: more than 10% off the recipe, or used but not in it. Rejected units count as over-use.</p>}
         </div>
       )}
+
+      <JobCostPanel jobId={job.id} />
 
       {/* Production Run Log History */}
       <div className="glass-panel" style={{ padding: '1.5rem' }}>

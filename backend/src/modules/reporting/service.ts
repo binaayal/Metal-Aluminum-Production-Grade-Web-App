@@ -1,6 +1,10 @@
 import prisma from '../../lib/prisma.js';
 import { Prisma } from '@prisma/client';
 import { getItemsBelowThreshold } from '../inventory/index.js'; // Cross-module call through barrel
+import * as orders from '../orders/index.js';
+import * as production from '../production/index.js';
+import { etb, toCsv } from '../../lib/csv.js';
+import { businessDay, monthStart } from '../../lib/dates.js';
 
 /**
  * Reporting module — read-only aggregator.
@@ -280,4 +284,90 @@ export async function getSummary(): Promise<{
     })),
     lowStockCount: lowStock.length,
   };
+}
+
+// ── Margin per order (owner, finance) ───────────────────
+
+type OrderLike = Awaited<ReturnType<typeof orders.getOrder>>;
+
+/**
+ * Revenue excluding VAT: the priced lines' subtotal. A Phase 1 single price has no VAT
+ * breakdown, so it is used as it is and labelled. Unpriced orders have no revenue yet.
+ */
+function revenueOf(o: OrderLike): { revenue: number | null; revenueSource: 'lines' | 'legacy' | 'none' } {
+  if (o.pricing.source === 'lines') return { revenue: o.pricing.subtotal, revenueSource: 'lines' };
+  if (o.pricing.source === 'legacy') return { revenue: o.pricing.total, revenueSource: 'legacy' };
+  return { revenue: null, revenueSource: 'none' };
+}
+
+function marginRow(o: OrderLike, cost: { materialCost: number; uncostedLines: number; jobs: number } | undefined) {
+  const { revenue, revenueSource } = revenueOf(o);
+  const materialCost = cost?.materialCost ?? 0;
+  const margin = revenue === null ? null : revenue - materialCost;
+  return {
+    orderId: o.id,
+    customerName: o.customerName,
+    status: o.status,
+    orderDate: o.createdAt.slice(0, 10),
+    revenue,
+    revenueSource,
+    materialCost,
+    margin,
+    marginPercent: margin === null || !revenue ? null : Math.round((margin / revenue) * 1000) / 10,
+    jobs: cost?.jobs ?? 0,
+    fullyCosted: (cost?.uncostedLines ?? 0) === 0,
+    uncostedLines: cost?.uncostedLines ?? 0,
+  };
+}
+
+/** Orders placed in [from, to] (Addis Ababa days), excluding cancelled ones. Material cost only. */
+export async function getOrderMargins(params: { from?: string; to?: string }) {
+  const to = params.to ?? businessDay();
+  const from = params.from ?? monthStart(to);
+  const all: OrderLike[] = [];
+  for (let offset = 0; offset < 5000; offset += 200) {
+    const page = await orders.listOrders({ from: `${from}T00:00:00+03:00`, to: `${to}T23:59:59.999+03:00`, limit: 200, offset });
+    all.push(...page.items);
+    if (page.items.length < 200) break;
+  }
+  const active = all.filter((o) => o.status !== 'Cancelled');
+  const costs = await production.materialCostByOrder(active.map((o) => o.id));
+  const rows = active.map((o) => marginRow(o, costs.get(o.id))).sort((a, b) => a.orderDate.localeCompare(b.orderDate));
+  const priced = rows.filter((r) => r.revenue !== null);
+  const revenue = priced.reduce((s, r) => s + r.revenue!, 0);
+  const materialCost = priced.reduce((s, r) => s + r.materialCost, 0);
+  return {
+    from,
+    to,
+    basis: 'material cost only' as const,
+    rows,
+    totals: { revenue, materialCost, margin: revenue - materialCost, marginPercent: revenue ? Math.round(((revenue - materialCost) / revenue) * 1000) / 10 : null },
+    unpricedOrders: rows.length - priced.length,
+  };
+}
+
+export async function getOrderMargin(orderId: string) {
+  const order = await orders.getOrder(orderId);
+  const costs = await production.materialCostByOrder([orderId]);
+  return marginRow(order, costs.get(orderId));
+}
+
+export function orderMarginsCsv(r: Awaited<ReturnType<typeof getOrderMargins>>): string {
+  return toCsv([
+    [`Margin per order ${r.from} to ${r.to} (MATERIAL COST ONLY; revenue excludes VAT)`],
+    ['Order date', 'Customer', 'Status', 'Revenue', 'Material cost', 'Margin', 'Margin %', 'Jobs', 'Notes'],
+    ...r.rows.map((x) => [
+      x.orderDate,
+      x.customerName,
+      x.status,
+      x.revenue === null ? '' : etb(x.revenue),
+      etb(x.materialCost),
+      x.margin === null ? '' : etb(x.margin),
+      x.marginPercent ?? '',
+      x.jobs,
+      [x.revenueSource === 'legacy' && 'single price, VAT not broken out', x.revenueSource === 'none' && 'not priced', !x.fullyCosted && `${x.uncostedLines} material lines not costed`].filter(Boolean).join('; '),
+    ]),
+    [],
+    ['Total (priced orders)', '', '', etb(r.totals.revenue), etb(r.totals.materialCost), etb(r.totals.margin), r.totals.marginPercent ?? ''],
+  ]);
 }

@@ -7,6 +7,7 @@ import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
 import { ToastMessage } from '../../components/common/Toast';
 import { MovementFormModal } from './MovementFormModal';
+import { ItemCostPanel } from '../costing/CostPanels';
 
 export const ItemDetail: React.FC = () => {
   const { itemId } = useParams<{ itemId: string }>();
@@ -109,6 +110,8 @@ export const ItemDetail: React.FC = () => {
           </div>
         )}
       </div>
+
+      <ItemCostPanel itemId={item.id} unitOfMeasure={item.unitOfMeasure} setToast={setToast} />
 
       {/* Movement Audit Trail Table */}
       <div className="glass-panel" style={{ padding: '1.5rem' }}>

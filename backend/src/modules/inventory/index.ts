@@ -9,6 +9,8 @@ export {
   createItem,
   getMovements,
   recordManualMovement,
+  getStandardCosts,
+  setStandardCost,
 } from './service.js';
 
 export type { InventoryItemResponse, StockMovementResponse } from './types.js';
