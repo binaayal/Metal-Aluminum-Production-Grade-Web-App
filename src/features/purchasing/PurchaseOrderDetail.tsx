@@ -12,6 +12,7 @@ import * as purchasingApi from '../../api/purchasing';
 import { formatQty, PO_STATUS_BADGE, PO_STATUS_LABEL } from '../../api/purchasing';
 import { PurchaseOrderFormModal } from './PurchaseOrderFormModal';
 import { ReceiveGoodsModal } from './ReceiveGoodsModal';
+import { OrderBillsPanel } from './OrderBillsPanel';
 
 const ReasonModal: React.FC<{ title: string; hint: string; action: string; onClose: () => void; onSubmit: (reason: string) => Promise<void> }> = ({ title, hint, action, onClose, onSubmit }) => {
   const [reason, setReason] = useState('');
@@ -170,6 +171,8 @@ export const PurchaseOrderDetail: React.FC = () => {
         {po.notes && <div style={{ marginTop: '1.5rem', fontSize: '0.875rem', whiteSpace: 'pre-wrap' }}>{po.notes}</div>}
         <div style={{ marginTop: '1rem', fontSize: '0.875rem' }}>Please quote {po.ref} on your delivery note and invoice.</div>
       </div>
+
+      <OrderBillsPanel order={po} setToast={setToast} />
 
       {po.receipts.length > 0 && (
         <div className="glass-panel no-print" style={{ padding: '1.5rem' }}>

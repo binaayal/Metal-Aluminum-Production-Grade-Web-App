@@ -292,6 +292,7 @@ The application uses **PostgreSQL with four schemas** to enforce module boundari
 | `production` | `jobs`, `production_runs`, `production_run_materials`, `JobStatus` enum |
 | `inventory`  | `inventory_items`, `stock_movements`, `ItemType`/`MovementType` enums |
 | `orders`     | `customers`, `orders`, `order_line_items`, `quotes`, `quote_line_items`, `deliveries`, `OrderStatus` enum |
+| `purchasing` | `purchase_orders`, `purchase_order_lines`, `goods_receipts`, `goods_receipt_lines`, `PurchaseOrderStatus` enum |
 
 Key design choices:
 
@@ -369,6 +370,16 @@ Full interface contracts are documented in [`module-interfaces.md`](module-inter
 | **Approval queue** | To approve (oldest first, days waiting, budget impact, filters by person, category and over budget), To pay back (grouped by person) and Rejected (with reasons). Staff filter My Expenses by status. The weekly report lists claims awaiting payment. |
 | **Account statements** | Per account and period: opening balance, every posted movement with a running balance, and closing balance, checked against the independently computed balance. On screen, CSV and print. |
 
+## Procure to pay (Phase 2)
+
+Supplier → purchase order → goods received → bill → payment.
+
+| Step | What happens |
+| --- | --- |
+| **Purchase order** | PO-0001…: supplier, category (what its bills and budget count against), expected date, VAT (15% default), lines with 4-decimal quantities and prices excluding VAT. Draft (editable) → sent. Cancel while nothing has arrived; close short once something has. Sent orders not yet billed count as *committed* in the budget. Print view for the supplier. |
+| **Goods received** | One note (GRN-0001…) per delivery, recorded by owner or staff. Each line adds stock in the same transaction, keeping its unit price. Partial deliveries; more than is outstanding is refused, even under concurrent submissions. |
+| **Bill and pay** | *Bill from order* creates an ordinary supplier bill linked to the order: amount defaults to received but not yet billed; all bills can't exceed the order's value. Payment is the usual bill payment, partial or full. Each order shows ordered, received, billed, paid and still to pay, and warns when billed exceeds received. |
+
 ## Order to cash (Phase 2)
 
 Quote → order → deposit → production → delivery → balance paid.
@@ -412,6 +423,10 @@ All API routes are prefixed with `/api`. The backend runs on port `4000` by defa
 | POST   | `/api/orders/:id/delivery`            | Orders     | Owner   |
 | GET    | `/api/orders/quotes[/:id]`            | Orders     | Session |
 | POST/PATCH | `/api/orders/quotes[/:id]`, `POST /api/orders/quotes/:id/send`, `/reject`, `/accept` | Orders | Owner |
+| GET    | `/api/purchasing/orders[/:id]`        | Purchasing | Session |
+| POST/PATCH | `/api/purchasing/orders[/:id]`, `POST …/:id/send`, `/cancel`, `/close` | Purchasing | Owner |
+| POST   | `/api/purchasing/orders/:id/receipts` | Purchasing | Owner, Staff |
+| POST   | `/api/purchasing/orders/:id/bills`    | Purchasing | Owner, Finance |
 | GET    | `/api/reports/summary`                | Reporting  | Session |
 | GET    | `/api/reports/production`             | Reporting  | Session |
 | GET    | `/api/reports/inventory`              | Reporting  | Session |

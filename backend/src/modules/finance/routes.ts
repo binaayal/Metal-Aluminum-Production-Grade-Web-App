@@ -143,6 +143,7 @@ const RecurringBody = z.object({
 const BillsQuery = z.object({
   status: z.enum(['open', 'overdue', 'paid', 'voided', 'unpaid']).optional(),
   supplierId: z.string().uuid().optional(),
+  purchaseOrderId: z.string().uuid().optional(),
 });
 
 const RejectBody = z.object({ reason: z.string().trim().min(3, 'Explain why it is rejected').max(1000) });

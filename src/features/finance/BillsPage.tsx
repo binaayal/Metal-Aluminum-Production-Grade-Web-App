@@ -143,7 +143,7 @@ const BillModal: React.FC<{ prefill?: Prefill; onClose: () => void; onDone: () =
   );
 };
 
-const PayBillModal: React.FC<{ bill: SupplierBill; onClose: () => void; onDone: () => void }> = ({ bill, onClose, onDone }) => {
+export const PayBillModal: React.FC<{ bill: SupplierBill; onClose: () => void; onDone: () => void }> = ({ bill, onClose, onDone }) => {
   const { user } = useAuth();
   const { data: accounts = [] } = useQuery({ queryKey: ['finance', 'account-options'], queryFn: financeApi.getAccountOptions });
   const [amountText, setAmountText] = useState(formatSantim(bill.remaining));

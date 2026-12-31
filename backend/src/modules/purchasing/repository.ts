@@ -210,3 +210,11 @@ export const createReceiptLine = (
   tx: TxClient,
   data: { goodsReceiptId: string; purchaseOrderLineId: string; quantity: number; unitPrice: bigint; stockMovementId: string }
 ) => tx.goodsReceiptLine.create({ data: { ...data, quantity: new Prisma.Decimal(data.quantity.toFixed(4)) } });
+
+/**
+ * Serialize billing of one order. NO KEY UPDATE (not UPDATE): the new bill's foreign key
+ * to this order takes a KEY SHARE lock, which this must not block.
+ */
+export async function lockOrderForBilling(tx: TxClient, id: string) {
+  await tx.$queryRaw`SELECT id FROM purchasing.purchase_orders WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
+}

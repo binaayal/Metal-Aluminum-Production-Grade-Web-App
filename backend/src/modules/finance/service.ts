@@ -673,6 +673,9 @@ const toSupplier = (s: { id: string; name: string; contactInfo: string | null; a
   active: s.active,
 });
 
+/** For other modules: has a bill already been submitted with this key? (a replay, not a new bill) */
+export const billKeyUsed = async (idempotencyKey: string) => !!(await repo.findBillByKey(idempotencyKey));
+
 /** For other modules (Purchasing): billed and paid per purchase order (voided bills excluded). */
 export const billTotalsByPurchaseOrder = (orderIds: string[]) => repo.billTotalsByPurchaseOrder(orderIds);
 
@@ -711,9 +714,12 @@ export async function updateSupplier(id: string, data: { active?: boolean; conta
 
 export type BillResponse = ReturnType<typeof repo.toBillResponse>;
 
-export async function listBills(params: { status?: 'open' | 'overdue' | 'paid' | 'voided' | 'unpaid'; supplierId?: string }) {
+export async function listBills(params: { status?: 'open' | 'overdue' | 'paid' | 'voided' | 'unpaid'; supplierId?: string; purchaseOrderId?: string }) {
   const today = businessDay();
-  const bills = await repo.findBills(params.supplierId ? { supplierId: params.supplierId } : {}, today);
+  const bills = await repo.findBills(
+    { ...(params.supplierId && { supplierId: params.supplierId }), ...(params.purchaseOrderId && { purchaseOrderId: params.purchaseOrderId }) },
+    today
+  );
   if (!params.status) return bills;
   if (params.status === 'unpaid') return bills.filter((b) => b.status === 'open' || b.status === 'overdue');
   return bills.filter((b) => b.status === params.status);
@@ -731,6 +737,7 @@ export async function createBill(
     description?: string;
     recurringBillId?: string;
     periodMonth?: string; // YYYY-MM, for recurring bills
+    purchaseOrderId?: string; // set by Purchasing, which checks the order and the amount
     idempotencyKey: string;
   },
   actor: Actor
@@ -766,6 +773,7 @@ export async function createBill(
         reference: data.reference?.trim() || null,
         description: data.description?.trim() || null,
         recurringBillId: data.recurringBillId ?? null,
+        purchaseOrderId: data.purchaseOrderId ?? null,
         periodMonth: data.periodMonth ? toDbDate(`${data.periodMonth}-01`) : null,
         idempotencyKey: data.idempotencyKey,
         createdBy: actor.id,

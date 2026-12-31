@@ -206,6 +206,60 @@ export async function receiveGoods(
   }
 }
 
+// ── Bill from an order ──────────────────────────────────
+
+/** What an order can be billed for in total: the order, or for a closed-short order what arrived. */
+const billableTotal = (o: PurchaseOrderResponse) => (o.status === 'closed' ? o.receivedValue.total : o.ordered.total);
+
+/**
+ * Create the supplier's bill for an order (owner, finance). The amount defaults to what
+ * has arrived but isn't billed yet; all bills together can't exceed the order's value.
+ * The bill itself, its due date and payments are ordinary Finance bills.
+ */
+export async function billFromOrder(
+  orderId: string,
+  data: { amount?: number; billDate?: string; dueDate: string; reference?: string; idempotencyKey: string },
+  actor: { id: string; role: Parameters<typeof finance.createBill>[1]['role'] }
+) {
+  // A repeated submission is answered by Finance's own replay, before any checks
+  if (await finance.billKeyUsed(data.idempotencyKey)) {
+    const order = await getPurchaseOrder(orderId);
+    return finance.createBill({ supplierId: order.supplierId, categoryId: order.categoryId, subcategoryId: order.subcategoryId, amount: data.amount ?? 1, billDate: data.billDate ?? businessDay(), dueDate: data.dueDate, idempotencyKey: data.idempotencyKey }, actor);
+  }
+  return prisma.$transaction(
+    async (tx) => {
+      await repo.lockOrderForBilling(tx, orderId);
+      const order = await getPurchaseOrder(orderId, tx);
+      if (order.status === 'draft' || order.status === 'cancelled') {
+        throw new ConflictError(`A ${order.status} order can't be billed.`);
+      }
+      const left = billableTotal(order) - order.billed;
+      const amount = data.amount ?? Math.max(0, order.receivedValue.total - order.billed);
+      if (amount <= 0) throw new ValidationError('Nothing received on this order is waiting to be billed. Enter the amount on the invoice.', { amount: 'Required' });
+      if (amount > left) {
+        throw new ValidationError(`Only ETB ${(Math.max(left, 0) / 100).toFixed(2)} of this order is left to bill.`, { amount: 'More than the order' });
+      }
+      // Finance writes the bill (its own transaction); this lock keeps other bills for the order waiting
+      return finance.createBill(
+        {
+          supplierId: order.supplierId,
+          categoryId: order.categoryId,
+          subcategoryId: order.subcategoryId,
+          amount,
+          billDate: data.billDate ?? businessDay(),
+          dueDate: data.dueDate,
+          reference: data.reference,
+          description: `Goods on ${order.ref}`,
+          purchaseOrderId: order.id,
+          idempotencyKey: data.idempotencyKey,
+        },
+        actor
+      );
+    },
+    { timeout: 15_000 }
+  );
+}
+
 /**
  * Budget commitment from purchase orders (used by Finance): what's expected on each
  * order dated in the month (incl. VAT) minus what has been billed, which Finance counts

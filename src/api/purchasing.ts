@@ -118,3 +118,6 @@ export const receiveGoods = (
   orderId: string,
   input: { receivedOn?: string; deliveredBy?: string; deliveryNote?: string; notes?: string; lines: Array<{ purchaseOrderLineId: string; quantity: number }>; idempotencyKey: string }
 ) => apiPost<PurchaseOrder>(`/api/purchasing/orders/${orderId}/receipts`, input);
+
+export const billFromOrder = (orderId: string, input: { amount?: number; billDate?: string; dueDate: string; reference?: string; idempotencyKey: string }) =>
+  apiPost<import('./finance').SupplierBill>(`/api/purchasing/orders/${orderId}/bills`, input);

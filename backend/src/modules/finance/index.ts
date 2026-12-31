@@ -18,6 +18,8 @@ export {
   payClaims,
   activeSupplier,
   billTotalsByPurchaseOrder,
+  billKeyUsed,
+  createBill,
   checkExpenseClassification,
   orderPayments,
 } from './service.js';

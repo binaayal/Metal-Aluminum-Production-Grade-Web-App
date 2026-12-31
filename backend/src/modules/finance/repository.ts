@@ -429,6 +429,7 @@ export function toBillResponse(b: BillRow, paid: number, today: string) {
     reference: b.reference,
     description: b.description,
     recurringBillId: b.recurringBillId,
+    purchaseOrderId: b.purchaseOrderId,
     periodMonth: b.periodMonth ? fromDbDate(b.periodMonth).slice(0, 7) : null,
     status: status as 'open' | 'paid' | 'overdue' | 'voided',
     voidedAt: b.voidedAt?.toISOString() ?? null,

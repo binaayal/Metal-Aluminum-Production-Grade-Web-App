@@ -1,6 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requirePermission } from '../../lib/permissions.js';
+import { requirePermission, type Role } from '../../lib/permissions.js';
 import { NotFoundError } from '../../lib/errors.js';
 import { businessDate, santimAmount } from '../../lib/money.js';
 import { parsePagination } from '../../lib/pagination.js';
@@ -45,6 +45,14 @@ const ReceiveBody = z.object({
   idempotencyKey: z.string().min(8).max(64),
 });
 
+const BillBody = z.object({
+  amount: santimAmount.optional(), // default: received but not yet billed, incl. VAT
+  billDate: businessDate.optional(), // default today
+  dueDate: businessDate,
+  reference: z.string().max(120).optional(), // the supplier's invoice number
+  idempotencyKey: z.string().min(8).max(64),
+});
+
 const ListQuery = z.object({
   status: z.enum(['draft', 'sent', 'partially_received', 'received', 'closed', 'cancelled', 'open']).optional(),
   supplierId: z.string().uuid().optional(),
@@ -80,6 +88,16 @@ export async function registerPurchasingRoutes(app: FastifyInstance): Promise<vo
     requirePermission(request, 'logProduction');
     const result = await purchasing.receiveGoods(idOf(request.params), ReceiveBody.parse(request.body), { id: request.session.userId! });
     return reply.code(result.replayed ? 200 : 201).send(result.order);
+  });
+
+  // Bill from the order: owner, finance (the bill is an ordinary Finance bill)
+  app.post('/api/purchasing/orders/:id/bills', async (request, reply) => {
+    requirePermission(request, 'addMoney');
+    const { record, replayed } = await purchasing.billFromOrder(idOf(request.params), BillBody.parse(request.body), {
+      id: request.session.userId!,
+      role: request.session.userRole as Role,
+    });
+    return reply.code(replayed ? 200 : 201).send(record);
   });
 
   app.post('/api/purchasing/orders/:id/send', async (request) => {

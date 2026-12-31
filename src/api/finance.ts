@@ -265,6 +265,7 @@ export interface SupplierBill {
   reference: string | null;
   description: string | null;
   recurringBillId: string | null;
+  purchaseOrderId: string | null;
   periodMonth: string | null;
   status: BillStatus;
   voidReason: string | null;
@@ -298,8 +299,8 @@ export const getSuppliers = (all = false) => apiGet<Supplier[]>('/api/finance/su
 export const createSupplier = (input: { name: string; contactInfo?: string }) => apiPost<Supplier>('/api/finance/suppliers', input);
 export const updateSupplier = (id: string, input: { active?: boolean }) => apiPatch<Supplier>(`/api/finance/suppliers/${id}`, input);
 
-export const getBills = (params: { status?: BillStatus | 'unpaid'; supplierId?: string } = {}) =>
-  apiGet<SupplierBill[]>('/api/finance/bills', { status: params.status, supplierId: params.supplierId });
+export const getBills = (params: { status?: BillStatus | 'unpaid'; supplierId?: string; purchaseOrderId?: string } = {}) =>
+  apiGet<SupplierBill[]>('/api/finance/bills', { status: params.status, supplierId: params.supplierId, purchaseOrderId: params.purchaseOrderId });
 export const getDueBills = () => apiGet<{ today: string; overdue: DueItem[]; dueSoon: DueItem[] }>('/api/finance/bills/due');
 export const createBill = (input: {
   supplierId: string;
