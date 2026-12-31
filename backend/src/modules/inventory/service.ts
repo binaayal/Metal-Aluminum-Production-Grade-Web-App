@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationError } from '../../lib/errors.js';
 import * as repo from './repository.js';
+import * as reservations from './reservations.js';
 import prisma from '../../lib/prisma.js';
 import type { Prisma } from '../../lib/prisma.js';
 import type { InventoryItemResponse, StockMovementResponse } from './types.js';
@@ -22,12 +23,13 @@ export async function recordMovement(
   referenceId: string | undefined,
   recordedBy: string,
   notes?: string,
-  tx?: TxClient
+  tx?: TxClient,
+  ownReservation?: reservations.ReservationTarget // a stock-out may use what is reserved for this order line or job
 ): Promise<StockMovementResponse> {
   // The stock check and insert must share a transaction to be race-free
   if (!tx) {
     return prisma.$transaction((t) =>
-      recordMovement(itemId, movementType, quantity, referenceType, referenceId, recordedBy, notes, t)
+      recordMovement(itemId, movementType, quantity, referenceType, referenceId, recordedBy, notes, t, ownReservation)
     );
   }
 
@@ -37,18 +39,11 @@ export async function recordMovement(
     throw new NotFoundError('InventoryItem', itemId);
   }
 
-  // Stock is SUM(movements) and must never drop below zero
-  if (quantity < 0) {
-    const stock = await repo.computeCurrentStock(itemId, tx);
-    if (stock + quantity < 0) {
-      throw new ValidationError(
-        `Insufficient stock for ${item.name}: ${stock} ${item.unitOfMeasure} available, ${Math.abs(quantity)} requested.`,
-        { quantity: `Only ${stock} ${item.unitOfMeasure} available` }
-      );
-    }
-  }
+  // Stock is SUM(movements) and must never drop below zero, and a stock-out can't take
+  // what is reserved for another order or job (only its own reservation and free stock)
+  const out = quantity < 0 ? await reservations.checkStockOut(tx, item, quantity, ownReservation) : null;
 
-  return repo.createMovement(
+  const movement = await repo.createMovement(
     {
       itemId,
       movementType,
@@ -60,6 +55,8 @@ export async function recordMovement(
     },
     tx
   );
+  if (out?.reservation) await reservations.consume(tx, out.reservation, out.use);
+  return movement;
 }
 
 /**
@@ -158,4 +155,20 @@ export async function setStandardCost(itemId: string, standardCost: number | nul
   const item = await prisma.inventoryItem.findUnique({ where: { id: itemId }, select: { id: true } });
   if (!item) throw new NotFoundError('InventoryItem', itemId);
   await prisma.inventoryItem.update({ where: { id: itemId }, data: { standardCost: standardCost === null ? null : BigInt(standardCost) } });
+}
+
+// ── Reservations (used by Orders and Production through the barrel) ──
+
+export const stockAvailability = (itemIds: string[]) => reservations.availability(itemIds);
+export const reserveStock = reservations.reserve;
+export const releaseReservations = reservations.release;
+export const listItemReservations = async (itemId: string) => {
+  await getItem(itemId);
+  return reservations.listForItem(itemId);
+};
+
+/** Owner lets go of one reservation by hand, with a reason. */
+export async function releaseReservation(id: string, reason: string, actorId: string) {
+  const released = await prisma.$transaction((tx) => reservations.release(tx, { id }, actorId, reason));
+  if (released === 0) throw new NotFoundError('Active reservation', id);
 }

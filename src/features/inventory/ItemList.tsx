@@ -143,6 +143,9 @@ export const ItemList: React.FC = () => {
                       </td>
                       <td style={{ fontWeight: 700, fontSize: '1rem', color: isLow ? '#f87171' : 'var(--text-main)' }}>
                         {item.currentStock} {item.unitOfMeasure}
+                        {(item.reservedStock ?? 0) > 0 && (
+                          <div className="form-hint" style={{ fontWeight: 400 }}>{item.reservedStock} reserved · {item.availableStock} available</div>
+                        )}
                       </td>
                       <td>
                         {item.lowStockThreshold} {item.unitOfMeasure}

@@ -58,6 +58,8 @@ model User {
   purchaseOrdersClosed  PurchaseOrder[]    @relation("PurchaseOrderClosedBy")
   goodsReceived         GoodsReceipt[]
   recipesCreated        Recipe[]
+  reservationsCreated   StockReservation[] @relation("ReservationCreatedBy")
+  reservationsClosed    StockReservation[] @relation("ReservationClosedBy")
 
   @@map("users")
   @@schema("public")
@@ -106,12 +108,13 @@ model Job {
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   // Relations
-  order          Order?           @relation(fields: [orderId], references: [id])
-  finishedGood   InventoryItem?   @relation("JobFinishedGood", fields: [finishedGoodId], references: [id])
-  recipe         Recipe?          @relation(fields: [recipeId], references: [id])
-  creator        User             @relation("JobCreatedBy", fields: [createdBy], references: [id])
+  order          Order?             @relation(fields: [orderId], references: [id])
+  finishedGood   InventoryItem?     @relation("JobFinishedGood", fields: [finishedGoodId], references: [id])
+  recipe         Recipe?            @relation(fields: [recipeId], references: [id])
+  creator        User               @relation("JobCreatedBy", fields: [createdBy], references: [id])
   productionRuns ProductionRun[]
   statusEvents   JobStatusEvent[]
+  reservations   StockReservation[]
 
   @@index([status])
   @@index([orderId])
@@ -256,6 +259,7 @@ model InventoryItem {
   quoteLineItems         QuoteLineItem[]
   purchaseOrderLines     PurchaseOrderLine[]
   recipes                Recipe[]                @relation("RecipeProduct")
+  reservations           StockReservation[]
   recipeLines            RecipeLine[]
 
   @@map("inventory_items")
@@ -282,6 +286,49 @@ model StockMovement {
   @@index([recordedAt])
   @@index([movementType])
   @@map("stock_movements")
+  @@schema("inventory")
+}
+
+enum ReservationStatus {
+  active // holds stock
+  consumed // used up by shipments or production
+  released // let go (order cancelled, job finished, or by hand)
+
+  @@schema("inventory")
+}
+
+/**
+ * Stock held for an order line (finished goods) or a job (materials). Available stock is
+ * on hand minus active reservations; reserving happens under the item's row lock, so two
+ * orders can't hold the same stock. `quantity` is what is still held.
+ */
+model StockReservation {
+  id               String            @id @default(uuid()) @db.Uuid
+  itemId           String            @map("item_id") @db.Uuid
+  quantity         Decimal           @db.Decimal(12, 4) // still held
+  reservedQuantity Decimal           @map("reserved_quantity") @db.Decimal(12, 4) // total ever reserved on this row
+  status           ReservationStatus @default(active)
+  orderId          String?           @map("order_id") @db.Uuid
+  orderLineItemId  String?           @map("order_line_item_id") @db.Uuid
+  jobId            String?           @map("job_id") @db.Uuid
+  createdBy        String            @map("created_by") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  closedAt         DateTime?         @map("closed_at") @db.Timestamptz
+  closedBy         String?           @map("closed_by") @db.Uuid
+  closeReason      String?           @map("close_reason") @db.Text
+
+  item          InventoryItem  @relation(fields: [itemId], references: [id])
+  order         Order?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderLineItem OrderLineItem? @relation(fields: [orderLineItemId], references: [id], onDelete: Restrict)
+  job           Job?           @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  creator       User           @relation("ReservationCreatedBy", fields: [createdBy], references: [id])
+  closer        User?          @relation("ReservationClosedBy", fields: [closedBy], references: [id])
+
+  @@index([itemId, status])
+  @@index([orderId])
+  @@index([jobId])
+  @@map("stock_reservations")
   @@schema("inventory")
 }
 
@@ -343,6 +390,8 @@ model Order {
   quote        Quote?             @relation(fields: [quoteId], references: [id])
   delivery     Delivery?
 
+  reservations StockReservation[]
+
   @@index([customerId])
   @@index([status])
   @@index([createdAt])
@@ -362,6 +411,8 @@ model OrderLineItem {
   // Relations
   order        Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
   finishedGood InventoryItem @relation(fields: [finishedGoodId], references: [id])
+
+  reservations StockReservation[]
 
   @@map("order_line_items")
   @@schema("orders")

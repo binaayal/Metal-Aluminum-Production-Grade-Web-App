@@ -7,7 +7,8 @@ type TxClient = Prisma.TransactionClient;
 
 function toItemResponse(
   item: { id: string; name: string; itemType: ItemType; unitOfMeasure: string; lowStockThreshold: Prisma.Decimal; createdAt: Date; updatedAt: Date },
-  currentStock: number
+  currentStock: number,
+  reservedStock = 0
 ): InventoryItemResponse {
   return {
     id: item.id,
@@ -16,6 +17,8 @@ function toItemResponse(
     unitOfMeasure: item.unitOfMeasure,
     lowStockThreshold: Number(item.lowStockThreshold),
     currentStock,
+    reservedStock,
+    availableStock: Math.round((currentStock - reservedStock) * 10000) / 10000,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
@@ -53,6 +56,13 @@ async function computeStockByItem(itemIds: string[]): Promise<Map<string, number
     _sum: { quantity: true },
   });
   return new Map(rows.map((row) => [row.itemId, Number(row._sum.quantity || 0)]));
+}
+
+/** Active reservations per item (for display; the exact check lives in reservations.ts). */
+async function reservedTotals(itemIds: string[]): Promise<Map<string, number>> {
+  if (itemIds.length === 0) return new Map();
+  const rows = await prisma.stockReservation.groupBy({ by: ['itemId'], where: { itemId: { in: itemIds }, status: 'active' }, _sum: { quantity: true } });
+  return new Map(rows.map((r) => [r.itemId, Number(r._sum.quantity ?? 0)]));
 }
 
 /**
@@ -107,9 +117,10 @@ export async function findAllItems(params: {
     prisma.inventoryItem.count({ where }),
   ]);
 
-  const stock = await computeStockByItem(items.map((item) => item.id));
+  const ids = items.map((item) => item.id);
+  const [stock, reserved] = await Promise.all([computeStockByItem(ids), reservedTotals(ids)]);
   return {
-    items: items.map((item) => toItemResponse(item, stock.get(item.id) || 0)),
+    items: items.map((item) => toItemResponse(item, stock.get(item.id) || 0, reserved.get(item.id) || 0)),
     total,
   };
 }
@@ -118,8 +129,8 @@ export async function findItemById(id: string): Promise<InventoryItemResponse | 
   const item = await prisma.inventoryItem.findUnique({ where: { id } });
   if (!item) return null;
 
-  const stock = await computeCurrentStock(id);
-  return toItemResponse(item, stock);
+  const [stock, reserved] = await Promise.all([computeCurrentStock(id), reservedTotals([id])]);
+  return toItemResponse(item, stock, reserved.get(id) || 0);
 }
 
 export async function createItem(data: {

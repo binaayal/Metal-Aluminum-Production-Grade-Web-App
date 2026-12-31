@@ -11,6 +11,12 @@ export {
   recordManualMovement,
   getStandardCosts,
   setStandardCost,
+  stockAvailability,
+  reserveStock,
+  releaseReservations,
+  listItemReservations,
+  releaseReservation,
 } from './service.js';
 
 export type { InventoryItemResponse, StockMovementResponse } from './types.js';
+export type { ReservationTarget } from './reservations.js';

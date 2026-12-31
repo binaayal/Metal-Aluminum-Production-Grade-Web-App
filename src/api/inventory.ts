@@ -46,3 +46,29 @@ export async function getItemMovements(
 export async function recordMovement(input: RecordMovementInput): Promise<StockMovement> {
   return apiPost<StockMovement>('/api/inventory/movements', input);
 }
+
+export interface StockReservation {
+  id: string;
+  itemId: string;
+  quantity: number; // still held
+  reservedQuantity: number;
+  status: 'active' | 'consumed' | 'released';
+  orderId: string | null;
+  orderLineItemId: string | null;
+  customerName: string | null;
+  jobId: string | null;
+  jobDescription: string | null;
+  createdByName: string;
+  createdAt: string;
+  closedAt: string | null;
+  closedByName: string | null;
+  closeReason: string | null;
+}
+
+export async function getItemReservations(itemId: string): Promise<StockReservation[]> {
+  return apiGet<StockReservation[]>(`/api/inventory/items/${itemId}/reservations`);
+}
+
+export async function releaseReservation(id: string, reason: string): Promise<void> {
+  await apiPost<void>(`/api/inventory/reservations/${id}/release`, { reason });
+}

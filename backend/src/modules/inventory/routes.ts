@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { requirePermission } from '../../lib/permissions.js';
+import { NotFoundError } from '../../lib/errors.js';
 import { parsePagination } from '../../lib/pagination.js';
 import * as inventoryService from './service.js';
 
@@ -70,6 +71,22 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
   );
 
   // POST /api/inventory/movements — Owner only
+  // Reservations on an item (everyone signed in), and releasing one by hand (owner)
+  app.get('/api/inventory/items/:id/reservations', async (request) => {
+    const parsed = z.string().uuid().safeParse((request.params as { id?: string }).id);
+    if (!parsed.success) throw new NotFoundError('InventoryItem');
+    return inventoryService.listItemReservations(parsed.data);
+  });
+
+  app.post('/api/inventory/reservations/:id/release', async (request, reply) => {
+    requirePermission(request, 'manageOperations');
+    const parsed = z.string().uuid().safeParse((request.params as { id?: string }).id);
+    if (!parsed.success) throw new NotFoundError('Reservation');
+    const { reason } = z.object({ reason: z.string().trim().min(3, 'Say why').max(1000) }).parse(request.body);
+    await inventoryService.releaseReservation(parsed.data, reason, request.session.userId!);
+    return reply.code(204).send();
+  });
+
   app.post('/api/inventory/movements', async (request: FastifyRequest, reply: FastifyReply) => {
     requirePermission(request, 'logProduction');
     const body = RecordMovementBody.parse(request.body);

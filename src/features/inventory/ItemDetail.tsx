@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ToastMessage } from '../../components/common/Toast';
 import { MovementFormModal } from './MovementFormModal';
 import { ItemCostPanel } from '../costing/CostPanels';
+import { ReservationsPanel } from './ReservationsPanel';
 
 export const ItemDetail: React.FC = () => {
   const { itemId } = useParams<{ itemId: string }>();
@@ -79,13 +80,30 @@ export const ItemDetail: React.FC = () => {
               </span>
             </div>
 
-            <div style={{ display: 'flex', gap: '2rem', marginTop: '1rem' }}>
+            <div style={{ display: 'flex', gap: '2rem', marginTop: '1rem', flexWrap: 'wrap' }}>
               <div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Derived Current Stock</div>
                 <div style={{ fontSize: '1.75rem', fontWeight: 800, color: isLow ? '#f87171' : '#34d399' }}>
                   {item.currentStock} <span style={{ fontSize: '1rem', fontWeight: 500 }}>{item.unitOfMeasure}</span>
                 </div>
               </div>
+
+              {(item.reservedStock ?? 0) > 0 && (
+                <>
+                  <div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Reserved</div>
+                    <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#c084fc' }}>
+                      {item.reservedStock} <span style={{ fontSize: '1rem', fontWeight: 500 }}>{item.unitOfMeasure}</span>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Available</div>
+                    <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                      {item.availableStock} <span style={{ fontSize: '1rem', fontWeight: 500 }}>{item.unitOfMeasure}</span>
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Low Stock Threshold</div>
@@ -110,6 +128,8 @@ export const ItemDetail: React.FC = () => {
           </div>
         )}
       </div>
+
+      <ReservationsPanel itemId={item.id} unitOfMeasure={item.unitOfMeasure} setToast={setToast} />
 
       <ItemCostPanel itemId={item.id} unitOfMeasure={item.unitOfMeasure} setToast={setToast} />
 

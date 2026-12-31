@@ -4,7 +4,9 @@ export interface InventoryItemResponse {
   itemType: string;
   unitOfMeasure: string;
   lowStockThreshold: number;
-  currentStock: number;
+  currentStock: number; // on hand
+  reservedStock: number; // held for orders and jobs
+  availableStock: number; // on hand − reserved
   createdAt: string;
   updatedAt: string;
 }

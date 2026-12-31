@@ -99,6 +99,8 @@ export interface InventoryItem {
   unitOfMeasure: string;
   lowStockThreshold: number;
   currentStock: number; // Derived sum of movements
+  reservedStock?: number; // held for orders and jobs
+  availableStock?: number; // on hand − reserved
 }
 
 export type MovementType = 'receipt' | 'consumption' | 'adjustment' | 'shipment';
