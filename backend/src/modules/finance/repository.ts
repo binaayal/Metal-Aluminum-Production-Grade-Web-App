@@ -296,13 +296,16 @@ export function monthRange(date: Date): { start: Date; next: Date } {
  * claims not yet paid back (by spend month), plus purchase orders not yet billed (by order month).
  */
 export async function spendingForMonth(client: TxClient | typeof prisma, start: Date, next: Date, categoryId?: string) {
+  // Plain dates: comparing a DATE column with a timestamp would shift by the server's time zone
+  const startDay = fromDbDate(start);
+  const nextDay = fromDbDate(next);
   const byCategory = categoryId ? Prisma.sql`AND category_id = ${categoryId}::uuid` : Prisma.empty;
   const byBillCategory = categoryId ? Prisma.sql`AND b.category_id = ${categoryId}::uuid` : Prisma.empty;
   const [spent, committed, claims] = await Promise.all([
     client.$queryRaw<Array<{ category_id: string; total: bigint }>>`
       SELECT category_id, SUM(amount) AS total
       FROM finance.entries
-      WHERE kind = 'expense' AND status = 'posted' AND business_date >= ${start} AND business_date < ${next} ${byCategory}
+      WHERE kind = 'expense' AND status = 'posted' AND business_date >= ${startDay}::date AND business_date < ${nextDay}::date ${byCategory}
       GROUP BY category_id`,
     client.$queryRaw<Array<{ category_id: string; total: bigint }>>`
       SELECT b.category_id, SUM(GREATEST(b.amount - COALESCE(p.paid, 0), 0)) AS total
@@ -311,13 +314,13 @@ export async function spendingForMonth(client: TxClient | typeof prisma, start: 
         SELECT bill_id, SUM(amount) AS paid FROM finance.entries
         WHERE status = 'posted' AND bill_id IS NOT NULL GROUP BY bill_id
       ) p ON p.bill_id = b.id
-      WHERE b.voided_at IS NULL AND b.bill_date >= ${start} AND b.bill_date < ${next} ${byBillCategory}
+      WHERE b.voided_at IS NULL AND b.bill_date >= ${startDay}::date AND b.bill_date < ${nextDay}::date ${byBillCategory}
       GROUP BY b.category_id`,
     // Approved claims not yet paid back, in the month the money was spent
     client.$queryRaw<Array<{ category_id: string; total: bigint }>>`
       SELECT category_id, SUM(amount) AS total
       FROM finance.entries
-      WHERE kind = 'expense' AND status = 'approved' AND business_date >= ${start} AND business_date < ${next} ${byCategory}
+      WHERE kind = 'expense' AND status = 'approved' AND business_date >= ${startDay}::date AND business_date < ${nextDay}::date ${byCategory}
       GROUP BY category_id`,
   ]);
   const committedTotals = new Map<string, number>();
@@ -529,7 +532,7 @@ const asDate = (day: string) => new Date(`${day}T00:00:00Z`);
 export async function balancesAsOf(day: string): Promise<Map<string, number>> {
   const rows = await prisma.$queryRaw<Array<{ id: string; balance: bigint }>>`
     SELECT a.id,
-           (CASE WHEN a.opening_date <= ${asDate(day)} THEN a.opening_balance ELSE 0 END)
+           (CASE WHEN a.opening_date <= ${day}::date THEN a.opening_balance ELSE 0 END)
            + COALESCE(SUM(
                CASE
                  WHEN e.kind = 'income'   AND e.account_id    = a.id THEN  e.amount
@@ -539,7 +542,7 @@ export async function balancesAsOf(day: string): Promise<Map<string, number>> {
                END), 0) AS balance
     FROM finance.accounts a
     LEFT JOIN finance.entries e
-      ON e.status = 'posted' AND e.business_date <= ${asDate(day)} AND (e.account_id = a.id OR e.to_account_id = a.id)
+      ON e.status = 'posted' AND e.business_date <= ${day}::date AND (e.account_id = a.id OR e.to_account_id = a.id)
     GROUP BY a.id`;
   return new Map(rows.map((r) => [r.id, fromDb(r.balance)]));
 }
@@ -564,7 +567,7 @@ export async function flowsBetween(from: string, to: string) {
            COALESCE(SUM(CASE WHEN e.kind = 'transfer' AND e.account_id    = a.id THEN e.amount END), 0) AS transfers_out
     FROM finance.accounts a
     LEFT JOIN finance.entries e
-      ON e.status = 'posted' AND e.business_date BETWEEN ${asDate(from)} AND ${asDate(to)}
+      ON e.status = 'posted' AND e.business_date BETWEEN ${from}::date AND ${to}::date
      AND (e.account_id = a.id OR e.to_account_id = a.id)
     GROUP BY a.id`;
   return new Map(
@@ -579,7 +582,7 @@ export async function spendingBySubcategory(from: string, to: string) {
     FROM finance.entries e
     JOIN finance.expense_categories c ON c.id = e.category_id
     JOIN finance.expense_subcategories s ON s.id = e.subcategory_id
-    WHERE e.kind = 'expense' AND e.status = 'posted' AND e.business_date BETWEEN ${asDate(from)} AND ${asDate(to)}
+    WHERE e.kind = 'expense' AND e.status = 'posted' AND e.business_date BETWEEN ${from}::date AND ${to}::date
     GROUP BY c.id, c.name, c.sort_order, s.id, s.name
     HAVING SUM(e.amount) <> 0 -- fully reversed spending isn't spending
     ORDER BY c.sort_order, c.name, s.name`;
@@ -593,7 +596,7 @@ export async function monthlyTotals(from: string, to: string) {
            COALESCE(SUM(CASE WHEN e.kind = 'income'  THEN e.amount END), 0) AS money_in,
            COALESCE(SUM(CASE WHEN e.kind = 'expense' THEN e.amount END), 0) AS money_out
     FROM finance.entries e
-    WHERE e.status = 'posted' AND e.kind <> 'transfer' AND e.business_date BETWEEN ${asDate(from)} AND ${asDate(to)}
+    WHERE e.status = 'posted' AND e.kind <> 'transfer' AND e.business_date BETWEEN ${from}::date AND ${to}::date
     GROUP BY 1 ORDER BY 1`;
   return rows.map((r) => ({ month: fromDbDate(r.month).slice(0, 7), moneyIn: fromDb(r.money_in), moneyOut: fromDb(r.money_out) }));
 }
@@ -639,7 +642,7 @@ export async function revisedMonths(from: string, to: string): Promise<Set<strin
   const rows = await prisma.$queryRaw<Array<{ month: Date }>>`
     SELECT DISTINCT date_trunc('month', e.business_date)::date AS month
     FROM finance.entries e
-    WHERE e.status = 'posted' AND e.business_date BETWEEN ${asDate(from)} AND ${asDate(to)}
+    WHERE e.status = 'posted' AND e.business_date BETWEEN ${from}::date AND ${to}::date
       AND COALESCE(e.reimbursed_at, e.approved_at, e.created_at)
           >= ((date_trunc('month', e.business_date) + interval '1 month')::date::timestamp AT TIME ZONE 'Africa/Addis_Ababa')`;
   return new Set(rows.map((r) => fromDbDate(r.month).slice(0, 7)));
