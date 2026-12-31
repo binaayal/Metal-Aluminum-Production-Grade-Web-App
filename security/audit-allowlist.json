@@ -1,0 +1,25 @@
+{
+  "_about": "Known advisories accepted for now. scripts/audit-check.mjs fails CI on any high or critical advisory that is not listed here. Each entry says why it is not reachable and what removes it. Review these whenever dependencies change.",
+  "advisories": {
+    "GHSA-ggr8-5vv4-36mx": {
+      "package": "deepmerge-ts (via prisma > @prisma/config)",
+      "why": "Used only by the Prisma CLI to load our own prisma.config.ts at build and deploy time. No user input reaches it.",
+      "fix": "Prisma 7 (a major upgrade, planned separately)."
+    },
+    "GHSA-7589-6fvf-x4pw": {
+      "package": "effect (via prisma > @prisma/config)",
+      "why": "Same as above: Prisma CLI config loading only, with our own config.",
+      "fix": "Prisma 7."
+    },
+    "GHSA-ph72-6qx5-m2gq": {
+      "package": "glob (via @fastify/static 11.0.0, the latest)",
+      "why": "Used to list our own built files at startup with patterns we control; request paths never become glob patterns.",
+      "fix": "A @fastify/static release with glob >= 15.0.14."
+    },
+    "GHSA-w4g8-mp59-hhc3": {
+      "package": "glob (via @fastify/static 11.0.0, the latest)",
+      "why": "Same as above.",
+      "fix": "A @fastify/static release with a fixed glob."
+    }
+  }
+}

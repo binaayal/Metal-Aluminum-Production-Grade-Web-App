@@ -19,9 +19,9 @@ const RecordMovementBody = z.object({
   notes: z.string().optional(),
 }).superRefine((data, ctx) => {
   if (data.movementType === 'receipt' && data.quantity <= 0) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Receipt quantity must be positive', path: ['quantity'] });
+    ctx.addIssue({ code: 'custom', message: 'Receipt quantity must be positive', path: ['quantity'] });
   } else if ((data.movementType === 'consumption' || data.movementType === 'shipment') && data.quantity >= 0) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${data.movementType} quantity must be negative`, path: ['quantity'] });
+    ctx.addIssue({ code: 'custom', message: `${data.movementType} quantity must be negative`, path: ['quantity'] });
   }
 });
 

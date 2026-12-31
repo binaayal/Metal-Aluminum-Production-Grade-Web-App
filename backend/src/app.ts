@@ -69,7 +69,7 @@ function corsOrigins(): string[] | false {
 // Behind a TLS-terminating load balancer (Render), trust X-Forwarded-* so request.ip
 // is the real client (login rate limiting and logs would otherwise see only the
 // balancer's address) and request.protocol reports https. TRUST_PROXY=true, or a hop count.
-function trustProxy(): boolean | number {
+function trustProxy(): boolean | ((address: string, hop: number) => boolean) {
   const value = process.env.TRUST_PROXY;
   if (!value || value === 'false') return false;
   if (value === 'true') return true;
@@ -77,7 +77,8 @@ function trustProxy(): boolean | number {
   if (!Number.isInteger(hops) || hops < 0) {
     throw new Error(`TRUST_PROXY must be "true", "false", or a hop count, got "${value}".`);
   }
-  return hops;
+  // Trust the nearest `hops` proxies (Fastify's types no longer take a bare number)
+  return (_address, hop) => hop < hops;
 }
 
 // The built UI is served in production, or wherever STATIC_DIR points

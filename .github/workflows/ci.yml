@@ -35,6 +35,8 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+      - name: No unaccepted high/critical vulnerabilities
+        run: node ../scripts/audit-check.mjs .
       - run: npx prisma generate
       - run: npm run typecheck
       - run: npm run build
@@ -50,6 +52,8 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+      - name: No unaccepted high/critical vulnerabilities
+        run: node scripts/audit-check.mjs .
       - run: npm test
       - run: npm run build
 

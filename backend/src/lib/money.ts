@@ -9,14 +9,14 @@ export const MAX_SANTIM = 900_000_000_000_000;
 
 /** A positive amount of santim, e.g. 12_345_00 for 12,345.00 ETB. */
 export const santimAmount = z
-  .number({ invalid_type_error: 'Amount must be a whole number of santim' })
+  .number({ error: 'Amount must be a whole number of santim' })
   .int('Amount must be a whole number of santim')
   .positive('Amount must be greater than zero')
   .max(MAX_SANTIM, 'Amount is too large');
 
 /** A santim amount that may be zero or negative (opening balances, budgets). */
 export const santimSigned = z
-  .number({ invalid_type_error: 'Amount must be a whole number of santim' })
+  .number({ error: 'Amount must be a whole number of santim' })
   .int('Amount must be a whole number of santim')
   .min(-MAX_SANTIM, 'Amount is too large')
   .max(MAX_SANTIM, 'Amount is too large');
