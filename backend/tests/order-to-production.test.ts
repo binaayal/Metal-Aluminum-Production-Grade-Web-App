@@ -39,7 +39,7 @@ describe('order to production (Phase 2 priority 5)', () => {
     const order = await newOrder(windowItem.id, 5);
     const s = await stock(order.id);
     expect(s.ready).toBe(false);
-    expect(s.lines[0]).toMatchObject({ ordered: 5, reserved: 0, stillNeeded: 5, onHand: 3, availableNow: 3, reservableNow: 3, shortfall: 2, inProduction: 0 });
+    expect(s.lines[0]).toMatchObject({ ordered: 5, reserved: 0, stillNeeded: 5, onHand: 3, availableNow: 3, reservableNow: 3, shortfall: 2, inProduction: 0, toMake: 2 });
   });
 
   it('reserves what is available, first come first served', async () => {
@@ -68,7 +68,20 @@ describe('order to production (Phase 2 priority 5)', () => {
     );
     expect(res.body.materials.fullyReserved).toBe(true);
     expect((await item(glass.id)).availableStock).toBe(1);
-    expect((await stock(order.id)).lines[0]).toMatchObject({ inProduction: 2, shortfall: 2 });
+    expect((await stock(order.id)).lines[0]).toMatchObject({ inProduction: 2, shortfall: 2, toMake: 0 });
+    // The running job covers the shortfall: no second job by default
+    const again = await owner.api('POST', `/api/orders/${order.id}/jobs`, { orderLineItemId: order.lineItems[0].id });
+    expect(again.status).toBe(400);
+    expect(again.body.error.message).toContain('jobs already running for this order cover');
+  });
+
+  it('suggests making only what stock and running jobs do not cover', async () => {
+    const { windowItem } = await setup();
+    const order = await newOrder(windowItem.id, 10); // 3 in stock
+    await owner.api('POST', `/api/orders/${order.id}/jobs`, { orderLineItemId: order.lineItems[0].id, quantity: 4 });
+    expect((await stock(order.id)).lines[0]).toMatchObject({ reservableNow: 3, shortfall: 7, inProduction: 4, toMake: 3 });
+    expect((await owner.api('POST', `/api/orders/${order.id}/jobs`, { orderLineItemId: order.lineItems[0].id })).body.job.targetQuantity).toBe(3);
+    expect((await stock(order.id)).lines[0].toMake).toBe(0);
   });
 
   it('reports materials that are short, and reserves more once they arrive', async () => {

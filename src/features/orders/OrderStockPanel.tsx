@@ -12,7 +12,7 @@ import { formatQty } from '../../api/purchasing';
 import type { Order } from '../../types/domain';
 
 const MakeJobModal: React.FC<{ order: Order; line: OrderStockLine; onClose: () => void; onDone: (msg: string, jobId: string) => void }> = ({ order, line, onClose, onDone }) => {
-  const [qty, setQty] = useState(String(Math.max(1, Math.ceil(line.shortfall))));
+  const [qty, setQty] = useState(String(Math.max(1, Math.ceil(line.toMake))));
   const [date, setDate] = useState(order.requestedDeliveryDate);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -113,8 +113,9 @@ export const OrderStockPanel: React.FC<{ order: Order; setToast: (t: ToastMessag
                 <th style={{ textAlign: 'right' }}>Ordered</th>
                 <th style={{ textAlign: 'right' }}>Held for this order</th>
                 <th style={{ textAlign: 'right' }}>Free in stock</th>
-                <th style={{ textAlign: 'right' }}>Short</th>
+                <th style={{ textAlign: 'right' }}>Not in stock</th>
                 <th style={{ textAlign: 'right' }}>Being made</th>
+                <th style={{ textAlign: 'right' }}>Still to make</th>
                 <th></th>
               </tr>
             </thead>
@@ -125,12 +126,14 @@ export const OrderStockPanel: React.FC<{ order: Order; setToast: (t: ToastMessag
                   <td data-label="Ordered" style={{ textAlign: 'right' }}>{formatQty(l.ordered)}</td>
                   <td data-label="Held" style={{ textAlign: 'right', fontWeight: 600, color: l.stillNeeded === 0 ? '#34d399' : undefined }}>{formatQty(l.reserved)}</td>
                   <td data-label="Free in stock" style={{ textAlign: 'right' }}>{formatQty(Math.max(0, l.availableNow))}</td>
-                  <td data-label="Short" style={{ textAlign: 'right', color: l.shortfall > 0 ? '#f87171' : undefined }}>{formatQty(l.shortfall)}</td>
+                  <td data-label="Not in stock" style={{ textAlign: 'right' }}>{formatQty(l.shortfall)}</td>
                   <td data-label="Being made" style={{ textAlign: 'right' }}>{formatQty(l.inProduction)}</td>
+                  <td data-label="Still to make" style={{ textAlign: 'right', fontWeight: 600, color: l.toMake > 0 ? '#f87171' : undefined }}>{formatQty(l.toMake)}</td>
                   <td style={{ textAlign: 'right' }}>
-                    {manage && l.stillNeeded > 0 && (
+                    {/* Only offered when neither stock nor running jobs cover the line */}
+                    {manage && l.toMake > 0 && (
                       <button className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }} onClick={() => setMaking(l)}>
-                        <Hammer size={12} /> Make {l.shortfall > 0 ? formatQty(Math.ceil(l.shortfall)) : 'more'}
+                        <Hammer size={12} /> Make {formatQty(Math.ceil(l.toMake))}
                       </button>
                     )}
                   </td>

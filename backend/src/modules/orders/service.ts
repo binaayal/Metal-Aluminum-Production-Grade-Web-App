@@ -331,6 +331,8 @@ export async function getOrderStock(orderId: string) {
     const reservableNow = round4(Math.min(stillNeeded, free.get(l.finishedGoodId) ?? 0));
     free.set(l.finishedGoodId, round4((free.get(l.finishedGoodId) ?? 0) - reservableNow));
     const openJobs = jobs.filter((j) => j.finishedGoodId === l.finishedGoodId && j.status !== 'Completed' && j.status !== 'Cancelled');
+    const inProduction = openJobs.reduce((s, j) => s + Math.max(0, j.targetQuantity - j.producedQuantity), 0);
+    const shortfall = round4(stillNeeded - reservableNow);
     return {
       orderLineItemId: l.id,
       finishedGoodId: l.finishedGoodId,
@@ -341,8 +343,9 @@ export async function getOrderStock(orderId: string) {
       onHand: avail.get(l.finishedGoodId)?.onHand ?? 0,
       availableNow: avail.get(l.finishedGoodId)?.available ?? 0,
       reservableNow,
-      shortfall: round4(stillNeeded - reservableNow),
-      inProduction: openJobs.reduce((s, j) => s + Math.max(0, j.targetQuantity - j.producedQuantity), 0),
+      shortfall, // not covered by stock
+      inProduction, // still to come from this order's open jobs
+      toMake: round4(Math.max(0, shortfall - inProduction)), // not covered by stock or production either
     };
   });
   const open = order.status !== 'Fulfilled' && order.status !== 'Cancelled';
@@ -390,9 +393,13 @@ export async function createJobForLine(
   const stock = await getOrderStock(orderId);
   const line = stock.lines.find((l) => l.orderLineItemId === data.orderLineItemId);
   if (!line) throw new ValidationError('That line is not on this order.', { orderLineItemId: 'Unknown line' });
-  const quantity = data.quantity ?? Math.ceil(line.shortfall);
+  // By default, make only what neither stock nor the order's open jobs will cover
+  const quantity = data.quantity ?? Math.ceil(line.toMake);
   if (!Number.isInteger(quantity) || quantity <= 0) {
-    throw new ValidationError('Nothing on this line is short. Enter a quantity to make more anyway.', { quantity: 'Required' });
+    throw new ValidationError(
+      line.shortfall > 0 ? 'The jobs already running for this order cover what is short. Enter a quantity to make more anyway.' : 'Nothing on this line is short. Enter a quantity to make more anyway.',
+      { quantity: 'Required' }
+    );
   }
   const p = await production();
   const job = await p.createJob({

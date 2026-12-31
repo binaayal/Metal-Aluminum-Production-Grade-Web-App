@@ -68,8 +68,9 @@ export interface OrderStockLine {
   onHand: number;
   availableNow: number;
   reservableNow: number;
-  shortfall: number;
-  inProduction: number;
+  shortfall: number; // not covered by stock
+  inProduction: number; // still to come from this order's open jobs
+  toMake: number; // covered by neither
 }
 
 export interface OrderStock {
