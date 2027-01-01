@@ -13,7 +13,8 @@ import pgSimple from 'connect-pg-simple';
 import pg from 'pg';
 import path from 'node:path';
 import { AppError } from './lib/errors.js';
-import { adoptAccountLocale, runWithRequestLocale, t, tMaybe, waitTime, currentLocale } from './i18n/index.js';
+import { adoptAccountLocale, runWithRequestLocale, t, tMaybe, waitTime, currentLocale, formatDate } from './i18n/index.js';
+import { addDays, weekStart } from './lib/dates.js';
 import prisma from './lib/prisma.js';
 import { registerFrontend } from './frontend.js';
 import { getUserById } from './modules/auth/service.js';
@@ -344,6 +345,14 @@ export async function buildApp(): Promise<FastifyInstance> {
           fields,
         },
       });
+      return;
+    }
+
+    // The database refuses money dated in a settled week (trigger on finance.entries)
+    const settledDay = /WEEK_SETTLED:(\d{4}-\d{2}-\d{2})/.exec(String((error as Error).message ?? ''));
+    if (settledDay) {
+      const from = weekStart(settledDay[1]);
+      reply.code(409).send({ error: { code: 'WEEK_SETTLED', message: t('settle.locked', { from: formatDate(from), to: formatDate(addDays(from, 6)) }) } });
       return;
     }
 

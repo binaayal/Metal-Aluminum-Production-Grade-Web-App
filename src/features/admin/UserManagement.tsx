@@ -144,6 +144,17 @@ export const UserManagement: React.FC = () => {
     }
   };
 
+  const handleTogglePartner = async (u: { id: string; name: string; isPartner?: boolean }) => {
+    try {
+      await usersApi.updateUser(u.id, { isPartner: !u.isPartner });
+      await queryClient.invalidateQueries({ queryKey: ['users'] });
+      await queryClient.invalidateQueries({ queryKey: ['finance'] });
+      setToast({ id: Date.now().toString(), type: 'info', title: t('admin.userUpdated'), message: t(u.isPartner ? 'admin.partnerOff' : 'admin.partnerOn', { name: u.name }) });
+    } catch (err: any) {
+      setToast({ id: Date.now().toString(), type: 'error', title: t('admin.updateError'), message: err.message });
+    }
+  };
+
   const handleToggleActive = async (userId: string, currentActive: boolean) => {
     try {
       await usersApi.updateUser(userId, { active: !currentActive });
@@ -195,6 +206,7 @@ export const UserManagement: React.FC = () => {
                   <th>{t('admin.col.email')}</th>
                   <th>{t('admin.col.role')}</th>
                   <th>{t('admin.col.status')}</th>
+                  <th title={t('admin.partnerHint')}>{t('admin.col.partner')}</th>
                   <th>{t('admin.col.lastSignIn')}</th>
                   <th>{t('common.actions')}</th>
                 </tr>
@@ -229,6 +241,9 @@ export const UserManagement: React.FC = () => {
                       ) : (
                         <span className="badge badge-cancelled">{t('admin.deactivated')}</span>
                       )}
+                    </td>
+                    <td data-label={t('admin.col.partner')}>
+                      <input type="checkbox" checked={!!u.isPartner} aria-label={t('admin.partnerFor', { name: u.name })} onChange={() => handleTogglePartner(u)} />
                     </td>
                     <td className="form-hint">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : t('admin.never')}</td>
                     <td>

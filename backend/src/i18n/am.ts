@@ -298,6 +298,19 @@ export const am: Record<keyof typeof en, string> = {
   'st.paidBackTo': 'ለ{name} ተመልሷል',
 
   // ── CSV reports ──
+  'settle.notSunday': 'ሳምንት የሚጀምረው እሑድ ነው።',
+  'settle.notEnded': 'ይህ ሳምንት የሚያበቃው {date} ነው፤ ከዚያ ጀምሮ መዝጋት ይቻላል።',
+  'settle.alreadyClosed': 'ይህ ሳምንት አስቀድሞ ተዘግቷል።',
+  'settle.notClosed': 'ይህ ሳምንት አልተዘጋም።',
+  'settle.pending': 'በዚህ ሳምንት ቀን የተጻፉ {count} ወጪዎች ገና ማጽደቅ ይጠብቃሉ። መጀመሪያ ያጽድቋቸው ወይም ውድቅ ያድርጓቸው።',
+  'settle.noPartners': 'መጀመሪያ አጋሮቹን በተጠቃሚዎች አስተዳደር ውስጥ ይለዩ።',
+  'settle.locked': 'ከ{from} እስከ {to} ያለው ሳምንት ተዘግቷል፤ በዚህ ሳምንት ቀን ገንዘብ መጨመር፣ መቀየር ወይም ማስተካከል አይቻልም። ባለቤቱ ሳምንቱን እንደገና ሊከፍት ይችላል።',
+  'fin.holderNotPartner': 'ሂሳብ መያዝ የሚችለው አጋር ብቻ ነው። በተጠቃሚዎች አስተዳደር ውስጥ አጋር መሆኑን ያመልክቱ።',
+  'users.partnerHoldsAccounts': 'ይህ አጋር ሂሳቦችን ይዟል ({accounts})። መጀመሪያ ለሌላ አጋር ይስጧቸው ወይም የጋራ ያድርጓቸው።',
+  'field.notPartner': 'አጋር አይደለም',
+  'field.notSunday': 'እሑድ አይደለም',
+  'field.holdsAccounts': 'ሂሳቦችን ይዟል',
+
   'reports.tooManyOrders': 'ይህ ጊዜ {count} ትዕዛዞች አሉት፤ አንድ የትርፍ ሪፖርት ቢበዛ {max} ይሸፍናል። አጠር ያለ ጊዜ ይምረጡ።',
 
   'csv.amountsInEtb': 'መጠኖቹ በብር ናቸው',
@@ -314,7 +327,7 @@ export const am: Record<keyof typeof en, string> = {
   'csv.totalMoneyOut': 'ጠቅላላ ወጪ',
   'csv.closingBalance': 'የመዝጊያ ቀሪ ሂሳብ',
   'csv.notBalanced': 'ማስጠንቀቂያ፦ መስመሮቹ ከመዝጊያ ቀሪው ጋር አይገጥሙም',
-  'csv.weeklyTitle': 'ሳምንታዊ የፋይናንስ ሪፖርት ከ{from} እስከ {to} (ከሰኞ–እሑድ፣ {timezone})',
+  'csv.weeklyTitle': 'ሳምንታዊ የፋይናንስ ሪፖርት ከ{from} እስከ {to} (ከእሑድ–ቅዳሜ፣ {timezone})',
   'csv.revisedSuffix': ' - ተሻሽሏል',
   'csv.accounts': 'ሂሳቦች',
   'csv.account': 'ሂሳብ',

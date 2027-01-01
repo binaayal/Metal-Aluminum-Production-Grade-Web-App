@@ -374,7 +374,8 @@ Modules interact **only through each other's `index.ts` barrel**; repositories n
 | **Corrections** | Posted entries are never edited or deleted (database triggers). A reversal copies the entry with the amount negated on the **original business date**, so that period is corrected and marked *revised*. |
 | **Expense control** | Owner-managed categories (deactivated, never deleted), monthly budgets with spent / committed / remaining and an 80% warning. Over-budget spending needs the owner and a written reason. |
 | **Bills and owed** | Supplier bills (paying one creates exactly one expense, so purchases are counted once), recurring bills listed when due and entered by a person, customer balances (order total incl. VAT − payments) and supplier balances. |
-| **Reports** | Weekly report (Monday–Sunday, Africa/Addis_Ababa) and monthly profit on a **cash basis**, on screen and as CSV. |
+| **Saturday settlement** | For the partners (owners mark them in User Management): each Sunday–Saturday week, what each partner collected and spent in the accounts they hold, the net profit split equally, and who sends whom how much so everyone ends even. Accounts without a holder are shared; their result stays in them. Transfers (including the settlement payment itself) don't count. **Close the week** from its Saturday, once no expense dated in it waits for approval: its figures are saved and the database refuses any money dated in it (added, changed or reversed) until an owner reopens it with a recorded reason. Settled weeks are listed as an archive. |
+| **Reports** | Weekly report (Sunday–Saturday, Africa/Addis_Ababa) and monthly profit on a **cash basis**, on screen and as CSV. |
 | **Receipts** | Photos (JPEG/PNG/WebP) are shrunk in the browser to a JPEG of at most 1600 px (about 10× smaller, so photos of any size can be added); PDFs up to 5 MB. Identified by content, stored in Postgres (shared by all instances, included in backups), served only to authorized users. |
 
 ## Expenses and accounts (Phase 2)
@@ -444,7 +445,7 @@ Quote → order → deposit → production → delivery → balance paid.
   - Screens show dates through `formatDate()`, `formatDateTime()` and `formatMonth()` (`src/i18n/format.ts`). `src/i18n/rawDates.test.ts` fails if a screen shows a date without them.
   - Date fields use `<DateInput>`. In Amharic it offers day, month (መስከረም … ጳጉሜ) and year in the Ethiopian calendar, with the Gregorian date beside it. A button switches to the Gregorian date picker, for copying from bank statements and the like; the choice is remembered on that device.
   - Printed quotes and purchase orders show both calendars in Amharic: "ታኅሣሥ 23፣ 2019 ዓ.ም (2027-01-01)".
-  - Accounting periods stay Gregorian: monthly reports, budgets, recurring bills and the Monday–Sunday week. In Amharic a period shows its Gregorian month name, marked እ.ኤ.አ (ጃንዩዌሪ 2027 እ.ኤ.አ). An account statement's "this month", "last month" and "this year" buttons follow the Ethiopian calendar in Amharic.
+  - Accounting periods stay Gregorian: monthly reports, budgets, recurring bills and the Sunday–Saturday week. In Amharic a period shows its Gregorian month name, marked እ.ኤ.አ (ጃንዩዌሪ 2027 እ.ኤ.አ). An account statement's "this month", "last month" and "this year" buttons follow the Ethiopian calendar in Amharic.
   - Times use the international 24-hour clock in both languages.
   - CSV files keep Gregorian `YYYY-MM-DD`, so spreadsheets can sort and calculate with them. Server messages that mention a date use the Ethiopian calendar in Amharic.
 - The Amharic text has not yet been reviewed by a native speaker. Corrections only need edits to `src/i18n/am/` and `backend/src/i18n/am.ts`.

@@ -13,6 +13,8 @@ export interface AccountResponse {
   openingDate: string; // YYYY-MM-DD
   balance: number; // opening balance + posted entries, computed
   active: boolean;
+  holderId: string | null; // the partner whose money this is; null = shared
+  holderName: string | null;
   createdAt: string;
 }
 

@@ -29,6 +29,7 @@ const ApprovalsPage = lazy(() => import('../features/finance/ApprovalsPage').the
 const BudgetsPage = lazy(() => import('../features/finance/BudgetsPage').then((m) => ({ default: m.BudgetsPage })));
 const BillsPage = lazy(() => import('../features/finance/BillsPage').then((m) => ({ default: m.BillsPage })));
 const OwedPage = lazy(() => import('../features/finance/OwedPage').then((m) => ({ default: m.OwedPage })));
+const SettlementPage = lazy(() => import('../features/finance/SettlementPage').then((m) => ({ default: m.SettlementPage })));
 const FinanceReportsPage = lazy(() => import('../features/finance/FinanceReportsPage').then((m) => ({ default: m.FinanceReportsPage })));
 
 const PageLoading: React.FC = () => <div className="empty-state">{t('common.loading')}</div>;
@@ -114,6 +115,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <RequireAuth permission="viewFinance">
               <OwedPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="finance/settlement"
+          element={
+            <RequireAuth permission="viewFinance">
+              <SettlementPage />
             </RequireAuth>
           }
         />

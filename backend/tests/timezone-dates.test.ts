@@ -29,9 +29,9 @@ beforeAll(async () => {
   const cats = (await owner.api('POST', '/api/finance/categories', { name, subcategories: ['main'] })).body;
   const c = cats.find((x: any) => x.name === name);
   cat = { id: c.id, subId: c.subcategories[0].id };
-  // March 2026: money in on the 1st, money out on the 31st (a Tuesday); week of 2–8 March ends Sunday the 8th
+  // March 2026: money in on the 1st, money out on the 31st (a Tuesday); week of 1–7 March ends Saturday the 7th
   await owner.api('POST', '/api/finance/income', { amount: 300_00, businessDate: '2026-03-01', accountId: account, paymentMethod: 'cash', idempotencyKey: key() });
-  await owner.api('POST', '/api/finance/expenses', { amount: 50_00, businessDate: '2026-03-08', accountId: account, categoryId: cat.id, subcategoryId: cat.subId, paidBy: 'Abebe', idempotencyKey: key() });
+  await owner.api('POST', '/api/finance/expenses', { amount: 50_00, businessDate: '2026-03-07', accountId: account, categoryId: cat.id, subcategoryId: cat.subId, paidBy: 'Abebe', idempotencyKey: key() });
   await owner.api('POST', '/api/finance/expenses', { amount: 70_00, businessDate: '2026-03-31', accountId: account, categoryId: cat.id, subcategoryId: cat.subId, paidBy: 'Abebe', idempotencyKey: key() });
   await owner.api('PUT', '/api/finance/budgets', { categoryId: cat.id, month: '2026-03', amount: 1_000_00 });
 });
@@ -47,7 +47,7 @@ describe.each(['America/New_York', 'Africa/Addis_Ababa', 'Pacific/Kiritimati'])(
     const s = (await owner.api('GET', `/api/finance/accounts/${account}/statement?from=2026-03-01&to=2026-03-31`)).body;
     expect(s).toMatchObject({ opening: 1_000_00, moneyIn: 300_00, moneyOut: 120_00, closing: 1_180_00, balanced: true });
 
-    const week = (await owner.api('GET', '/api/finance/reports/weekly?week=2026-03-08')).body;
+    const week = (await owner.api('GET', '/api/finance/reports/weekly?week=2026-03-07')).body;
     expect(week.accounts.find((a: any) => a.accountId === account)).toMatchObject({ moneyOut: 50_00, closing: 1_250_00, balanced: true });
     expect(week.spending.find((r: any) => r.subcategory === 'main').thisWeek).toBe(50_00);
 

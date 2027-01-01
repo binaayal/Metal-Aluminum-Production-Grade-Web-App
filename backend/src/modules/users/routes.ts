@@ -14,6 +14,7 @@ const UpdateUserBody = z.object({
   name: z.string().min(2).optional(),
   role: z.enum(['owner', 'finance', 'staff', 'viewer']).optional(),
   active: z.boolean().optional(),
+  isPartner: z.boolean().optional(),
 });
 
 export async function registerUserRoutes(app: FastifyInstance): Promise<void> {

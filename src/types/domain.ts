@@ -8,6 +8,7 @@ export interface User {
   active: boolean;
   lastLoginAt?: string | null;
   locale?: 'en' | 'am'; // display language, kept on the account
+  isPartner?: boolean; // shares the weekly profit (Saturday settlement)
 }
 
 export type JobStatus = 'Pending' | 'In Progress' | 'On Hold' | 'Completed' | 'Cancelled';

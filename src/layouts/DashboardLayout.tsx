@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Boxes, Factory, Hammer, LayoutDashboard, LogOut, RefreshCw, ShieldAlert, ShoppingBag, Users, Wallet, ArrowDownCircle, ArrowUpCircle, ClipboardCheck, Truck, Scale, PiggyBank, FileSpreadsheet, FileText, KeyRound, ListChecks, Menu, PackagePlus, X } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, BarChart3, Boxes, CalendarCheck, ClipboardCheck, Factory, FileSpreadsheet, FileText, Hammer, KeyRound, LayoutDashboard, ListChecks, LogOut, Menu, PackagePlus, PiggyBank, RefreshCw, Scale, ShieldAlert, ShoppingBag, Truck, Users, Wallet, X } from 'lucide-react';
 import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { ChangePasswordModal } from '../features/auth/ChangePasswordModal';
 import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
@@ -259,6 +259,14 @@ export const DashboardLayout: React.FC = () => {
               )}
               {can('viewFinance') && (
                 <>
+                <NavLink
+                  to="/finance/settlement"
+                  className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
+                >
+                  <CalendarCheck size={18} />
+                  <span>{t('nav.settlement')}</span>
+                </NavLink>
                 <NavLink
                   to="/finance/bills"
                   className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}

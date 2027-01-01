@@ -17,10 +17,9 @@ export function addDays(day: string, n: number): string {
   return fmt(d);
 }
 
-/** Monday of the week containing `day` (weeks run Monday to Sunday). */
+/** Sunday of the week containing `day` (weeks run Sunday to Saturday, settled on Saturday). */
 export function weekStart(day: string): string {
-  const weekday = (asUtc(day).getUTCDay() + 6) % 7; // Monday = 0
-  return addDays(day, -weekday);
+  return addDays(day, -asUtc(day).getUTCDay()); // Sunday = 0
 }
 
 /** First day of the month containing `day`. */

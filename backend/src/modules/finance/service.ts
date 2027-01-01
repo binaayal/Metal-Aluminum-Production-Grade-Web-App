@@ -74,8 +74,10 @@ export async function createAccount(data: {
   type: AccountResponse['type'];
   openingBalance: number;
   openingDate: string;
+  holderId?: string | null;
   createdBy: string;
 }): Promise<AccountResponse> {
+  if (data.holderId) await requirePartner(data.holderId);
   try {
     return await repo.createAccount({ ...data, name: data.name.trim(), openingDate: toDbDate(data.openingDate) });
   } catch (err) {
@@ -84,8 +86,19 @@ export async function createAccount(data: {
   }
 }
 
-export async function updateAccount(id: string, data: { name?: string; active?: boolean }): Promise<AccountResponse> {
+/** Partners: the people who share the weekly profit and may hold accounts. */
+export async function listPartners() {
+  return prisma.user.findMany({ where: { isPartner: true }, select: { id: true, name: true, active: true }, orderBy: { name: 'asc' } });
+}
+
+async function requirePartner(userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { isPartner: true } });
+  if (!user?.isPartner) throw new ValidationError(t('fin.holderNotPartner'), { holderId: t('field.notPartner') });
+}
+
+export async function updateAccount(id: string, data: { name?: string; active?: boolean; holderId?: string | null }): Promise<AccountResponse> {
   if (!(await repo.findAccountRaw(id))) throw new NotFoundError('Account', id);
+  if (data.holderId) await requirePartner(data.holderId);
   try {
     return await repo.updateAccount(id, { ...data, name: data.name?.trim() });
   } catch (err) {

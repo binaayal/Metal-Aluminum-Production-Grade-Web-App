@@ -1,6 +1,6 @@
 // Dates as shown to people. English keeps the Gregorian calendar (2027-01-01); Amharic shows
 // the Ethiopian calendar (ታኅሣሥ 23፣ 2019). Values travel and are stored as Gregorian
-// YYYY-MM-DD; only the display changes. Accounting periods (months, Monday–Sunday weeks) stay
+// YYYY-MM-DD; only the display changes. Accounting periods (months, Sunday–Saturday weeks) stay
 // Gregorian, so a month is shown with its Gregorian name in Amharic, marked እ.ኤ.አ.
 // Times use the international 24-hour clock in both languages.
 import { getLocale } from '.';

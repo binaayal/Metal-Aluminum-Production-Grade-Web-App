@@ -17,5 +17,6 @@ import { finance3 } from './finance3';
 import { finance4 } from './finance4';
 import { bills } from './bills';
 import { finReports } from './finReports';
+import { settlement } from './settlement';
 
-export const en = { ...common, ...shell, ...status, ...validation, ...dashboard, ...production, ...recipes, ...inventory, ...orders, ...quotes, ...purchasing, ...insights, ...admin, ...finance, ...finance2, ...finance3, ...finance4, ...bills, ...finReports };
+export const en = { ...common, ...shell, ...status, ...validation, ...dashboard, ...production, ...recipes, ...inventory, ...orders, ...quotes, ...purchasing, ...insights, ...admin, ...finance, ...finance2, ...finance3, ...finance4, ...bills, ...finReports, ...settlement };

@@ -5,6 +5,7 @@ import { NotFoundError } from '../../lib/errors.js';
 import { parsePagination } from '../../lib/pagination.js';
 import { businessDate, idempotencyKey, santimAmount, santimSigned } from '../../lib/money.js';
 import * as finance from './service.js';
+import * as settlement from './settlement.js';
 import type { Created } from './types.js';
 import { t } from '../../i18n/index.js';
 
@@ -26,11 +27,13 @@ const CreateAccountBody = z.object({
   type: z.enum(['cash', 'bank', 'mobile_money']),
   openingBalance: santimSigned,
   openingDate: businessDate,
+  holderId: z.string().uuid().nullable().optional(), // the partner whose money this is; none = shared
 });
 
 const UpdateAccountBody = z.object({
   name: z.string().trim().min(2).max(120).optional(),
   active: z.boolean().optional(),
+  holderId: z.string().uuid().nullable().optional(),
 });
 
 const TransferBody = z.object({
@@ -179,6 +182,34 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
       .send(finance.accountStatementCsv(statement));
   });
 
+  // ── Partners and the Saturday settlement (S.1) ──
+  app.get('/api/finance/partners', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return finance.listPartners();
+  });
+
+  app.get<{ Querystring: { week?: string } }>('/api/finance/settlements/week', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return settlement.weekSettlement(request.query.week ? businessDate.parse(request.query.week) : undefined);
+  });
+
+  app.get('/api/finance/settlements', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return settlement.listSettlements();
+  });
+
+  app.post('/api/finance/settlements/close', async (request) => {
+    requirePermission(request, 'approveFinance');
+    const { weekStart } = z.object({ weekStart: businessDate }).parse(request.body);
+    return settlement.closeWeek(weekStart, request.session.userId!);
+  });
+
+  app.post('/api/finance/settlements/reopen', async (request) => {
+    requirePermission(request, 'manageFinanceSetup');
+    const { weekStart, reason } = z.object({ weekStart: businessDate, reason: z.string().trim().min(3, 'v.sayWhy').max(1000) }).parse(request.body);
+    return settlement.reopenWeek(weekStart, reason, request.session.userId!);
+  });
+
   app.get('/api/finance/accounts/options', async (request) => {
     requirePermission(request, 'addExpense');
     return (await finance.listAccounts()).filter((a) => a.active).map(({ id, name, type }) => ({ id, name, type }));
@@ -187,12 +218,15 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
   app.post('/api/finance/accounts', async (request, reply) => {
     requirePermission(request, 'addMoney');
     const body = CreateAccountBody.parse(request.body);
+    if (body.holderId) requirePermission(request, 'manageFinanceSetup'); // who holds money moves it between partners
     return reply.code(201).send(await finance.createAccount({ ...body, createdBy: request.session.userId! }));
   });
 
   app.patch<{ Params: { id: string } }>('/api/finance/accounts/:id', async (request) => {
     requirePermission(request, 'addMoney');
-    return finance.updateAccount(idOf(request), UpdateAccountBody.parse(request.body));
+    const body = UpdateAccountBody.parse(request.body);
+    if (body.holderId !== undefined) requirePermission(request, 'manageFinanceSetup');
+    return finance.updateAccount(idOf(request), body);
   });
 
   // ── Entries ──

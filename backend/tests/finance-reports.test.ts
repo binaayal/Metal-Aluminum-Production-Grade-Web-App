@@ -11,7 +11,7 @@ let cash: string;
 let side: string;
 let cat: { id: string; subId: string };
 
-// A past week: Monday 2 March – Sunday 8 March 2026
+// A past week: Sunday 1 March – Saturday 7 March 2026
 const WEEK = '2026-03-04';
 
 beforeAll(async () => {
@@ -39,10 +39,10 @@ afterAll(async () => {
 const weekly = async (week = WEEK) => (await finance.api('GET', `/api/finance/reports/weekly?week=${week}`)).body;
 
 describe('weekly report (§1.7)', () => {
-  it('runs Monday to Sunday', async () => {
-    expect(await weekly()).toMatchObject({ weekStart: '2026-03-02', weekEnd: '2026-03-08', timezone: 'Africa/Addis_Ababa' });
-    expect((await weekly('2026-03-08')).weekStart).toBe('2026-03-02'); // Sunday belongs to the same week
-    expect((await weekly('2026-03-09')).weekStart).toBe('2026-03-09');
+  it('runs Sunday to Saturday (settled on Saturday)', async () => {
+    expect(await weekly()).toMatchObject({ weekStart: '2026-03-01', weekEnd: '2026-03-07', timezone: 'Africa/Addis_Ababa' });
+    expect((await weekly('2026-03-07')).weekStart).toBe('2026-03-01'); // Saturday belongs to the same week
+    expect((await weekly('2026-03-08')).weekStart).toBe('2026-03-08'); // Sunday starts the next
   });
 
   it('gives opening, money in, money out and closing per account, with transfers apart', async () => {
@@ -117,8 +117,8 @@ describe('CSV export', () => {
     const res = await app.inject({ method: 'GET', url: `/api/finance/reports/weekly?week=${WEEK}&format=csv`, headers: { cookie: finance.cookie } });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toMatch(/^text\/csv/);
-    expect(res.headers['content-disposition']).toBe('attachment; filename="weekly-report-2026-03-02.csv"');
-    expect(res.body).toContain('Weekly finance report 2026-03-02 to 2026-03-08');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="weekly-report-2026-03-01.csv"');
+    expect(res.body).toContain('Weekly finance report 2026-03-01 to 2026-03-07');
     // The 200.00 March expense was reversed earlier in this file, so money out nets to zero
     expect(res.body).toContain('Cash box,920.00,0.00,500.00,0.00,0.00,100.00,1320.00');
     expect(res.body).toContain('REVISED');

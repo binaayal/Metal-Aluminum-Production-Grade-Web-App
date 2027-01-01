@@ -2,13 +2,14 @@ import prisma from '../../lib/prisma.js';
 import type { Role } from '@prisma/client';
 import type { UserResponse } from './types.js';
 
-function toUserResponse(user: { id: string; name: string; email: string; role: Role; active: boolean; lastLoginAt: Date | null; createdAt: Date; updatedAt: Date }): UserResponse {
+function toUserResponse(user: { id: string; name: string; email: string; role: Role; active: boolean; isPartner: boolean; lastLoginAt: Date | null; createdAt: Date; updatedAt: Date }): UserResponse {
   return {
     id: user.id,
     name: user.name,
     email: user.email,
     role: user.role,
     active: user.active,
+    isPartner: user.isPartner,
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
@@ -24,6 +25,12 @@ export async function findAllUsers(): Promise<UserResponse[]> {
 
 export async function findUserById(id: string) {
   return prisma.user.findUnique({ where: { id } });
+}
+
+/** Names of the accounts someone holds (a partner's money, for the settlement). */
+export async function heldAccountNames(userId: string): Promise<string[]> {
+  const rows = await prisma.financeAccount.findMany({ where: { holderId: userId }, select: { name: true }, orderBy: { name: 'asc' } });
+  return rows.map((r) => r.name);
 }
 
 export async function findUserByEmail(email: string) {
@@ -50,7 +57,7 @@ export async function createUser(data: {
 
 export async function updateUser(
   id: string,
-  data: { name?: string; role?: Role; active?: boolean }
+  data: { name?: string; role?: Role; active?: boolean; isPartner?: boolean }
 ): Promise<UserResponse> {
   // Deactivation and session revocation commit together, so a deactivated user
   // never keeps a usable session row (NFR-2.1)

@@ -36,7 +36,7 @@ export async function createUser(data: {
 
 export async function updateUser(
   id: string,
-  data: { name?: string; role?: string; active?: boolean },
+  data: { name?: string; role?: string; active?: boolean; isPartner?: boolean },
   actorId: string
 ): Promise<UserResponse> {
   const existing = await repo.findUserById(id);
@@ -55,10 +55,17 @@ export async function updateUser(
     }
   }
 
+  // A partner's accounts would silently become shared money; move them first
+  if (data.isPartner === false && existing.isPartner) {
+    const held = await repo.heldAccountNames(id);
+    if (held.length > 0) throw new ValidationError(t('users.partnerHoldsAccounts', { accounts: held.join(', ') }), { isPartner: t('field.holdsAccounts') });
+  }
+
   return repo.updateUser(id, {
     name: data.name,
     role: data.role as Role | undefined,
     active: data.active,
+    isPartner: data.isPartner,
   });
 }
 

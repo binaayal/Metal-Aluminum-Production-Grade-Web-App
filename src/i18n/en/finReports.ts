@@ -15,7 +15,7 @@ export const finReports = {
   'frep.weekOf': 'Week of {start} to {end}',
   'frep.revisedHint': 'Entries dated this week were entered after it ended',
   'frep.revised': 'Revised',
-  'frep.weekHint': 'Monday–Sunday, Addis Ababa time',
+  'frep.weekHint': 'Sunday–Saturday, Addis Ababa time',
   'frep.accounts': 'Accounts',
   'frep.transfers': 'Transfers between accounts',
   'frep.transfersHint': 'Shown separately: a transfer is neither money in nor money out.',

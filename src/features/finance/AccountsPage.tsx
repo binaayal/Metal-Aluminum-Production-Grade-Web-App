@@ -20,8 +20,9 @@ const Money: React.FC<{ santim: number }> = ({ santim }) => (
   <span className={`money ${santim < 0 ? 'money-negative' : ''}`}>{formatETB(santim)}</span>
 );
 
-const AddAccountModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ onClose, onDone }) => {
+const AddAccountModal: React.FC<{ partners: financeApi.Partner[]; canSetHolder: boolean; onClose: () => void; onDone: () => void }> = ({ partners, canSetHolder, onClose, onDone }) => {
   const [name, setName] = useState('');
+  const [holderId, setHolderId] = useState('');
   const [type, setType] = useState<AccountType>('cash');
   const [opening, setOpening] = useState('0.00');
   const [openingDate, setOpeningDate] = useState(localDate(0));
@@ -38,7 +39,7 @@ const AddAccountModal: React.FC<{ onClose: () => void; onDone: () => void }> = (
     setSubmitting(true);
     setError('');
     try {
-      await financeApi.createAccount({ name, type, openingBalance, openingDate });
+      await financeApi.createAccount({ name, type, openingBalance, openingDate, holderId: holderId || null });
       onDone();
       onClose();
     } catch (err: any) {
@@ -77,6 +78,18 @@ const AddAccountModal: React.FC<{ onClose: () => void; onDone: () => void }> = (
           <input id="acct-opening" className="form-input" inputMode="decimal" required value={opening} onChange={(e) => setOpening(e.target.value)} />
           <span className="form-hint">{t('fin.acct.openingHint')}</span>
         </div>
+        {canSetHolder && partners.length > 0 && (
+          <div className="form-group">
+            <label className="form-label" htmlFor="acct-holder">{t('fin.acct.holder')}</label>
+            <select id="acct-holder" className="form-select" value={holderId} onChange={(e) => setHolderId(e.target.value)}>
+              <option value="">{t('fin.acct.holderShared')}</option>
+              {partners.filter((p) => p.active).map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+            <span className="form-hint">{t('fin.acct.holderHint')}</span>
+          </div>
+        )}
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
             {t('common.cancel')}
@@ -186,6 +199,8 @@ export const AccountsPage: React.FC = () => {
   const [reversing, setReversing] = useState<FinanceEntry | null>(null);
 
   const { data: accounts = [], isLoading } = useQuery({ queryKey: ['finance', 'accounts'], queryFn: financeApi.getAccounts, staleTime: 30_000 });
+  const { data: partners = [] } = useQuery({ queryKey: ['finance', 'partners'], queryFn: financeApi.getPartners, staleTime: 30_000 });
+  const canSetHolder = can('manageFinanceSetup'); // who holds an account decides whose money it is
   const { data: transfers } = useQuery({
     queryKey: ['finance', 'entries', 'transfer', page],
     queryFn: () => financeApi.getEntries({ kind: 'transfer', page }),
@@ -196,6 +211,16 @@ export const AccountsPage: React.FC = () => {
   const done = (title: string) => () => {
     refresh();
     setToast({ id: Date.now().toString(), type: 'success', title, message: t('fin.savedMessage') });
+  };
+
+  const changeHolder = async (account: FinanceAccount, holderId: string) => {
+    try {
+      await financeApi.updateAccount(account.id, { holderId: holderId || null });
+      refresh();
+      setToast({ id: Date.now().toString(), type: 'success', title: t('fin.acct.holderChanged'), message: t('fin.savedMessage') });
+    } catch (err: any) {
+      setToast({ id: Date.now().toString(), type: 'error', title: t('fin.acct.updateFailed'), message: err.message });
+    }
   };
 
   const toggleActive = async (account: FinanceAccount) => {
@@ -246,6 +271,7 @@ export const AccountsPage: React.FC = () => {
                 <tr>
                   <th>{t('common.account')}</th>
                   <th>{t('fin.acct.type')}</th>
+                  <th>{t('fin.acct.holder')}</th>
                   <th>{t('fin.acct.opening')}</th>
                   <th style={{ textAlign: 'right' }}>{t('fin.acct.balance')}</th>
                   <th></th>
@@ -258,6 +284,24 @@ export const AccountsPage: React.FC = () => {
                       {a.name} {!a.active && <span className="badge badge-cancelled">{t('common.inactive')}</span>}
                     </td>
                     <td>{financeApi.ACCOUNT_TYPE_LABELS[a.type]}</td>
+                    <td>
+                      {canSetHolder && (partners.length > 0 || a.holderId) ? (
+                        <select
+                          className="form-select"
+                          aria-label={t('fin.acct.holderFor', { name: a.name })}
+                          value={a.holderId ?? ''}
+                          onChange={(e) => changeHolder(a, e.target.value)}
+                          style={{ width: 'auto', padding: '0.25rem 0.5rem', fontSize: '0.8125rem' }}
+                        >
+                          <option value="">{t('fin.acct.holderShared')}</option>
+                          {partners.map((p) => (
+                            <option key={p.id} value={p.id}>{p.name}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        a.holderName ?? t('fin.acct.holderShared')
+                      )}
+                    </td>
                     <td>
                       <Money santim={a.openingBalance} /> <span className="form-hint">{t('fin.acct.on', { date: formatDate(a.openingDate) })}</span>
                     </td>
@@ -279,7 +323,7 @@ export const AccountsPage: React.FC = () => {
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={3} style={{ fontWeight: 600 }}>{t('fin.acct.totalActive')}</td>
+                  <td colSpan={4} style={{ fontWeight: 600 }}>{t('fin.acct.totalActive')}</td>
                   <td style={{ textAlign: 'right', fontWeight: 800 }}>
                     <Money santim={total} />
                   </td>
@@ -341,7 +385,7 @@ export const AccountsPage: React.FC = () => {
         <Pagination page={page} total={transfers?.total || 0} onPageChange={setPage} />
       </div>
 
-      {modal === 'account' && <AddAccountModal onClose={() => setModal(null)} onDone={done(t('fin.acct.added'))} />}
+      {modal === 'account' && <AddAccountModal partners={partners} canSetHolder={canSetHolder} onClose={() => setModal(null)} onDone={done(t('fin.acct.added'))} />}
       {modal === 'transfer' && <TransferModal accounts={accounts} onClose={() => setModal(null)} onDone={done(t('fin.tr.recorded'))} />}
       {reversing && <ReverseEntryModal entry={reversing} onClose={() => setReversing(null)} onDone={done(t('fin.reversalPosted'))} />}
     </div>

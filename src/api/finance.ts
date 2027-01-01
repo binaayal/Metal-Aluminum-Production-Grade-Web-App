@@ -17,6 +17,8 @@ export interface FinanceAccount {
   openingDate: string;
   balance: number;
   active: boolean;
+  holderId: string | null; // the partner whose money this is; null = shared
+  holderName: string | null;
   createdAt: string;
 }
 
@@ -70,10 +72,10 @@ export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = ACCOUNT_TYPE_NAM
 
 export const getAccounts = () => apiGet<FinanceAccount[]>('/api/finance/accounts');
 
-export const createAccount = (input: { name: string; type: AccountType; openingBalance: number; openingDate: string }) =>
+export const createAccount = (input: { name: string; type: AccountType; openingBalance: number; openingDate: string; holderId?: string | null }) =>
   apiPost<FinanceAccount>('/api/finance/accounts', input);
 
-export const updateAccount = (id: string, input: { name?: string; active?: boolean }) =>
+export const updateAccount = (id: string, input: { name?: string; active?: boolean; holderId?: string | null }) =>
   apiPatch<FinanceAccount>(`/api/finance/accounts/${id}`, input);
 
 export const createTransfer = (input: {
@@ -381,6 +383,72 @@ export interface MonthlyReport {
 
 export const getWeeklyReport = (week?: string) => apiGet<WeeklyReport>('/api/finance/reports/weekly', { week });
 export const getMonthlyReport = (year: number, month?: string) => apiGet<MonthlyReport>('/api/finance/reports/monthly', { year: String(year), month });
+// ── Partners and the Saturday settlement (S.1) ───────────
+
+export interface Partner {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+export interface SettlementPartner {
+  userId: string;
+  name: string;
+  income: number;
+  expenses: number;
+  net: number;
+  profitShare: number;
+  settlement: number; // > 0 sends, < 0 receives
+}
+
+export interface SettlementTransfer {
+  fromUserId: string;
+  fromName: string;
+  toUserId: string;
+  toName: string;
+  amount: number;
+}
+
+export interface SettlementHistory {
+  id: string;
+  status: 'settled' | 'reopened';
+  closedByName: string;
+  closedAt: string;
+  reopenedByName: string | null;
+  reopenedAt: string | null;
+  reopenReason: string | null;
+}
+
+export interface WeekSettlement {
+  weekStart: string;
+  weekEnd: string;
+  status: 'open' | 'settled';
+  today: string;
+  ended?: boolean;
+  pendingApprovals: number;
+  partners: SettlementPartner[];
+  shared: { income: number; expenses: number; net: number; accounts: string[] };
+  totals: { income: number; expenses: number; profit: number };
+  transfers: SettlementTransfer[];
+  accounts: Array<{ accountId: string; name: string; holderId: string | null; holderName: string | null; income: number; expenses: number }>;
+  history: SettlementHistory[];
+}
+
+export interface SettledWeek {
+  weekStart: string;
+  weekEnd: string;
+  totals: { income: number; expenses: number; profit: number };
+  transfers: SettlementTransfer[];
+  closedByName: string;
+  closedAt: string;
+}
+
+export const getPartners = () => apiGet<Partner[]>('/api/finance/partners');
+export const getWeekSettlement = (week?: string) => apiGet<WeekSettlement>('/api/finance/settlements/week', { week });
+export const getSettledWeeks = () => apiGet<SettledWeek[]>('/api/finance/settlements');
+export const closeWeek = (weekStart: string) => apiPost<WeekSettlement>('/api/finance/settlements/close', { weekStart });
+export const reopenWeek = (weekStart: string, reason: string) => apiPost<WeekSettlement>('/api/finance/settlements/reopen', { weekStart, reason });
+
 export const weeklyReportCsvUrl = (week: string) => `/api/finance/reports/weekly?week=${week}&format=csv`;
 export const monthlyReportCsvUrl = (year: number, month?: string) => `/api/finance/reports/monthly?year=${year}${month ? `&month=${month}` : ''}&format=csv`;
 

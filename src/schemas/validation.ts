@@ -120,7 +120,8 @@ export type CreateUserInput = z.infer<typeof CreateUserSchema>;
 export const UpdateUserSchema = z.object({
   name: z.string().min(2).optional(),
   role: z.enum(['owner', 'finance', 'staff', 'viewer']).optional(),
-  active: z.boolean().optional()
+  active: z.boolean().optional(),
+  isPartner: z.boolean().optional()
 });
 
 export type UpdateUserInput = z.infer<typeof UpdateUserSchema>;

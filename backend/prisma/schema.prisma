@@ -32,6 +32,7 @@ model User {
   passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz // sessions started before this are signed out
   lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz
   locale            String    @default("en") @db.VarChar(5) // display language: en | am
+  isPartner         Boolean   @default(false) @map("is_partner") // shares the weekly profit (Saturday settlement)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -46,7 +47,10 @@ model User {
   approvedEntries       FinanceEntry[]     @relation("EntryApprovedBy")
   rejectedEntries       FinanceEntry[]     @relation("EntryRejectedBy")
   reimbursedEntries     FinanceEntry[]     @relation("EntryReimbursedBy")
-  financeAccounts       FinanceAccount[]
+  financeAccounts       FinanceAccount[]   @relation("AccountCreatedBy")
+  heldAccounts          FinanceAccount[]   @relation("AccountHolder")
+  closedSettlements     WeekSettlement[]   @relation("SettlementClosedBy")
+  reopenedSettlements   WeekSettlement[]   @relation("SettlementReopenedBy")
   receipts              Receipt[]
   receiptsAttached      EntryReceipt[]
   supplierBills         SupplierBill[]     @relation("BillCreatedBy")
@@ -470,14 +474,40 @@ model FinanceAccount {
   openingBalance BigInt      @map("opening_balance") // santim; may be negative (overdraft)
   openingDate    DateTime    @map("opening_date") @db.Date
   active         Boolean     @default(true)
+  // The partner whose money this is, for the Saturday settlement; null = shared account
+  holderId       String?     @map("holder_id") @db.Uuid
   createdBy      String      @map("created_by") @db.Uuid
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
 
-  creator     User           @relation(fields: [createdBy], references: [id])
+  creator     User           @relation("AccountCreatedBy", fields: [createdBy], references: [id])
+  holder      User?          @relation("AccountHolder", fields: [holderId], references: [id], onDelete: Restrict)
   entries     FinanceEntry[] @relation("EntryAccount")
   transfersIn FinanceEntry[] @relation("EntryToAccount")
 
+  @@index([holderId])
   @@map("accounts")
+  @@schema("finance")
+}
+
+/// A closed Sunday–Saturday week: the partners' figures as they were when it was closed.
+/// While a week is settled, no posted money dated in it can be added or changed (trigger).
+model WeekSettlement {
+  id           String    @id @default(uuid()) @db.Uuid
+  weekStart    DateTime  @map("week_start") @db.Date // a Sunday
+  weekEnd      DateTime  @map("week_end") @db.Date // the Saturday
+  status       String    @db.VarChar(10) // settled | reopened
+  summary      Json
+  closedBy     String    @map("closed_by") @db.Uuid
+  closedAt     DateTime  @default(now()) @map("closed_at") @db.Timestamptz
+  reopenedBy   String?   @map("reopened_by") @db.Uuid
+  reopenedAt   DateTime? @map("reopened_at") @db.Timestamptz
+  reopenReason String?   @map("reopen_reason") @db.Text
+
+  closer   User  @relation("SettlementClosedBy", fields: [closedBy], references: [id])
+  reopener User? @relation("SettlementReopenedBy", fields: [reopenedBy], references: [id], onDelete: Restrict)
+
+  @@index([weekStart])
+  @@map("week_settlements")
   @@schema("finance")
 }
 

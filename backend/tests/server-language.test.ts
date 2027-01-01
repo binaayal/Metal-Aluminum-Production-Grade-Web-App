@@ -92,7 +92,7 @@ describe('server messages in the user\'s language (L.2)', () => {
     expect(english.body).toContain('Date,Type,Details,Note,Money in,Money out,Balance,Recorded by');
 
     const weekly = await call('GET', '/api/finance/reports/weekly?week=2026-02-09&format=csv', { cookie, headers: { 'x-locale': 'am' } });
-    expect(weekly.body).toContain('ሳምንታዊ የፋይናንስ ሪፖርት ከ2026-02-09 እስከ 2026-02-15');
+    expect(weekly.body).toContain('ሳምንታዊ የፋይናንስ ሪፖርት ከ2026-02-08 እስከ 2026-02-14');
     expect(weekly.body).toContain('ሂሳብ,መነሻ,በዚህ ሳምንት የተከፈተ,ገቢ,ወጪ');
     const monthly = await call('GET', '/api/finance/reports/monthly?year=2026&format=csv', { cookie, headers: { 'x-locale': 'am' } });
     expect(monthly.body).toContain('ወር,ገቢ,ወጪ,ትርፍ (በጥሬ ገንዘብ መሠረት),ተሻሽሏል');

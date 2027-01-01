@@ -26,8 +26,10 @@ async function balances(client: TxClient | typeof prisma = prisma): Promise<Map<
   return new Map(rows.map((r) => [r.id, fromDb(r.balance)]));
 }
 
+const accountInclude = { holder: { select: { name: true } } } as const;
+
 function toAccountResponse(
-  a: { id: string; name: string; type: string; openingBalance: bigint; openingDate: Date; active: boolean; createdAt: Date },
+  a: { id: string; name: string; type: string; openingBalance: bigint; openingDate: Date; active: boolean; createdAt: Date; holderId: string | null; holder?: { name: string } | null },
   balance: number
 ): AccountResponse {
   return {
@@ -38,20 +40,22 @@ function toAccountResponse(
     openingDate: fromDbDate(a.openingDate),
     balance,
     active: a.active,
+    holderId: a.holderId,
+    holderName: a.holder?.name ?? null,
     createdAt: a.createdAt.toISOString(),
   };
 }
 
 export async function findAccounts(): Promise<AccountResponse[]> {
   const [accounts, bal] = await Promise.all([
-    prisma.financeAccount.findMany({ orderBy: [{ active: 'desc' }, { name: 'asc' }] }),
+    prisma.financeAccount.findMany({ include: accountInclude, orderBy: [{ active: 'desc' }, { name: 'asc' }] }),
     balances(),
   ]);
   return accounts.map((a) => toAccountResponse(a, bal.get(a.id) ?? fromDb(a.openingBalance)));
 }
 
 export async function findAccount(id: string): Promise<AccountResponse | null> {
-  const a = await prisma.financeAccount.findUnique({ where: { id } });
+  const a = await prisma.financeAccount.findUnique({ where: { id }, include: accountInclude });
   if (!a) return null;
   return toAccountResponse(a, (await balances()).get(a.id) ?? fromDb(a.openingBalance));
 }
@@ -65,13 +69,14 @@ export async function createAccount(data: {
   type: AccountResponse['type'];
   openingBalance: number;
   openingDate: Date;
+  holderId?: string | null;
   createdBy: string;
 }): Promise<AccountResponse> {
-  const a = await prisma.financeAccount.create({ data: { ...data, openingBalance: BigInt(data.openingBalance) } });
+  const a = await prisma.financeAccount.create({ data: { ...data, openingBalance: BigInt(data.openingBalance) }, include: accountInclude });
   return toAccountResponse(a, data.openingBalance);
 }
 
-export async function updateAccount(id: string, data: { name?: string; active?: boolean }): Promise<AccountResponse> {
+export async function updateAccount(id: string, data: { name?: string; active?: boolean; holderId?: string | null }): Promise<AccountResponse> {
   await prisma.financeAccount.update({ where: { id }, data });
   return (await findAccount(id))!;
 }

@@ -16,7 +16,7 @@ export const finReports: Record<keyof typeof en, string> = {
   'frep.weekOf': 'ሳምንት ከ{start} እስከ {end}',
   'frep.revisedHint': 'በዚህ ሳምንት ቀን የተጻፉ ግቤቶች ሳምንቱ ካለቀ በኋላ ገብተዋል',
   'frep.revised': 'ተሻሽሏል',
-  'frep.weekHint': 'ከሰኞ–እሑድ፣ በአዲስ አበባ ሰዓት',
+  'frep.weekHint': 'ከእሑድ–ቅዳሜ፣ በአዲስ አበባ ሰዓት',
   'frep.accounts': 'ሂሳቦች',
   'frep.transfers': 'በሂሳቦች መካከል ዝውውሮች',
   'frep.transfersHint': 'ለብቻ የታዩ፦ ዝውውር ገቢም ወጪም አይደለም።',

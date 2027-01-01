@@ -297,6 +297,20 @@ export const en = {
   'st.paidBackTo': 'paid back to {name}',
 
   // ── CSV reports ──
+  // ── Saturday settlement ──
+  'settle.notSunday': 'A week starts on a Sunday.',
+  'settle.notEnded': 'This week ends on {date}; it can be closed from then.',
+  'settle.alreadyClosed': 'This week is already settled.',
+  'settle.notClosed': 'This week is not settled.',
+  'settle.pending': '{count} expense(s) dated this week still wait for approval. Approve or reject them first.',
+  'settle.noPartners': 'Mark the partners in User Management first.',
+  'settle.locked': 'The week of {from} to {to} is settled, so money dated in it can’t be added, changed or reversed. An owner can reopen the week.',
+  'fin.holderNotPartner': 'Only a partner can hold an account. Mark them as a partner in User Management.',
+  'users.partnerHoldsAccounts': 'This partner holds accounts ({accounts}). Give them to another partner or make them shared first.',
+  'field.notPartner': 'Not a partner',
+  'field.notSunday': 'Not a Sunday',
+  'field.holdsAccounts': 'Holds accounts',
+
   'reports.tooManyOrders': 'This period has {count} orders; one margin report covers at most {max}. Choose a shorter period.',
 
   'csv.amountsInEtb': 'Amounts in ETB',
@@ -313,7 +327,7 @@ export const en = {
   'csv.totalMoneyOut': 'Total money out',
   'csv.closingBalance': 'Closing balance',
   'csv.notBalanced': 'WARNING: the lines do not add up to the closing balance',
-  'csv.weeklyTitle': 'Weekly finance report {from} to {to} (Monday-Sunday, {timezone})',
+  'csv.weeklyTitle': 'Weekly finance report {from} to {to} (Sunday-Saturday, {timezone})',
   'csv.revisedSuffix': ' - REVISED',
   'csv.accounts': 'Accounts',
   'csv.account': 'Account',

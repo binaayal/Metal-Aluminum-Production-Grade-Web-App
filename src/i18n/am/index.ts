@@ -18,6 +18,7 @@ import { finance3 } from './finance3';
 import { finance4 } from './finance4';
 import { bills } from './bills';
 import { finReports } from './finReports';
+import { settlement } from './settlement';
 
 // Every English key must have an Amharic text: `satisfies Messages` fails the build otherwise
-export const am = { ...common, ...shell, ...status, ...validation, ...dashboard, ...production, ...recipes, ...inventory, ...orders, ...quotes, ...purchasing, ...insights, ...admin, ...finance, ...finance2, ...finance3, ...finance4, ...bills, ...finReports } satisfies Messages;
+export const am = { ...common, ...shell, ...status, ...validation, ...dashboard, ...production, ...recipes, ...inventory, ...orders, ...quotes, ...purchasing, ...insights, ...admin, ...finance, ...finance2, ...finance3, ...finance4, ...bills, ...finReports, ...settlement } satisfies Messages;
