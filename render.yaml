@@ -50,4 +50,9 @@ databases:
     plan: basic-1gb # choose a plan with automated backups/PITR; see docs/operations.md
     databaseName: metal_aluminum
     postgresMajorVersion: "16"
+    # Storage, set on purpose rather than left to the default. Growth is roughly 100–250 MB
+    # a year of records plus about 2 GB a year of receipt photos at 20 a day (photos are
+    # shrunk to ~300 KB in the browser), so 10 GB lasts several years. It can be raised
+    # later in the dashboard without downtime, but never lowered. See docs/operations.md §4.
+    diskSizeGB: 10
     ipAllowList: [] # private network only: reachable from the web service, not the internet

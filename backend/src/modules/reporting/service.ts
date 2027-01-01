@@ -9,6 +9,7 @@ import { can, type Role } from '../../lib/permissions.js';
 import { etb, toCsv } from '../../lib/csv.js';
 import { businessDay, monthStart } from '../../lib/dates.js';
 import { statusLabel, t } from '../../i18n/index.js';
+import { ValidationError } from '../../lib/errors.js';
 
 /**
  * Reporting module — read-only aggregator.
@@ -324,19 +325,33 @@ function marginRow(o: OrderLike, cost: { materialCost: number; uncostedLines: nu
   };
 }
 
+/**
+ * Orders one margin report covers at most. A longer period is refused with a message
+ * rather than cut short, since totals over part of the orders would be wrong.
+ */
+export const MAX_MARGIN_ORDERS = 10_000;
+const MARGIN_PAGE = 500;
+
 /** Orders placed in [from, to] (Addis Ababa days), excluding cancelled ones. Material cost only. */
-export async function getOrderMargins(params: { from?: string; to?: string }) {
+export async function getOrderMargins(params: { from?: string; to?: string }, maxOrders = MAX_MARGIN_ORDERS) {
   const to = params.to ?? businessDay();
   const from = params.from ?? monthStart(to);
-  const all: OrderLike[] = [];
-  for (let offset = 0; offset < 5000; offset += 200) {
-    const page = await orders.listOrders({ from: `${from}T00:00:00+03:00`, to: `${to}T23:59:59.999+03:00`, limit: 200, offset });
-    all.push(...page.items);
-    if (page.items.length < 200) break;
+  const range = { from: `${from}T00:00:00+03:00`, to: `${to}T23:59:59.999+03:00` };
+  // Page by page, keeping only the small margin rows, so memory stays low on long periods
+  let page = await orders.listOrders({ ...range, limit: MARGIN_PAGE, offset: 0 });
+  if (page.total > maxOrders) {
+    throw new ValidationError(t('reports.tooManyOrders', { count: page.total, max: maxOrders }), { from: t('field.rangeTooLong') });
   }
-  const active = all.filter((o) => o.status !== 'Cancelled');
-  const costs = await production.materialCostByOrder(active.map((o) => o.id));
-  const rows = active.map((o) => marginRow(o, costs.get(o.id))).sort((a, b) => a.orderDate.localeCompare(b.orderDate));
+  const rows: Array<ReturnType<typeof marginRow>> = [];
+  for (let offset = 0; ; ) {
+    const active = page.items.filter((o) => o.status !== 'Cancelled');
+    const costs = await production.materialCostByOrder(active.map((o) => o.id));
+    rows.push(...active.map((o) => marginRow(o, costs.get(o.id))));
+    offset += MARGIN_PAGE;
+    if (page.items.length < MARGIN_PAGE || offset >= page.total) break;
+    page = await orders.listOrders({ ...range, limit: MARGIN_PAGE, offset });
+  }
+  rows.sort((a, b) => a.orderDate.localeCompare(b.orderDate));
   const priced = rows.filter((r) => r.revenue !== null);
   const revenue = priced.reduce((s, r) => s + r.revenue!, 0);
   const materialCost = priced.reduce((s, r) => s + r.materialCost, 0);

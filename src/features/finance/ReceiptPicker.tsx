@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Camera, FileText, X } from 'lucide-react';
 import * as financeApi from '../../api/finance';
+import { shrinkForUpload } from '../../api/shrinkImage';
 import { t } from '../../i18n';
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024; // the server's limit, after photos are made smaller
+const MAX_PHOTO_BYTES = 40 * 1024 * 1024; // larger than any phone photo; guards the browser's memory
 
 interface Props {
   receiptIds: string[];
@@ -21,14 +23,17 @@ export const ReceiptPicker: React.FC<Props> = ({ receiptIds, onChange, max = 5 }
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > MAX_BYTES) {
+    const isPhoto = file.type.startsWith('image/');
+    if (file.size > (isPhoto ? MAX_PHOTO_BYTES : MAX_BYTES)) {
       setError(t('fin.receipt.tooBig'));
       return;
     }
     setUploading(true);
     setError('');
     try {
-      const receipt = await financeApi.uploadReceipt(file);
+      const upload = await shrinkForUpload(file);
+      if (upload.size > MAX_BYTES) throw new Error(t('fin.receipt.tooBig'));
+      const receipt = await financeApi.uploadReceipt(upload);
       setNames((n) => ({ ...n, [receipt.id]: file.name }));
       onChange([...receiptIds, receipt.id]);
     } catch (err: any) {

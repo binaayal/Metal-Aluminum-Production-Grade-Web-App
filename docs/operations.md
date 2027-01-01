@@ -69,6 +69,8 @@ Review the generated SQL (add backfills or `CHECK` constraints by hand if needed
 
 - **Instances:** stateless; scale `numInstances` freely. Sessions are in Postgres. `render.yaml` starts with one `starter` instance to keep costs down. Deploys still have no downtime, but a crash takes the site down until Render restarts the instance, so the 99.9% target (NFR-3.1) needs `plan: standard` (or larger) and `numInstances: 2`.
 - **Login rate limit:** 10 attempts / 15 min per client IP + email, counted **per instance** — with N instances an attacker gets at most N× that. Move the counters to a shared store (e.g. Redis) only if that ever matters.
+- **Database storage:** `render.yaml` sets `diskSizeGB: 10`. Measured sizes: an ordinary record (entry, order line, stock movement, status change, sign-in) is about 0.5–1 KB with its indexes, so a busy day of ~300 records adds under 1 MB, or **100–250 MB a year**. Receipt photos dominate: the browser shrinks each to a JPEG of at most 1600 px (about 200–400 KB, see `src/api/shrinkImage.ts`), so 20 a day is **about 2 GB a year**. PDFs are stored as uploaded (up to 5 MB). Check the storage graph in the Render database dashboard monthly and raise the size before it passes 80%: when the disk is full, reads still work but every save fails. Remember that daily off-site backups hold every receipt, so backup storage grows with the database × the retention period (section 5).
+- **Margin per order:** one report covers at most 10,000 orders; a longer period is refused with a message asking for a shorter one, rather than showing totals over only part of the orders.
 - **Read replica:** deliberately not provisioned (architecture §4, full-stack-design §3.4). Revisit only if `EXPLAIN ANALYZE` on a real report query shows it slowing the operational path.
 
 ---
@@ -132,6 +134,7 @@ Every quarter, restore the latest dump into a scratch database and check:
 - **Uptime check:** an external monitor (e.g. UptimeRobot or Better Stack) on `https://<your-domain>/health` every minute, alerting after 2 consecutive failures. `/health` returns `503` if the database is unreachable, which also makes Render restart/replace the instance.
 - **On-call owner:** `<name, contact>` — the requirement is a named person, not just a dashboard.
 - **Deploy failures:** enable Render notifications for failed deploys.
+- **Database storage:** look at the storage graph monthly (section 4) and raise `diskSizeGB` in the dashboard before it passes 80%; a full disk makes every save fail.
 - **Logs:** JSON lines in Render's log stream. Worth alerting on: `"level":50` (unhandled errors), `Health check: database unreachable`, and bursts of `RATE_LIMITED` (someone guessing passwords).
 - **Audit trail (NFR-2.3):** who changed what is in the database, not the logs: `inventory.stock_movements`, `inventory.stock_reservations`, `orders.order_status_events`, `production.job_status_events`, `finance.entries` (who recorded, approved, paid back or reversed each entry), `purchasing.goods_receipts`, and the recipe versions in `production.recipes`.
 

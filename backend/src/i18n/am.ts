@@ -298,6 +298,8 @@ export const am: Record<keyof typeof en, string> = {
   'st.paidBackTo': 'ለ{name} ተመልሷል',
 
   // ── CSV reports ──
+  'reports.tooManyOrders': 'ይህ ጊዜ {count} ትዕዛዞች አሉት፤ አንድ የትርፍ ሪፖርት ቢበዛ {max} ይሸፍናል። አጠር ያለ ጊዜ ይምረጡ።',
+
   'csv.amountsInEtb': 'መጠኖቹ በብር ናቸው',
   'csv.statementTitle': 'የሂሳብ መግለጫ፦ {account}',
   'csv.period': 'ጊዜ',

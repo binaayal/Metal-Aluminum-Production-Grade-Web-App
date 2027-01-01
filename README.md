@@ -375,7 +375,7 @@ Modules interact **only through each other's `index.ts` barrel**; repositories n
 | **Expense control** | Owner-managed categories (deactivated, never deleted), monthly budgets with spent / committed / remaining and an 80% warning. Over-budget spending needs the owner and a written reason. |
 | **Bills and owed** | Supplier bills (paying one creates exactly one expense, so purchases are counted once), recurring bills listed when due and entered by a person, customer balances (order total incl. VAT − payments) and supplier balances. |
 | **Reports** | Weekly report (Monday–Sunday, Africa/Addis_Ababa) and monthly profit on a **cash basis**, on screen and as CSV. |
-| **Receipts** | JPEG/PNG/WebP/PDF up to 5 MB, identified by content, stored in Postgres (shared by all instances, included in backups), served only to authorized users. |
+| **Receipts** | Photos (JPEG/PNG/WebP) are shrunk in the browser to a JPEG of at most 1600 px (about 10× smaller, so photos of any size can be added); PDFs up to 5 MB. Identified by content, stored in Postgres (shared by all instances, included in backups), served only to authorized users. |
 
 ## Expenses and accounts (Phase 2)
 

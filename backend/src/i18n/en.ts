@@ -297,6 +297,8 @@ export const en = {
   'st.paidBackTo': 'paid back to {name}',
 
   // ── CSV reports ──
+  'reports.tooManyOrders': 'This period has {count} orders; one margin report covers at most {max}. Choose a shorter period.',
+
   'csv.amountsInEtb': 'Amounts in ETB',
   'csv.statementTitle': 'Account statement: {account}',
   'csv.period': 'Period',

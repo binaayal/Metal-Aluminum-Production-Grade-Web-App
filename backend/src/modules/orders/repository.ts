@@ -169,7 +169,7 @@ export async function findAllOrders(params: {
     prisma.order.findMany({
       where,
       include: orderInclude,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], // id breaks ties, so paging never skips or repeats an order
       take: params.limit,
       skip: params.offset,
     }),
