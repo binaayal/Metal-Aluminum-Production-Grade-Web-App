@@ -1,7 +1,7 @@
 import prisma, { Prisma } from '../../lib/prisma.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { can, type Role } from '../../lib/permissions.js';
-import { fromDb, fromDbDate, toDbDate } from '../../lib/money.js';
+import { formatETB, fromDb, fromDbDate, toDbDate } from '../../lib/money.js';
 import { addDays, businessDay, monthStart, nextMonthStart, weekStart, withDay } from '../../lib/dates.js';
 import { vatOf } from '../../lib/pricing.js';
 import { etb, toCsv } from '../../lib/csv.js';
@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import * as orders from '../orders/index.js'; // cross-module reads through the barrel
 import * as repo from './repository.js';
 import type { AccountResponse, Created, EntryResponse } from './types.js';
+import { statusLabel, t } from '../../i18n/index.js';
 
 type TxClient = Prisma.TransactionClient;
 
@@ -45,7 +46,7 @@ async function idempotentEntry(
 
 function replay(existing: EntryResponse, actor: Actor): Created<EntryResponse> {
   if (existing.createdBy !== actor.id) {
-    throw new ConflictError('This submission key was already used by someone else. Reload the form and try again.');
+    throw new ConflictError(t('error.keyUsedReload'));
   }
   return { record: existing, replayed: true };
 }
@@ -53,12 +54,12 @@ function replay(existing: EntryResponse, actor: Actor): Created<EntryResponse> {
 /** An account a new entry may use: exists, active, and opened on or before the business date. */
 async function usableAccount(tx: TxClient, id: string, businessDate: string, field: string) {
   const account = await repo.findAccountRaw(id, tx);
-  if (!account) throw new ValidationError('Account not found.', { [field]: 'Unknown account' });
-  if (!account.active) throw new ValidationError('That account is deactivated.', { [field]: 'Account is deactivated' });
+  if (!account) throw new ValidationError(t('fin.accountNotFound'), { [field]: t('field.unknownAccount') });
+  if (!account.active) throw new ValidationError(t('fin.accountDeactivated'), { [field]: t('field.accountDeactivated') });
   if (toDbDate(businessDate) < account.openingDate) {
     // Its opening balance already covers everything before that date
-    throw new ValidationError(`${account.name} opened on ${account.openingDate.toISOString().slice(0, 10)}; the date can't be earlier.`, {
-      businessDate: 'Before the account was opened',
+    throw new ValidationError(t('fin.beforeAccountOpened', { account: account.name, date: account.openingDate.toISOString().slice(0, 10) }), {
+      businessDate: t('field.beforeAccountOpened'),
     });
   }
   return account;
@@ -78,7 +79,7 @@ export async function createAccount(data: {
   try {
     return await repo.createAccount({ ...data, name: data.name.trim(), openingDate: toDbDate(data.openingDate) });
   } catch (err) {
-    if (isUniqueViolation(err, 'name')) throw new ValidationError('An account with that name already exists.', { name: 'Already used' });
+    if (isUniqueViolation(err, 'name')) throw new ValidationError(t('fin.accountNameUsed'), { name: t('field.alreadyUsed') });
     throw err;
   }
 }
@@ -88,7 +89,7 @@ export async function updateAccount(id: string, data: { name?: string; active?: 
   try {
     return await repo.updateAccount(id, { ...data, name: data.name?.trim() });
   } catch (err) {
-    if (isUniqueViolation(err, 'name')) throw new ValidationError('An account with that name already exists.', { name: 'Already used' });
+    if (isUniqueViolation(err, 'name')) throw new ValidationError(t('fin.accountNameUsed'), { name: t('field.alreadyUsed') });
     throw err;
   }
 }
@@ -100,7 +101,7 @@ export async function createTransfer(
   actor: Actor
 ): Promise<Created<EntryResponse>> {
   if (data.fromAccountId === data.toAccountId) {
-    throw new ValidationError('Choose two different accounts.', { toAccountId: 'Same as the source account' });
+    throw new ValidationError(t('fin.sameAccounts'), { toAccountId: t('field.sameAsSource') });
   }
   return idempotentEntry(data.idempotencyKey, actor, async (tx) => {
     await usableAccount(tx, data.fromAccountId, data.businessDate, 'fromAccountId');
@@ -164,11 +165,11 @@ export async function reverseEntry(
     await tx.$queryRaw`SELECT id FROM finance.entries WHERE id = ${id}::uuid FOR UPDATE`;
     const original = await repo.findEntryRaw(id, tx);
     if (!original) throw new NotFoundError('Entry', id);
-    if (original.status !== 'posted') throw new ValidationError('Only posted entries can be reversed.');
-    if (original.reversalOfId) throw new ValidationError('A reversal cannot itself be reversed; post a new entry instead.');
-    if (original.reversedBy) throw new ConflictError('This entry has already been reversed.');
+    if (original.status !== 'posted') throw new ValidationError(t('fin.reverseOnlyPosted'));
+    if (original.reversalOfId) throw new ValidationError(t('fin.reverseReversal'));
+    if (original.reversedBy) throw new ConflictError(t('fin.alreadyReversed'));
     if (actor.role !== 'owner' && original.createdBy === actor.id) {
-      throw new ForbiddenError('You cannot reverse your own entry; ask the owner or another finance user.');
+      throw new ForbiddenError(t('fin.reverseOwn'));
     }
 
     // Same kind, accounts and classification, amount negated, on the ORIGINAL business
@@ -205,12 +206,12 @@ const MAX_RECEIPTS_PER_ENTRY = 5;
 /** Receipts the actor uploaded and that aren't attached anywhere yet. */
 async function attachableReceipts(tx: TxClient, receiptIds: string[], actor: Actor): Promise<string[]> {
   const ids = [...new Set(receiptIds)];
-  if (ids.length > MAX_RECEIPTS_PER_ENTRY) throw new ValidationError(`Attach at most ${MAX_RECEIPTS_PER_ENTRY} receipts.`);
+  if (ids.length > MAX_RECEIPTS_PER_ENTRY) throw new ValidationError(t('fin.maxReceipts', { max: MAX_RECEIPTS_PER_ENTRY }));
   const found = await repo.findReceiptsMeta(tx, ids);
   for (const id of ids) {
     const r = found.find((f) => f.id === id);
-    if (!r || r.uploadedBy !== actor.id) throw new ValidationError('Receipt not found.', { receiptIds: 'Upload the receipt again' });
-    if (r.attachment) throw new ValidationError('That receipt is already attached to another entry.', { receiptIds: 'Already attached' });
+    if (!r || r.uploadedBy !== actor.id) throw new ValidationError(t('fin.receiptNotFound'), { receiptIds: t('field.uploadAgain') });
+    if (r.attachment) throw new ValidationError(t('fin.receiptAttached'), { receiptIds: t('field.alreadyAttached') });
   }
   return ids;
 }
@@ -219,13 +220,13 @@ async function attachableReceipts(tx: TxClient, receiptIds: string[], actor: Act
 async function expenseClassification(tx: TxClient, subcategoryId: string, categoryId: string, description: string | undefined) {
   const sub = await repo.findSubcategory(tx, subcategoryId);
   if (!sub || sub.categoryId !== categoryId) {
-    throw new ValidationError('Choose a subcategory of the selected category.', { subcategoryId: 'Not in that category' });
+    throw new ValidationError(t('fin.subcategoryMismatch'), { subcategoryId: t('field.notInCategory') });
   }
   if (!sub.active || !sub.category.active) {
-    throw new ValidationError('That category is no longer in use.', { categoryId: 'Deactivated' });
+    throw new ValidationError(t('fin.categoryInactive'), { categoryId: t('field.deactivated') });
   }
   if (sub.category.requiresDescription && !description?.trim()) {
-    throw new ValidationError(`A description is required for "${sub.category.name}" expenses.`, { description: 'Required' });
+    throw new ValidationError(t('fin.descriptionRequired', { category: sub.category.name }), { description: t('field.required') });
   }
   return sub;
 }
@@ -252,9 +253,9 @@ export async function createIncome(
   let paymentPurpose = data.paymentPurpose ?? null;
   if (data.orderId) {
     const order = await orders.getOrder(data.orderId).catch(() => null);
-    if (!order) throw new ValidationError('Order not found.', { orderId: 'Unknown order' });
+    if (!order) throw new ValidationError(t('fin.orderNotFound'), { orderId: t('field.unknownOrder') });
     if (customerId && customerId !== order.customerId) {
-      throw new ValidationError('That order belongs to a different customer.', { orderId: 'Different customer' });
+      throw new ValidationError(t('fin.orderOtherCustomer'), { orderId: t('field.differentCustomer') });
     }
     customerId = order.customerId;
     // Descriptive label only (balances never depend on it): a deposit until the
@@ -264,9 +265,9 @@ export async function createIncome(
       paymentPurpose = required > 0 && (await repo.orderPaidTotal(order.id)) < required ? 'deposit' : 'balance';
     }
   } else if (paymentPurpose) {
-    throw new ValidationError('Only a payment against an order can be a deposit or balance.', { paymentPurpose: 'Choose an order' });
+    throw new ValidationError(t('fin.purposeNeedsOrder'), { paymentPurpose: t('field.chooseOrder') });
   } else if (customerId && !(await orders.getCustomer(customerId).catch(() => null))) {
-    throw new ValidationError('Customer not found.', { customerId: 'Unknown customer' });
+    throw new ValidationError(t('orders.customerNotFound'), { customerId: t('field.unknownCustomer') });
   }
 
   return idempotentEntry(data.idempotencyKey, actor, async (tx) => {
@@ -312,15 +313,15 @@ export async function createExpense(
 ): Promise<Created<EntryResponse>> {
   const reimburse = data.reimburse ?? false;
   if (reimburse && data.accountId) {
-    throw new ValidationError("A claim to be paid back has no paying account yet; it's chosen when it's paid.", { accountId: 'Leave empty for a claim' });
+    throw new ValidationError(t('fin.claimNoAccount'), { accountId: t('field.leaveEmptyForClaim') });
   }
-  if (!reimburse && !data.accountId) throw new ValidationError('Choose the account the money came from.', { accountId: 'Required' });
+  if (!reimburse && !data.accountId) throw new ValidationError(t('fin.chooseAccount'), { accountId: t('field.required') });
   return idempotentEntry(data.idempotencyKey, actor, async (tx) => {
     if (data.accountId) await usableAccount(tx, data.accountId, data.businessDate, 'accountId');
     await expenseClassification(tx, data.subcategoryId, data.categoryId, data.description);
     if (data.supplierId) {
       const supplier = await repo.findSupplier(tx, data.supplierId);
-      if (!supplier || !supplier.active) throw new ValidationError('Supplier not found.', { supplierId: 'Unknown supplier' });
+      if (!supplier || !supplier.active) throw new ValidationError(t('fin.supplierNotFound'), { supplierId: t('field.unknownSupplier') });
     }
     const receiptIds = await attachableReceipts(tx, data.receiptIds ?? [], actor);
 
@@ -368,9 +369,9 @@ async function decide(id: string, actor: Actor, decision: (tx: TxClient, entry: 
   return prisma.$transaction(async (tx) => {
     const entry = await repo.lockEntry(tx, id);
     if (!entry) throw new NotFoundError('Entry', id);
-    if (entry.status !== 'pending') throw new ConflictError(`This entry was already ${entry.status}.`);
+    if (entry.status !== 'pending') throw new ConflictError(t('fin.entryAlready', { status: statusLabel(entry.status) }));
     if (actor.role !== 'owner' && entry.createdBy === actor.id) {
-      throw new ForbiddenError('You cannot approve or reject your own entry.');
+      throw new ForbiddenError(t('fin.decideOwn'));
     }
     return decision(tx, entry);
   });
@@ -380,14 +381,14 @@ export async function approveEntry(id: string, actor: Actor, overBudgetReason?: 
   return decide(id, actor, async (tx, entry) => {
     if (entry.accountId) {
       const account = await repo.findAccountRaw(entry.accountId, tx);
-      if (!account?.active) throw new ValidationError('The paying account has been deactivated; reject this entry instead.');
+      if (!account?.active) throw new ValidationError(t('fin.payingAccountDeactivated'));
     }
     let reason = entry.overBudgetReason;
     if (entry.kind === 'expense' && entry.categoryId) {
       await repo.lockCategoryMonth(tx, entry.categoryId, repo.monthRange(entry.businessDate).start);
       const impact = await budgetImpact(tx, entry.categoryId, entry.businessDate, Number(entry.amount));
       if (impact.exceeds) {
-        if (actor.role !== 'owner') throw new ForbiddenError('This expense is over budget: only the owner can approve it.');
+        if (actor.role !== 'owner') throw new ForbiddenError(t('fin.overBudgetOwnerOnly'));
         reason = overBudgetReason?.trim() || reason;
         if (!reason) throw overBudgetError(impact);
       }
@@ -460,7 +461,7 @@ export async function payClaims(
   data: { entryIds: string[]; accountId: string; paidOn: string; paymentMethod?: EntryResponse['paymentMethod'] & string },
   actor: Actor
 ): Promise<{ paid: EntryResponse[]; replayed: boolean }> {
-  if (data.paidOn > businessDay()) throw new ValidationError("A payment can't be dated in the future.", { paidOn: 'In the future' });
+  if (data.paidOn > businessDay()) throw new ValidationError(t('fin.paymentInFuture'), { paidOn: t('field.inTheFuture') });
   const ids = [...new Set(data.entryIds)].sort(); // fixed lock order: no deadlocks between batches
   return prisma.$transaction(async (tx) => {
     await usableAccount(tx, data.accountId, data.paidOn, 'accountId');
@@ -477,11 +478,11 @@ export async function payClaims(
         paid.push((await repo.findEntry(id, tx))!);
         continue;
       }
-      if (entry.status === 'pending') throw new ConflictError('A claim must be approved before it is paid.');
-      if (entry.status !== 'approved') throw new ConflictError(`This claim was already ${entry.status === 'posted' ? 'paid' : entry.status}.`);
-      if (actor.role !== 'owner' && entry.createdBy === actor.id) throw new ForbiddenError('You cannot pay back your own claim; ask the owner or another finance user.');
+      if (entry.status === 'pending') throw new ConflictError(t('fin.claimNotApproved'));
+      if (entry.status !== 'approved') throw new ConflictError(t('fin.claimAlready', { status: statusLabel(entry.status === 'posted' ? 'paid' : entry.status) }));
+      if (actor.role !== 'owner' && entry.createdBy === actor.id) throw new ForbiddenError(t('fin.payOwnClaim'));
       if (paidOn < entry.spentOn!) {
-        throw new ValidationError(`The money was spent on ${fromDbDate(entry.spentOn!)}; it can't be paid back before that.`, { paidOn: 'Before the spend date' });
+        throw new ValidationError(t('fin.paidBeforeSpent', { date: fromDbDate(entry.spentOn!) }), { paidOn: t('field.beforeSpendDate') });
       }
       paid.push(await repo.payClaim(tx, id, { accountId: data.accountId, paidOn, paymentMethod: data.paymentMethod ?? null, reimbursedBy: actor.id }));
     }
@@ -503,10 +504,10 @@ export function sniffReceiptType(buf: Buffer): string | null {
 }
 
 export async function uploadReceipt(file: Buffer, actor: Actor) {
-  if (file.length === 0) throw new ValidationError('The file is empty.');
-  if (file.length > MAX_RECEIPT_BYTES) throw new ValidationError('Receipts can be at most 5 MB.');
+  if (file.length === 0) throw new ValidationError(t('fin.fileEmpty'));
+  if (file.length > MAX_RECEIPT_BYTES) throw new ValidationError(t('fin.fileTooLarge'));
   const contentType = sniffReceiptType(file);
-  if (!contentType) throw new ValidationError('Receipts must be a JPEG, PNG or WebP photo, or a PDF.');
+  if (!contentType) throw new ValidationError(t('fin.fileType'));
   return repo.createReceipt({
     contentType,
     sizeBytes: file.length,
@@ -531,9 +532,9 @@ export async function attachReceiptsToEntry(entryId: string, receiptIds: string[
   return prisma.$transaction(async (tx) => {
     const entry = await repo.findEntryRaw(entryId, tx);
     if (!entry || (!can(actor.role, 'viewFinance') && entry.createdBy !== actor.id)) throw new NotFoundError('Entry', entryId);
-    if (entry.status === 'rejected') throw new ValidationError('Receipts cannot be added to a rejected entry.');
+    if (entry.status === 'rejected') throw new ValidationError(t('fin.receiptsRejected'));
     const existing = await tx.entryReceipt.count({ where: { entryId } });
-    if (existing + receiptIds.length > MAX_RECEIPTS_PER_ENTRY) throw new ValidationError(`An entry can have at most ${MAX_RECEIPTS_PER_ENTRY} receipts.`);
+    if (existing + receiptIds.length > MAX_RECEIPTS_PER_ENTRY) throw new ValidationError(t('fin.entryMaxReceipts', { max: MAX_RECEIPTS_PER_ENTRY }));
     await repo.attachReceipts(tx, entryId, await attachableReceipts(tx, receiptIds, actor), actor.id);
     return (await repo.findEntry(entryId, tx))!;
   });
@@ -577,13 +578,11 @@ export async function budgetImpact(client: TxClient | typeof prisma, categoryId:
 }
 
 function overBudgetError(impact: BudgetImpact): AppError {
-  const fmt = (n: number) => (n / 100).toFixed(2);
   return new AppError(
     'OVER_BUDGET',
-    `This takes the category over its monthly budget (ETB ${fmt(impact.projected)} of ETB ${fmt(impact.budget!)}). ` +
-      'The owner must approve it with a written reason.',
+    t('fin.overBudget', { projected: formatETB(impact.projected), budget: formatETB(impact.budget!) }),
     400,
-    { overBudgetReason: 'A written reason is required for over-budget spending' }
+    { overBudgetReason: t('field.overBudgetReason') }
   );
 }
 
@@ -622,7 +621,7 @@ export async function listBudgets(month: string) {
 
 export async function setBudget(data: { categoryId: string; month: string; amount: number }, actor: Actor) {
   const category = await prisma.expenseCategory.findUnique({ where: { id: data.categoryId } });
-  if (!category) throw new ValidationError('Category not found.', { categoryId: 'Unknown category' });
+  if (!category) throw new ValidationError(t('fin.categoryNotFound'), { categoryId: t('field.unknownCategory') });
   await repo.upsertBudget({ categoryId: data.categoryId, month: toDbDate(`${data.month}-01`), amount: data.amount, setBy: actor.id });
   return (await listBudgets(data.month)).find((b) => b.categoryId === data.categoryId)!;
 }
@@ -630,11 +629,11 @@ export async function setBudget(data: { categoryId: string; month: string; amoun
 // ── Category management (owner; used categories are never deleted) ──
 
 export async function createCategory(data: { name: string; requiresDescription: boolean; subcategories: string[] }) {
-  if (data.subcategories.length === 0) throw new ValidationError('Add at least one subcategory.', { subcategories: 'Required' });
+  if (data.subcategories.length === 0) throw new ValidationError(t('fin.addSubcategory'), { subcategories: t('field.required') });
   try {
     await repo.createCategory({ ...data, name: data.name.trim(), subcategories: [...new Set(data.subcategories.map((s) => s.trim()))] });
   } catch (err) {
-    if (isUniqueViolation(err, 'name')) throw new ValidationError('A category with that name already exists.', { name: 'Already used' });
+    if (isUniqueViolation(err, 'name')) throw new ValidationError(t('fin.categoryNameUsed'), { name: t('field.alreadyUsed') });
     throw err;
   }
   return listCategories(true);
@@ -644,7 +643,7 @@ export async function addSubcategory(categoryId: string, name: string) {
   try {
     await repo.createSubcategory(categoryId, name.trim());
   } catch (err) {
-    if (isUniqueViolation(err, 'name')) throw new ValidationError('That subcategory already exists.', { name: 'Already used' });
+    if (isUniqueViolation(err, 'name')) throw new ValidationError(t('fin.subcategoryExists'), { name: t('field.alreadyUsed') });
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') throw new NotFoundError('Category', categoryId);
     throw err;
   }
@@ -683,7 +682,7 @@ export const billTotalsByPurchaseOrder = (orderIds: string[], client: TxClient |
 /** For other modules (Purchasing): an active supplier, or a validation error. */
 export async function activeSupplier(id: string) {
   const supplier = await repo.findSupplier(prisma, id);
-  if (!supplier?.active) throw new ValidationError('Supplier not found.', { supplierId: 'Unknown or inactive supplier' });
+  if (!supplier?.active) throw new ValidationError(t('fin.supplierNotFound'), { supplierId: t('field.unknownOrInactiveSupplier') });
   return toSupplier(supplier);
 }
 
@@ -698,7 +697,7 @@ export async function createSupplier(data: { name: string; contactInfo?: string 
   try {
     return toSupplier(await repo.createSupplier({ name: data.name.trim(), contactInfo: data.contactInfo?.trim() || null }));
   } catch (err) {
-    if (isUniqueViolation(err, 'name')) throw new ValidationError('A supplier with that name already exists.', { name: 'Already used' });
+    if (isUniqueViolation(err, 'name')) throw new ValidationError(t('fin.supplierNameUsed'), { name: t('field.alreadyUsed') });
     throw err;
   }
 }
@@ -749,21 +748,21 @@ export async function createBill(
   const replayBill = async () => {
     const existing = await repo.findBillByKey(data.idempotencyKey, client);
     if (!existing) return null;
-    if (existing.createdBy !== actor.id) throw new ConflictError('This submission key was already used by someone else.');
+    if (existing.createdBy !== actor.id) throw new ConflictError(t('error.keyUsedOther'));
     return { record: (await repo.findBill(client, existing.id, today))!, replayed: true };
   };
   const replayed = await replayBill();
   if (replayed) return replayed;
-  if (data.dueDate < data.billDate) throw new ValidationError('The due date is before the bill date.', { dueDate: 'Before the bill date' });
+  if (data.dueDate < data.billDate) throw new ValidationError(t('fin.dueBeforeBill'), { dueDate: t('field.beforeBillDate') });
   if (!!data.recurringBillId !== !!data.periodMonth) {
-    throw new ValidationError('A recurring bill needs both the schedule and the billing period.', { periodMonth: 'Required with a schedule' });
+    throw new ValidationError(t('fin.recurringNeedsPeriod'), { periodMonth: t('field.requiredWithSchedule') });
   }
   const write = async (tx: TxClient) => {
     const supplier = await repo.findSupplier(tx, data.supplierId);
-    if (!supplier?.active) throw new ValidationError('Supplier not found.', { supplierId: 'Unknown supplier' });
+    if (!supplier?.active) throw new ValidationError(t('fin.supplierNotFound'), { supplierId: t('field.unknownSupplier') });
     await expenseClassification(tx, data.subcategoryId, data.categoryId, data.description);
     if (data.recurringBillId && !(await repo.findRecurringBill(tx, data.recurringBillId))) {
-      throw new ValidationError('Recurring bill not found.', { recurringBillId: 'Unknown schedule' });
+      throw new ValidationError(t('fin.recurringNotFound'), { recurringBillId: t('field.unknownSchedule') });
     }
     const bill = await repo.insertBill(tx, {
       supplierId: data.supplierId,
@@ -791,7 +790,7 @@ export async function createBill(
       if (winner) return winner;
     }
     if (isUniqueViolation(err, 'recurring_bill_id') || isUniqueViolation(err, 'period_month')) {
-      throw new ConflictError('The bill for that period has already been entered.');
+      throw new ConflictError(t('fin.periodBilled'));
     }
     throw err;
   }
@@ -803,8 +802,8 @@ export async function voidBill(id: string, reason: string, actor: Actor): Promis
     await repo.lockBill(tx, id);
     const bill = await repo.findBill(tx, id, today);
     if (!bill) throw new NotFoundError('Bill', id);
-    if (bill.status === 'voided') throw new ConflictError('This bill is already void.');
-    if (bill.paid !== 0) throw new ValidationError('A bill with payments cannot be voided; reverse the payments first.');
+    if (bill.status === 'voided') throw new ConflictError(t('fin.billAlreadyVoid'));
+    if (bill.paid !== 0) throw new ValidationError(t('fin.billHasPayments'));
     await repo.voidBill(tx, id, { voidedBy: actor.id, voidReason: reason.trim() });
     return (await repo.findBill(tx, id, today))!;
   });
@@ -824,9 +823,9 @@ export async function payBill(
     await repo.lockBill(tx, billId);
     const bill = await repo.findBill(tx, billId, businessDay());
     if (!bill) throw new NotFoundError('Bill', billId);
-    if (bill.status === 'voided') throw new ValidationError('This bill is void.');
+    if (bill.status === 'voided') throw new ValidationError(t('fin.billVoid'));
     if (data.amount > bill.remaining) {
-      throw new ValidationError(`Only ETB ${(bill.remaining / 100).toFixed(2)} is left to pay on this bill.`, { amount: 'More than the amount due' });
+      throw new ValidationError(t('fin.onlyLeftToPay', { amount: formatETB(bill.remaining) }), { amount: t('field.moreThanDue') });
     }
     await usableAccount(tx, data.accountId, data.businessDate, 'accountId');
     const receiptIds = await attachableReceipts(tx, data.receiptIds ?? [], actor);
@@ -841,7 +840,7 @@ export async function payBill(
       supplierId: bill.supplierId,
       billId,
       paidBy: data.paidBy.trim(),
-      description: data.description?.trim() || `Payment of bill${bill.reference ? ` ${bill.reference}` : ''}`,
+      description: data.description?.trim() || (bill.reference ? t('fin.billPaymentRef', { ref: bill.reference }) : t('fin.billPayment')),
       idempotencyKey: data.idempotencyKey,
       createdBy: actor.id,
     });
@@ -874,7 +873,7 @@ export async function createRecurringBill(
 ) {
   await prisma.$transaction(async (tx) => {
     const supplier = await repo.findSupplier(tx, data.supplierId);
-    if (!supplier?.active) throw new ValidationError('Supplier not found.', { supplierId: 'Unknown supplier' });
+    if (!supplier?.active) throw new ValidationError(t('fin.supplierNotFound'), { supplierId: t('field.unknownSupplier') });
     await expenseClassification(tx, data.subcategoryId, data.categoryId, 'recurring');
   });
   await repo.createRecurringBill({ ...data, name: data.name.trim(), startMonth: toDbDate(`${data.startMonth}-01`), createdBy: actor.id });
@@ -1086,8 +1085,8 @@ export async function monthlyReport(year: number, selectedMonth?: string) {
   ]);
   const months = Array.from({ length: 12 }, (_, i) => {
     const m = `${year}-${String(i + 1).padStart(2, '0')}`;
-    const t = totals.find((x) => x.month === m) ?? { moneyIn: 0, moneyOut: 0 };
-    return { month: m, moneyIn: t.moneyIn, moneyOut: t.moneyOut, profit: t.moneyIn - t.moneyOut, revised: revised.has(m) };
+    const total = totals.find((x) => x.month === m) ?? { moneyIn: 0, moneyOut: 0 };
+    return { month: m, moneyIn: total.moneyIn, moneyOut: total.moneyOut, profit: total.moneyIn - total.moneyOut, revised: revised.has(m) };
   });
   const byCategory = new Map<string, { category: string; total: number; subcategories: Array<{ subcategory: string; total: number }> }>();
   for (const r of spending) {
@@ -1100,7 +1099,7 @@ export async function monthlyReport(year: number, selectedMonth?: string) {
     basis: 'cash' as const, // money received minus money paid; transfers excluded
     year,
     months,
-    yearTotals: months.reduce((t, m) => ({ moneyIn: t.moneyIn + m.moneyIn, moneyOut: t.moneyOut + m.moneyOut, profit: t.profit + m.profit }), { moneyIn: 0, moneyOut: 0, profit: 0 }),
+    yearTotals: months.reduce((sum, m) => ({ moneyIn: sum.moneyIn + m.moneyIn, moneyOut: sum.moneyOut + m.moneyOut, profit: sum.profit + m.profit }), { moneyIn: 0, moneyOut: 0, profit: 0 }),
     selectedMonth: month,
     spendingByCategory: [...byCategory.values()],
     accounts,
@@ -1113,18 +1112,18 @@ const MAX_STATEMENT_DAYS = 400;
 
 /** What a statement line says, in words, from this account's point of view. */
 function statementText(e: EntryResponse, accountId: string): { type: string; detail: string } {
-  const prefix = e.reversalOfId ? 'Reversal: ' : '';
+  const text = (type: string, detail: string) => ({ type: e.reversalOfId ? t('st.reversal', { type }) : type, detail });
   if (e.kind === 'transfer') {
     return e.accountId === accountId
-      ? { type: `${prefix}Transfer out`, detail: `to ${e.toAccountName}` }
-      : { type: `${prefix}Transfer in`, detail: `from ${e.accountName}` };
+      ? text(t('st.transferOut'), t('st.toAccount', { account: e.toAccountName ?? '' }))
+      : text(t('st.transferIn'), t('st.fromAccount', { account: e.accountName ?? '' }));
   }
   if (e.kind === 'income') {
-    const purpose = e.paymentPurpose ? ` (${e.paymentPurpose})` : '';
-    return { type: `${prefix}Money in`, detail: `${e.customerName ?? 'No customer'}${e.orderId ? ` · order${purpose}` : ''}` };
+    const purpose = e.paymentPurpose ? ` (${t(`purpose.${e.paymentPurpose}`)})` : '';
+    return text(t('st.moneyIn'), `${e.customerName ?? t('st.noCustomer')}${e.orderId ? ` · ${t('st.order')}${purpose}` : ''}`);
   }
-  const parts = [`${e.categoryName} / ${e.subcategoryName}`, e.supplierName, e.paidBy && (e.reimburse ? `paid back to ${e.paidBy}` : `paid by ${e.paidBy}`)];
-  return { type: `${prefix}Money out`, detail: parts.filter(Boolean).join(' · ') };
+  const parts = [`${e.categoryName} / ${e.subcategoryName}`, e.supplierName, e.paidBy && t(e.reimburse ? 'st.paidBackTo' : 'st.paidBy', { name: e.paidBy })];
+  return text(t('st.moneyOut'), parts.filter(Boolean).join(' · '));
 }
 
 /**
@@ -1138,9 +1137,9 @@ export async function accountStatementFor(accountId: string, range: { from?: str
   const today = businessDay();
   const from = range.from ?? monthStart(today);
   const to = range.to ?? today;
-  if (to < from) throw new ValidationError('The end date is before the start date.', { to: 'Before start' });
+  if (to < from) throw new ValidationError(t('fin.endBeforeStart'), { to: t('field.beforeStart') });
   if (Date.parse(to) - Date.parse(from) > MAX_STATEMENT_DAYS * 86_400_000) {
-    throw new ValidationError(`A statement can cover at most ${MAX_STATEMENT_DAYS} days.`, { from: 'Range too long' });
+    throw new ValidationError(t('fin.statementTooLong', { days: MAX_STATEMENT_DAYS }), { from: t('field.rangeTooLong') });
   }
 
   const [openingAll, closingAll, entries, live] = await Promise.all([
@@ -1158,7 +1157,7 @@ export async function accountStatementFor(accountId: string, range: { from?: str
   const lines: Array<{ date: string; type: string; detail: string; note: string | null; moneyIn: number; moneyOut: number; balance: number; entryId: string | null; recordedBy: string | null }> = [];
   const pushOpening = () => {
     running += openedInPeriod;
-    lines.push({ date: openingDate, type: 'Opening balance', detail: 'Account opened', note: null, moneyIn: Math.max(openedInPeriod, 0), moneyOut: Math.max(-openedInPeriod, 0), balance: running, entryId: null, recordedBy: null });
+    lines.push({ date: openingDate, type: t('st.opening'), detail: t('st.accountOpened'), note: null, moneyIn: Math.max(openedInPeriod, 0), moneyOut: Math.max(-openedInPeriod, 0), balance: running, entryId: null, recordedBy: null });
   };
   let openingShown = !openedInPeriod;
   for (const e of entries) {
@@ -1201,101 +1200,103 @@ export async function accountStatementFor(accountId: string, range: { from?: str
 
 export function accountStatementCsv(s: Awaited<ReturnType<typeof accountStatementFor>>): string {
   return toCsv([
-    [`Account statement: ${s.account.name}`],
-    ['Period', s.from, s.to],
-    ['Opening balance', etb(s.opening)],
+    [t('csv.statementTitle', { account: s.account.name })],
+    [t('csv.period'), s.from, s.to],
+    [t('st.opening'), etb(s.opening)],
     [],
-    ['Date', 'Type', 'Details', 'Note', 'Money in', 'Money out', 'Balance', 'Recorded by'],
+    [t('csv.date'), t('csv.type'), t('csv.details'), t('csv.note'), t('st.moneyIn'), t('st.moneyOut'), t('csv.balance'), t('csv.recordedBy')],
     ...s.lines.map((l) => [l.date, l.type, l.detail, l.note, l.moneyIn ? etb(l.moneyIn) : '', l.moneyOut ? etb(l.moneyOut) : '', etb(l.balance), l.recordedBy]),
     [],
-    ['Total money in', etb(s.moneyIn)],
-    ['Total money out', etb(s.moneyOut)],
-    ['Closing balance', etb(s.closing)],
-    ...(s.balanced ? [] : [['WARNING: the lines do not add up to the closing balance']]),
+    [t('csv.totalMoneyIn'), etb(s.moneyIn)],
+    [t('csv.totalMoneyOut'), etb(s.moneyOut)],
+    [t('csv.closingBalance'), etb(s.closing)],
+    ...(s.balanced ? [] : [[t('csv.notBalanced')]]),
   ]);
 }
 
 // ── CSV export ──────────────────────────────────────────
 
+/** "late expense", "reversal": the kind of a revision line. */
+const revisionKind = (e: { reversalOfId: string | null; kind: string }) => (e.reversalOfId ? t('csv.reversal') : t('csv.late', { kind: t(`kind.${e.kind}` as 'kind.income') }));
 
 export function weeklyReportCsv(r: Awaited<ReturnType<typeof weeklyReport>>): string {
   const rows: Array<Array<string | number | null>> = [
-    [`Weekly finance report ${r.weekStart} to ${r.weekEnd} (Monday-Sunday, ${r.timezone})${r.revised ? ' - REVISED' : ''}`],
-    ['Amounts in ETB'],
+    [t('csv.weeklyTitle', { from: r.weekStart, to: r.weekEnd, timezone: r.timezone }) + (r.revised ? t('csv.revisedSuffix') : '')],
+    [t('csv.amountsInEtb')],
     [],
-    ['Accounts'],
-    ['Account', 'Opening', 'Opened this week', 'Money in', 'Money out', 'Transfers in', 'Transfers out', 'Closing'],
+    [t('csv.accounts')],
+    [t('csv.account'), t('csv.opening'), t('csv.openedThisWeek'), t('st.moneyIn'), t('st.moneyOut'), t('csv.transfersIn'), t('csv.transfersOut'), t('csv.closing')],
     ...r.accounts.map((a) => [a.name, etb(a.opening), etb(a.openedInPeriod), etb(a.moneyIn), etb(a.moneyOut), etb(a.transfersIn), etb(a.transfersOut), etb(a.closing)]),
     [],
-    ['Transfers'],
-    ['Date', 'From', 'To', 'Amount', 'Note'],
-    ...r.transfers.map((t) => [t.businessDate, t.accountName, t.toAccountName, etb(t.amount), t.description]),
+    [t('csv.transfers')],
+    [t('csv.date'), t('csv.from'), t('csv.to'), t('csv.amount'), t('csv.note')],
+    ...r.transfers.map((tr) => [tr.businessDate, tr.accountName, tr.toAccountName, etb(tr.amount), tr.description]),
     [],
-    ['Spending by category'],
-    ['Category', 'Subcategory', 'This week', 'Previous week', 'Change'],
+    [t('csv.spendingByCategory')],
+    [t('csv.category'), t('csv.subcategory'), t('csv.thisWeek'), t('csv.previousWeek'), t('csv.change')],
     ...r.spending.map((s) => [s.category, s.subcategory, etb(s.thisWeek), etb(s.previousWeek), etb(s.change)]),
-    ['Total', '', etb(r.spendingTotals.thisWeek), etb(r.spendingTotals.previousWeek), etb(r.spendingTotals.thisWeek - r.spendingTotals.previousWeek)],
+    [t('csv.total'), '', etb(r.spendingTotals.thisWeek), etb(r.spendingTotals.previousWeek), etb(r.spendingTotals.thisWeek - r.spendingTotals.previousWeek)],
     [],
-    [`Budgets, month to date (${r.budgets.month})`],
-    ['Category', 'Budget', 'Spent', 'Committed', 'Remaining', 'Status'],
-    ...r.budgets.rows.map((b) => [b.categoryName, b.budget === null ? '' : etb(b.budget), etb(b.spent), etb(b.committed), b.remaining === null ? '' : etb(b.remaining), b.over ? 'OVER' : b.warning ? '80%+' : '']),
+    [t('csv.budgetsToDate', { month: r.budgets.month })],
+    [t('csv.category'), t('csv.budget'), t('csv.spent'), t('csv.committed'), t('csv.remaining'), t('csv.status')],
+    ...r.budgets.rows.map((b) => [b.categoryName, b.budget === null ? '' : etb(b.budget), etb(b.spent), etb(b.committed), b.remaining === null ? '' : etb(b.remaining), b.over ? t('csv.over') : b.warning ? '80%+' : '']),
     [],
-    ['Over-budget expenses'],
-    ['Date', 'Category', 'Amount', 'Reason'],
+    [t('csv.overBudgetExpenses')],
+    [t('csv.date'), t('csv.category'), t('csv.amount'), t('csv.reason')],
     ...r.budgets.overBudgetItems.map((e) => [e.businessDate, `${e.categoryName} / ${e.subcategoryName}`, etb(e.amount), e.overBudgetReason]),
     [],
-    [`Bills overdue and due in the next 7 days (as of ${r.asOf})`],
-    ['Due', 'Supplier', 'What', 'Amount left', 'Status'],
+    [t('csv.billsDue', { date: r.asOf })],
+    [t('csv.due'), t('csv.supplier'), t('csv.what'), t('csv.amountLeft'), t('csv.status')],
     ...[...r.bills.overdue, ...r.bills.dueSoon].map((d) =>
       d.kind === 'bill'
-        ? [d.dueDate, d.bill.supplierName, `${d.bill.categoryName} / ${d.bill.subcategoryName}`, etb(d.bill.remaining), d.overdue ? 'OVERDUE' : 'due soon']
-        : [d.dueDate, d.recurring.supplierName, `${d.recurring.name} (${d.recurring.periodMonth})`, '', d.overdue ? 'OVERDUE - not entered' : 'due soon - not entered']
+        ? [d.dueDate, d.bill.supplierName, `${d.bill.categoryName} / ${d.bill.subcategoryName}`, etb(d.bill.remaining), d.overdue ? t('csv.overdue') : t('csv.dueSoon')]
+        : [d.dueDate, d.recurring.supplierName, `${d.recurring.name} (${d.recurring.periodMonth})`, '', d.overdue ? t('csv.overdueNotEntered') : t('csv.dueSoonNotEntered')]
     ),
     [],
-    ['Customer balances outstanding'],
-    ['Customer', 'Outstanding'],
+    [t('csv.customerBalances')],
+    [t('csv.customer'), t('csv.outstanding')],
     ...r.customerBalances.customers.map((c) => [c.customerName, etb(c.outstanding)]),
-    ['Total', etb(r.customerBalances.totalOutstanding)],
+    [t('csv.total'), etb(r.customerBalances.totalOutstanding)],
     [],
-    ['Expenses pending approval'],
-    ['Date', 'Category', 'Amount', 'Submitted by'],
+    [t('csv.pendingApproval')],
+    [t('csv.date'), t('csv.category'), t('csv.amount'), t('csv.submittedBy')],
     ...r.pendingApprovals.map((e) => [e.businessDate, `${e.categoryName} / ${e.subcategoryName}`, etb(e.amount), e.createdByName]),
     [],
-    ['Approved claims to pay back'],
-    ['Spent', 'Category', 'Amount', 'Paid by (own money)'],
+    [t('csv.claimsToPay')],
+    [t('csv.spent'), t('csv.category'), t('csv.amount'), t('csv.paidByOwnMoney')],
     ...r.claimsToPay.items.map((e) => [e.spentOn, `${e.categoryName} / ${e.subcategoryName}`, etb(e.amount), e.paidBy]),
-    ['Total', '', etb(r.claimsToPay.total)],
+    [t('csv.total'), '', etb(r.claimsToPay.total)],
     [],
-    ['Approved expenses with no receipt'],
-    ['Date', 'Category', 'Amount', 'Recorded by'],
+    [t('csv.missingReceipts')],
+    [t('csv.date'), t('csv.category'), t('csv.amount'), t('csv.recordedBy')],
     ...r.missingReceipts.map((e) => [e.businessDate, `${e.categoryName} / ${e.subcategoryName}`, etb(e.amount), e.createdByName]),
     [],
-    ['Revisions: entered after this week ended (this week is revised)'],
-    ['Dated', 'Entered', 'Kind', 'Amount', 'Note'],
-    ...r.revisions.lateEntries.map((e) => [e.businessDate, e.createdAt, e.reversalOfId ? 'reversal' : `late ${e.kind}`, etb(e.amount), e.description]),
+    [t('csv.lateEntries')],
+    [t('csv.dated'), t('csv.entered'), t('csv.kind'), t('csv.amount'), t('csv.note')],
+    ...r.revisions.lateEntries.map((e) => [e.businessDate, e.createdAt, revisionKind(e), etb(e.amount), e.description]),
     [],
-    ['Entered this week but dated in an earlier week (those weeks are revised)'],
-    ['Dated', 'Entered', 'Kind', 'Amount', 'Note'],
-    ...r.revisions.changedEarlier.map((e) => [e.businessDate, e.createdAt, e.reversalOfId ? 'reversal' : `late ${e.kind}`, etb(e.amount), e.description]),
+    [t('csv.changedEarlier')],
+    [t('csv.dated'), t('csv.entered'), t('csv.kind'), t('csv.amount'), t('csv.note')],
+    ...r.revisions.changedEarlier.map((e) => [e.businessDate, e.createdAt, revisionKind(e), etb(e.amount), e.description]),
   ];
   return toCsv(rows);
 }
 
 export function monthlyReportCsv(r: Awaited<ReturnType<typeof monthlyReport>>): string {
   return toCsv([
-    [`Monthly profit ${r.year} - CASH BASIS (money received minus money paid; transfers excluded)`],
-    ['Amounts in ETB'],
+    [t('csv.monthlyTitle', { year: r.year })],
+    [t('csv.amountsInEtb')],
     [],
-    ['Month', 'Money in', 'Money out', 'Profit (cash basis)', 'Revised'],
-    ...r.months.map((m) => [m.month, etb(m.moneyIn), etb(m.moneyOut), etb(m.profit), m.revised ? 'yes' : '']),
-    ['Year', etb(r.yearTotals.moneyIn), etb(r.yearTotals.moneyOut), etb(r.yearTotals.profit), ''],
+    [t('csv.month'), t('st.moneyIn'), t('st.moneyOut'), t('csv.profitCash'), t('csv.revised')],
+    ...r.months.map((m) => [m.month, etb(m.moneyIn), etb(m.moneyOut), etb(m.profit), m.revised ? t('csv.yes') : '']),
+    [t('csv.year'), etb(r.yearTotals.moneyIn), etb(r.yearTotals.moneyOut), etb(r.yearTotals.profit), ''],
     [],
-    [`Spending by category, ${r.selectedMonth}`],
-    ['Category', 'Subcategory', 'Spent'],
+    [t('csv.spendingInMonth', { month: r.selectedMonth })],
+    [t('csv.category'), t('csv.subcategory'), t('csv.spent')],
     ...r.spendingByCategory.flatMap((c) => [[c.category, '', etb(c.total)], ...c.subcategories.map((s) => ['', s.subcategory, etb(s.total)])]),
     [],
-    [`Account balances, ${r.selectedMonth}`],
-    ['Account', 'Opening', 'Money in', 'Money out', 'Transfers in', 'Transfers out', 'Closing'],
+    [t('csv.balancesInMonth', { month: r.selectedMonth })],
+    [t('csv.account'), t('csv.opening'), t('st.moneyIn'), t('st.moneyOut'), t('csv.transfersIn'), t('csv.transfersOut'), t('csv.closing')],
     ...r.accounts.map((a) => [a.name, etb(a.opening + a.openedInPeriod), etb(a.moneyIn), etb(a.moneyOut), etb(a.transfersIn), etb(a.transfersOut), etb(a.closing)]),
   ]);
 }

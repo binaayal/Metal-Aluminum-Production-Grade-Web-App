@@ -9,9 +9,9 @@ import * as purchasing from './service.js';
 // Stock quantities are stored with 4 decimals (Decimal(12,4))
 const quantity = z
   .number()
-  .positive('Quantity must be more than zero')
-  .max(99_999_999, 'Quantity is too large')
-  .refine((q) => Math.round(q * 10000) / 10000 === q, 'Use at most 4 decimal places');
+  .positive('v.quantityPositive')
+  .max(99_999_999, 'v.quantityTooLarge')
+  .refine((q) => Math.round(q * 10000) / 10000 === q, 'v.decimals');
 
 const Line = z.object({
   itemId: z.string().uuid(),
@@ -28,20 +28,20 @@ const CreateBody = z.object({
   expectedDate: businessDate.optional(),
   vatRateBp: z.number().int().min(0).max(10000).optional(), // default 15%
   notes: z.string().max(4000).optional(),
-  lines: z.array(Line).min(1, 'Add at least one line').max(100),
+  lines: z.array(Line).min(1, 'v.addLine').max(100),
 });
 const UpdateBody = CreateBody.partial().extend({
   expectedDate: businessDate.nullable().optional(),
   notes: z.string().max(4000).nullable().optional(),
   version: z.number().int(),
 });
-const ReasonBody = z.object({ reason: z.string().trim().min(3, 'Say why').max(1000) });
+const ReasonBody = z.object({ reason: z.string().trim().min(3, 'v.sayWhy').max(1000) });
 const ReceiveBody = z.object({
   receivedOn: businessDate.optional(), // default today
   deliveredBy: z.string().max(120).optional(),
   deliveryNote: z.string().max(120).optional(), // the supplier's delivery note number
   notes: z.string().max(2000).optional(),
-  lines: z.array(z.object({ purchaseOrderLineId: z.string().uuid(), quantity })).min(1, 'Enter what arrived').max(100),
+  lines: z.array(z.object({ purchaseOrderLineId: z.string().uuid(), quantity })).min(1, 'v.enterArrived').max(100),
   idempotencyKey: z.string().min(8).max(64),
 });
 

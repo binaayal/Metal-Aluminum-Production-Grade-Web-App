@@ -10,7 +10,7 @@ import * as inventoryApi from '../../api/inventory';
 import type { StockReservation } from '../../api/inventory';
 import { formatQty } from '../../api/purchasing';
 import { t } from '../../i18n';
-import { statusLabel } from '../../i18n/labels';
+import { reservationReason, statusLabel } from '../../i18n/labels';
 
 const STATUS_BADGE: Record<StockReservation['status'], string> = { active: 'badge-in_progress', consumed: 'badge-completed', released: 'badge-on_hold' };
 
@@ -55,7 +55,7 @@ export const ReservationsPanel: React.FC<{ itemId: string; unitOfMeasure: string
                 <tr key={r.id}>
                   <td data-label={t('inventory.reservations.for')} style={{ fontWeight: 600 }}>
                     {r.orderId ? <Link to={`/orders/${r.orderId}`} style={{ color: '#38bdf8' }}>{t('inventory.reservations.order', { customer: r.customerName ?? '' })}</Link> : <Link to={`/production/${r.jobId}`} style={{ color: '#38bdf8' }}>{t('inventory.reservations.job', { job: r.jobDescription ?? '' })}</Link>}
-                    {r.closeReason && <div className="form-hint">{r.status === 'released' ? (r.closedByName ? t('inventory.reservations.releasedBy', { name: r.closedByName }) : t('inventory.reservations.releasedPrefix')) : ''}{r.closeReason}</div>}
+                    {r.closeReason && <div className="form-hint">{r.status === 'released' ? (r.closedByName ? t('inventory.reservations.releasedBy', { name: r.closedByName }) : t('inventory.reservations.releasedPrefix')) : ''}{reservationReason(r.closeReason)}</div>}
                   </td>
                   <td data-label={t('inventory.reservations.held')} style={{ textAlign: 'right', fontWeight: 600 }}>{formatQty(r.quantity)} {unitOfMeasure}</td>
                   <td data-label={t('inventory.reservations.reserved')} style={{ textAlign: 'right' }}>{formatQty(r.reservedQuantity)}</td>

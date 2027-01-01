@@ -1,5 +1,6 @@
 // Password rules for every way a password is set (new user, change, reset, owner bootstrap).
 import bcrypt from 'bcrypt';
+import { t } from '../i18n/index.js';
 
 export const MIN_PASSWORD_LENGTH = 12;
 const MAX_PASSWORD_BYTES = 72; // bcrypt ignores anything after 72 bytes
@@ -20,19 +21,19 @@ const COMMON = new Set(
 
 /** Why a password is not acceptable, or null if it is. */
 export function passwordProblem(password: string, context: { email?: string; name?: string } = {}): string | null {
-  if (password.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
-  if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) return 'That password is too long (72 bytes at most).';
+  if (password.length < MIN_PASSWORD_LENGTH) return t('password.tooShort', { min: MIN_PASSWORD_LENGTH });
+  if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) return t('password.tooLong');
   const lower = password.toLowerCase();
   const core = lower.replace(/[\d\W_]+$/u, '');
-  if (COMMON.has(lower) || COMMON.has(core)) return 'That password is too common. Choose something less predictable.';
-  if (/^(.)\1+$/u.test(password)) return 'Do not repeat one character.';
-  if (/^\d+$/u.test(password)) return 'Use letters as well as numbers.';
+  if (COMMON.has(lower) || COMMON.has(core)) return t('password.common');
+  if (/^(.)\1+$/u.test(password)) return t('password.repeated');
+  if (/^\d+$/u.test(password)) return t('password.digitsOnly');
   const sequences = '0123456789abcdefghijklmnopqrstuvwxyzqwertyuiopasdfghjklzxcvbnm';
-  if (sequences.includes(lower) || [...lower].reverse().join('') === lower) return 'Avoid simple sequences and mirrored passwords.';
+  if (sequences.includes(lower) || [...lower].reverse().join('') === lower) return t('password.sequence');
   const local = context.email?.split('@')[0]?.toLowerCase();
-  if (local && local.length >= 4 && lower.includes(local)) return 'Do not use your email address in the password.';
+  if (local && local.length >= 4 && lower.includes(local)) return t('password.email');
   for (const part of (context.name ?? '').toLowerCase().split(/\s+/)) {
-    if (part.length >= 4 && lower.includes(part)) return 'Do not use your name in the password.';
+    if (part.length >= 4 && lower.includes(part)) return t('password.name');
   }
   return null;
 }

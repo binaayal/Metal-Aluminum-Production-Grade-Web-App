@@ -5,13 +5,14 @@ import prisma, { Prisma } from '../../lib/prisma.js';
 import { NotFoundError, ValidationError } from '../../lib/errors.js';
 import { scaledQuantity } from '../../lib/pricing.js';
 import * as repo from './repository.js';
+import { t } from '../../i18n/index.js';
 
 type TxClient = Prisma.TransactionClient;
 export type ReservationTarget = { orderId: string; orderLineItemId: string } | { jobId: string };
 
 const toNumber = (scaled: bigint) => Number(scaled) / 10000;
 const decimal = (scaled: bigint) => new Prisma.Decimal(toNumber(scaled).toFixed(4));
-const isLine = (t: ReservationTarget): t is { orderId: string; orderLineItemId: string } => 'orderLineItemId' in t;
+const isLine = (target: ReservationTarget): target is { orderId: string; orderLineItemId: string } => 'orderLineItemId' in target;
 
 /** Active reserved quantity per item, exact (scaled by 10,000). */
 export async function reservedByItem(itemIds: string[], client: TxClient | typeof prisma = prisma): Promise<Map<string, bigint>> {
@@ -57,8 +58,8 @@ export async function reserve(
   const wanted = scaledQuantity(data.quantity);
   const take = data.upTo ? (wanted < available ? wanted : available) : wanted;
   if (!data.upTo && wanted > available) {
-    throw new ValidationError(`Only ${toNumber(available > 0n ? available : 0n)} ${item.unitOfMeasure} of ${item.name} is available to reserve.`, {
-      quantity: 'More than available',
+    throw new ValidationError(t('inv.onlyAvailableToReserve', { quantity: toNumber(available > 0n ? available : 0n), unit: item.unitOfMeasure, item: item.name }), {
+      quantity: t('field.moreThanAvailable'),
     });
   }
   if (take <= 0n) return 0;
@@ -80,7 +81,12 @@ export async function reserve(
   return toNumber(take);
 }
 
-/** Let go of active reservations (by id, for an order, or for a job). Returns how many. */
+/**
+ * Let go of active reservations (by id, for an order, or for a job). Returns how many.
+ * Reasons the system gives ('Used', 'Delivered', 'Order cancelled', 'Job completed',
+ * 'Job cancelled') are stored in English and translated on screen, so every viewer sees
+ * them in their own language; a reason someone types is stored as typed.
+ */
 export async function release(
   tx: TxClient,
   filter: { id?: string; orderId?: string; jobId?: string },
@@ -112,9 +118,9 @@ export async function checkStockOut(tx: TxClient, item: { id: string; name: stri
     const heldForOthers = reserved - ownHeld;
     throw new ValidationError(
       heldForOthers > 0n
-        ? `Only ${toNumber(usable > 0n ? usable : 0n)} ${item.unitOfMeasure} of ${item.name} can be used: ${toNumber(heldForOthers)} is reserved for other orders or jobs.`
-        : `Insufficient stock for ${item.name}: ${toNumber(onHand)} ${item.unitOfMeasure} available, ${toNumber(needed)} requested.`,
-      { quantity: `Only ${toNumber(usable > 0n ? usable : 0n)} ${item.unitOfMeasure} available` }
+        ? t('inv.reservedForOthers', { usable: toNumber(usable > 0n ? usable : 0n), unit: item.unitOfMeasure, item: item.name, held: toNumber(heldForOthers) })
+        : t('inv.insufficientStock', { item: item.name, onHand: toNumber(onHand), unit: item.unitOfMeasure, needed: toNumber(needed) }),
+      { quantity: t('field.onlyAvailable', { quantity: toNumber(usable > 0n ? usable : 0n), unit: item.unitOfMeasure }) }
     );
   }
   return { reservation: mine, use: mine ? (needed < ownHeld ? needed : ownHeld) : 0n };

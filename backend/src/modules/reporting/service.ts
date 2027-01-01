@@ -8,6 +8,7 @@ import * as purchasing from '../purchasing/index.js';
 import { can, type Role } from '../../lib/permissions.js';
 import { etb, toCsv } from '../../lib/csv.js';
 import { businessDay, monthStart } from '../../lib/dates.js';
+import { statusLabel, t } from '../../i18n/index.js';
 
 /**
  * Reporting module — read-only aggregator.
@@ -355,23 +356,25 @@ export async function getOrderMargin(orderId: string) {
   return marginRow(order, costs.get(orderId));
 }
 
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export function orderMarginsCsv(r: Awaited<ReturnType<typeof getOrderMargins>>): string {
   return toCsv([
-    [`Margin per order ${r.from} to ${r.to} (MATERIAL COST ONLY; revenue excludes VAT)`],
-    ['Order date', 'Customer', 'Status', 'Revenue', 'Material cost', 'Margin', 'Margin %', 'Jobs', 'Notes'],
+    [t('csv.marginsTitle', { from: r.from, to: r.to })],
+    [t('csv.orderDate'), t('csv.customer'), t('csv.status'), t('csv.revenue'), t('csv.materialCost'), t('csv.margin'), t('csv.marginPercent'), t('csv.jobs'), t('csv.notes')],
     ...r.rows.map((x) => [
       x.orderDate,
       x.customerName,
-      x.status,
+      capitalize(statusLabel(x.status)),
       x.revenue === null ? '' : etb(x.revenue),
       etb(x.materialCost),
       x.margin === null ? '' : etb(x.margin),
       x.marginPercent ?? '',
       x.jobs,
-      [x.revenueSource === 'legacy' && 'single price, VAT not broken out', x.revenueSource === 'none' && 'not priced', !x.fullyCosted && `${x.uncostedLines} material lines not costed`].filter(Boolean).join('; '),
+      [x.revenueSource === 'legacy' && t('csv.singlePrice'), x.revenueSource === 'none' && t('csv.notPriced'), !x.fullyCosted && t('csv.uncostedLines', { count: x.uncostedLines })].filter(Boolean).join('; '),
     ]),
     [],
-    ['Total (priced orders)', '', '', etb(r.totals.revenue), etb(r.totals.materialCost), etb(r.totals.margin), r.totals.marginPercent ?? ''],
+    [t('csv.totalPriced'), '', '', etb(r.totals.revenue), etb(r.totals.materialCost), etb(r.totals.margin), r.totals.marginPercent ?? ''],
   ]);
 }
 

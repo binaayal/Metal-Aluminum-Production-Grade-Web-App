@@ -1,5 +1,5 @@
 import type { Totals } from './pricing';
-import { apiGet, apiPatch, apiPost, apiPut, pageParams } from './client';
+import { apiGet, apiPatch, apiPost, apiPut, localeHeader, pageParams } from './client';
 import { t } from '../i18n';
 import { ACCOUNT_TYPE_NAMES, PAYMENT_METHOD_NAMES } from '../i18n/labels';
 
@@ -190,7 +190,7 @@ export async function uploadReceipt(file: File): Promise<{ id: string; contentTy
   const form = new FormData();
   form.append('file', file);
   // No Content-Type header: the browser sets the multipart boundary itself
-  const response = await fetch('/api/finance/receipts', { method: 'POST', credentials: 'include', body: form });
+  const response = await fetch('/api/finance/receipts', { method: 'POST', credentials: 'include', headers: localeHeader(), body: form });
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.error?.message || t('common.uploadFailed', { status: response.status }));
   return data;

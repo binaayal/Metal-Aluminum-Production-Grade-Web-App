@@ -2,6 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
+import { t } from './i18n/index.js';
 
 /** Every file under `root`, as forward-slash paths relative to it. */
 function listFiles(root: string, dir = root): string[] {
@@ -33,7 +34,7 @@ export async function registerFrontend(app: FastifyInstance, root: string): Prom
 
     // Unknown API paths keep the JSON error envelope instead of falling back to the UI
     if (requested === 'api' || requested.startsWith('api/')) {
-      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Route not found.' } });
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: t('error.routeNotFound') } });
     }
 
     if (files.has(requested) && requested !== 'index.html') {

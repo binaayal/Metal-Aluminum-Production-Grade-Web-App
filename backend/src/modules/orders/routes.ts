@@ -31,14 +31,14 @@ const QuoteLine = z.object({
   unitPrice: santimAmount.or(z.literal(0)), // santim, excluding VAT; required on quotes
   specNotes: z.string().max(1000).optional(),
 });
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a YYYY-MM-DD date');
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'v.dateFormat');
 const CreateQuoteBody = z.object({
   customerId: z.string().uuid(),
   validUntil: day.optional(), // default: 14 days
   vatRateBp: z.number().int().min(0).max(10000).optional(), // default 15%
   depositPercent: z.number().int().min(0).max(100).optional(), // default 50%
   notes: z.string().max(4000).optional(),
-  lines: z.array(QuoteLine).min(1, 'Add at least one line').max(100),
+  lines: z.array(QuoteLine).min(1, 'v.addLine').max(100),
 });
 const UpdateQuoteBody = CreateQuoteBody.partial().extend({ notes: z.string().max(4000).nullable().optional(), version: z.number().int() });
 const AcceptQuoteBody = z.object({ requestedDeliveryDate: day });
@@ -54,7 +54,7 @@ const quoteId = (params: unknown) => {
 
 const DeliveryBody = z.object({
   deliveredOn: day.optional(), // default: today
-  deliveredBy: z.string().trim().min(1, 'Who delivered it?').max(120),
+  deliveredBy: z.string().trim().min(1, 'v.whoDelivered').max(120),
   receivedBy: z.string().max(120).optional(),
   note: z.string().max(2000).optional(),
   version: z.number().int(),

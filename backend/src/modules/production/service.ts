@@ -10,6 +10,7 @@ import { averagePurchaseCosts } from '../purchasing/index.js';
 import { Prisma } from '../../lib/prisma.js';
 import { scaledQuantity } from '../../lib/pricing.js';
 import type { JobResponse, ProductionRunResponse } from './types.js';
+import { statusLabel, t } from '../../i18n/index.js';
 
 // ── Public Interface (module-interfaces.md) ─────────────
 
@@ -123,14 +124,12 @@ export async function updateJob(
   const result = await repo.updateJob(id, updateData, version, actorId);
 
   if (!result) {
-    throw new ConflictError(
-      'This job was modified by another user. Please refresh and try again.'
-    );
+    throw new ConflictError(t('prod.jobModified'));
   }
 
   // A finished job no longer needs the materials held for it
   if ((data.status === 'Completed' || data.status === 'Cancelled') && existing.status !== data.status) {
-    await prisma.$transaction((tx) => releaseReservations(tx, { jobId: id }, actorId, `Job ${data.status!.toLowerCase()}`));
+    await prisma.$transaction((tx) => releaseReservations(tx, { jobId: id }, actorId, data.status === 'Completed' ? 'Job completed' : 'Job cancelled'));
   }
 
   return result;
@@ -155,7 +154,7 @@ export async function logProductionRun(
 ): Promise<ProductionRunResponse> {
   const ids = data.materialsConsumed.map((m) => m.itemId);
   if (new Set(ids).size !== ids.length) {
-    throw new ValidationError('List each material once per run.', { materialsConsumed: 'Duplicate material' });
+    throw new ValidationError(t('prod.materialOncePerRun'), { materialsConsumed: t('field.duplicateMaterial') });
   }
   // Unit costs are read before the transaction: they come from other modules on their
   // own connections, and holding a transaction connection while waiting for another
@@ -173,9 +172,7 @@ export async function logProductionRun(
     }
 
     if (job.status === 'Completed' || job.status === 'Cancelled') {
-      throw new ValidationError(
-        `Cannot log a production run against a ${job.status === 'Completed' ? 'Completed' : 'Cancelled'} job.`
-      );
+      throw new ValidationError(t(job.status === 'Completed' ? 'prod.runOnCompleted' : 'prod.runOnCancelled'));
     }
 
     // 1. Create production run + materials, each with what the job's recipe planned for
@@ -291,20 +288,20 @@ export async function saveRecipe(
   actorId: string
 ) {
   const product = await getItem(data.finishedGoodId).catch(() => null);
-  if (!product) throw new ValidationError('Product not found.', { finishedGoodId: 'Unknown item' });
-  if (product.itemType !== 'finished_good') throw new ValidationError('Recipes are for finished products.', { finishedGoodId: 'Not a finished good' });
+  if (!product) throw new ValidationError(t('prod.productNotFound'), { finishedGoodId: t('field.unknownItem') });
+  if (product.itemType !== 'finished_good') throw new ValidationError(t('prod.recipeForFinished'), { finishedGoodId: t('field.notFinishedGood') });
   const ids = data.lines.map((l) => l.materialId);
-  if (new Set(ids).size !== ids.length) throw new ValidationError('Each material can appear once in a recipe.', { lines: 'Duplicate material' });
-  if (ids.includes(data.finishedGoodId)) throw new ValidationError("A product can't be made from itself.", { lines: 'Product used as a material' });
+  if (new Set(ids).size !== ids.length) throw new ValidationError(t('prod.materialOncePerRecipe'), { lines: t('field.duplicateMaterial') });
+  if (ids.includes(data.finishedGoodId)) throw new ValidationError(t('prod.madeFromItself'), { lines: t('field.productAsMaterial') });
   for (const id of ids) {
-    if (!(await getItem(id).catch(() => null))) throw new ValidationError('A material was not found.', { lines: 'Unknown item' });
+    if (!(await getItem(id).catch(() => null))) throw new ValidationError(t('prod.materialNotFound'), { lines: t('field.unknownItem') });
   }
 
   try {
     return await prisma.$transaction(async (tx) => {
       const current = await recipes.lockCurrentRecipe(tx, data.finishedGoodId);
       if ((current?.version ?? null) !== data.replacesVersion) {
-        throw new ConflictError('The recipe was changed by someone else. Reload it and try again.');
+        throw new ConflictError(t('prod.recipeChanged'));
       }
       if (current) await recipes.supersede(tx, current.id);
       const created = await recipes.createRecipe(tx, {
@@ -319,7 +316,7 @@ export async function saveRecipe(
   } catch (err) {
     // Two saves racing: the unique (product, version) / one-current indexes stop the second
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      throw new ConflictError('The recipe was changed by someone else. Reload it and try again.');
+      throw new ConflictError(t('prod.recipeChanged'));
     }
     throw err;
   }
@@ -330,7 +327,7 @@ export async function retireRecipe(finishedGoodId: string, replacesVersion: numb
   return prisma.$transaction(async (tx) => {
     const current = await recipes.lockCurrentRecipe(tx, finishedGoodId);
     if (!current) throw new NotFoundError('Recipe');
-    if (current.version !== replacesVersion) throw new ConflictError('The recipe was changed by someone else. Reload it and try again.');
+    if (current.version !== replacesVersion) throw new ConflictError(t('prod.recipeChanged'));
     await recipes.supersede(tx, current.id);
     return (await recipes.findRecipe(tx, current.id))!;
   });
@@ -420,8 +417,8 @@ async function reserveForOrder(tx: Prisma.TransactionClient, itemId: string, mad
  */
 export async function reserveJobMaterials(jobId: string, actorId: string) {
   const job = await getJob(jobId);
-  if (!job.recipeLines?.length) throw new ValidationError('This job has no recipe, so there is nothing to reserve. Add a recipe for the product first.');
-  if (job.status === 'Completed' || job.status === 'Cancelled') throw new ConflictError(`This job is ${job.status.toLowerCase()}.`);
+  if (!job.recipeLines?.length) throw new ValidationError(t('prod.noRecipeToReserve'));
+  if (job.status === 'Completed' || job.status === 'Cancelled') throw new ConflictError(t('prod.jobIsStatus', { status: statusLabel(job.status) }));
   const remaining = Math.max(0, job.targetQuantity - job.producedQuantity);
   await prisma.$transaction(async (tx) => {
     const held = await stockHeldFor({ jobId }, tx);

@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { AppError } from '../../lib/errors.js';
 import { LOCALES, authenticateUser, changeOwnPassword, getUserById, setOwnLocale } from './service.js';
+import { t, waitTime } from '../../i18n/index.js';
 
 const ChangePasswordBody = z.object({
   currentPassword: z.string().min(1).max(200),
@@ -31,8 +32,8 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
           const email = (request.body as { email?: unknown } | undefined)?.email;
           return `${request.ip}|${typeof email === 'string' ? email.toLowerCase() : ''}`;
         },
-        errorResponseBuilder: (_request: FastifyRequest, context: { after: string }) =>
-          new AppError('RATE_LIMITED', `Too many login attempts. Try again in ${context.after}.`, 429),
+        errorResponseBuilder: (_request: FastifyRequest, context: { ttl: number }) =>
+          new AppError('RATE_LIMITED', t('auth.tooManyLogins', { wait: waitTime(context.ttl) }), 429),
       },
     },
   }, async (request: FastifyRequest, reply: FastifyReply) => {
@@ -87,7 +88,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/auth/me', async (request: FastifyRequest, reply: FastifyReply) => {
     if (!request.session?.userId) {
       reply.code(401).send({
-        error: { code: 'UNAUTHORIZED', message: 'Not authenticated.' },
+        error: { code: 'UNAUTHORIZED', message: t('error.unauthorized') },
       });
       return;
     }
@@ -96,7 +97,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     if (!user) {
       await request.session.destroy();
       reply.code(401).send({
-        error: { code: 'UNAUTHORIZED', message: 'User no longer exists.' },
+        error: { code: 'UNAUTHORIZED', message: t('auth.userGone') },
       });
       return;
     }

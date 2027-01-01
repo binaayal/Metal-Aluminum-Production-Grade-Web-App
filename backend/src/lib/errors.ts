@@ -1,3 +1,5 @@
+import { t, type MessageKey } from '../i18n/index.js';
+
 /**
  * Application error classes matching the standard error envelope:
  * { error: { code: string, message: string, fields?: Record<string, string> } }
@@ -34,29 +36,57 @@ export class ValidationError extends AppError {
   }
 }
 
+// What can be not found, and the name shown for it
+const RESOURCES = {
+  Record: 'resource.record',
+  'Month in that year': 'resource.monthInYear',
+  User: 'resource.user',
+  InventoryItem: 'resource.inventoryItem',
+  Item: 'resource.item',
+  Reservation: 'resource.reservation',
+  'Active reservation': 'resource.activeReservation',
+  Account: 'resource.account',
+  Entry: 'resource.entry',
+  Claim: 'resource.claim',
+  Receipt: 'resource.receipt',
+  Category: 'resource.category',
+  Subcategory: 'resource.subcategory',
+  Supplier: 'resource.supplier',
+  Bill: 'resource.bill',
+  'Recurring bill': 'resource.recurringBill',
+  Job: 'resource.job',
+  Recipe: 'resource.recipe',
+  'Purchase order': 'resource.purchaseOrder',
+  Quote: 'resource.quote',
+  Order: 'resource.order',
+  Customer: 'resource.customer',
+} as const satisfies Record<string, MessageKey>;
+export type Resource = keyof typeof RESOURCES;
+
 export class NotFoundError extends AppError {
-  constructor(resource: string, id?: string) {
-    super('NOT_FOUND', id ? `${resource} with id '${id}' not found` : `${resource} not found`, 404);
+  constructor(resource: Resource, id?: string) {
+    const name = t(RESOURCES[resource]);
+    super('NOT_FOUND', id ? t('error.notFoundWithId', { resource: name, id }) : t('error.notFound', { resource: name }), 404);
     this.name = 'NotFoundError';
   }
 }
 
 export class ConflictError extends AppError {
-  constructor(message = 'Resource was modified by another user. Please refresh and try again.') {
+  constructor(message = t('error.conflict')) {
     super('CONFLICT', message, 409);
     this.name = 'ConflictError';
   }
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message = 'You do not have permission to perform this action.') {
+  constructor(message = t('error.forbidden')) {
     super('FORBIDDEN', message, 403);
     this.name = 'ForbiddenError';
   }
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = 'Authentication required.') {
+  constructor(message = t('error.unauthorized')) {
     super('UNAUTHORIZED', message, 401);
     this.name = 'UnauthorizedError';
   }

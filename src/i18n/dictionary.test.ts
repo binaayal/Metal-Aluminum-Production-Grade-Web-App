@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { en } from './en';
 import { am } from './am';
 import { getLocale, labelMap, setLocale, t, tc, tMaybe, type MessageKey } from '.';
-import { statusLabel } from './labels';
+import { reservationReason, statusLabel } from './labels';
 import { formatETB, parseETB } from '../api/money';
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -62,6 +62,15 @@ describe('t() and friends', () => {
     expect(labels.draft).toBe('ረቂቅ');
     await setLocale('en');
     expect(labels.draft).toBe('Draft'); // the same map follows the language
+  });
+
+  it('translates reasons the server gives for closing a reservation, not ones people typed', async () => {
+    expect(reservationReason('Delivered')).toBe('Delivered');
+    await setLocale('am');
+    expect(reservationReason('Delivered')).toBe('ተረክቧል');
+    expect(reservationReason('Job completed')).toBe('ሥራው ተጠናቋል');
+    expect(reservationReason('Customer changed the order')).toBe('Customer changed the order');
+    expect(reservationReason('constructor')).toBe('constructor');
   });
 
   it('translates validation keys and leaves other messages alone', () => {

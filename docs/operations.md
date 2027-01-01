@@ -181,5 +181,6 @@ The software for phases 0–2 of `system.md` is built and tested. These steps ne
 
 - Every response carries an `X-Request-Id` header, and every log line for that request carries the same id as `reqId`.
 - An unexpected server error tells the user `An unexpected error occurred. (Reference: 1a2b3c4d)`. Search the logs for `1a2b3c4d` to find the full error and stack trace.
+- People who use the app in Amharic see error messages in Amharic, e.g. `ያልተጠበቀ ስህተት ተፈጥሯል። (ማጣቀሻ: 1a2b3c4d)`. The reference is the same in both languages. The error `code` in API responses (`VALIDATION_ERROR`, `CONFLICT`, …) is always English. To read a message in English, find its text in `backend/src/i18n/am.ts`: the key next to it leads to the English in `en.ts`.
 - When a screen crashes in someone's browser, it is logged as a warning, `Browser error`, with the screen, the page address, the user and the stack trace.
 - Logs never contain cookies, authorization headers or password fields; these are replaced with `[redacted]`.

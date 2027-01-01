@@ -71,7 +71,7 @@ describe('deliveries (Phase 2)', () => {
     const received = (await owner.api('POST', '/api/orders', { customerId, requestedDeliveryDate: '2027-03-01', lineItems: [{ finishedGoodId: fg.id, quantity: 1 }], depositPercent: 0 })).body;
     expect((await deliver(received)).status).toBe(400);
     const done = (await deliver(await orderInProduction())).body;
-    expect((await deliver(done)).body.error.message).toMatch(/this one is Fulfilled/);
+    expect((await deliver(done)).body.error.message).toMatch(/this one is fulfilled/);
     const cancelled = (await owner.api('PATCH', `/api/orders/${received.id}`, { status: 'Cancelled', version: received.version })).body;
     expect((await deliver(cancelled)).status).toBe(400);
   });

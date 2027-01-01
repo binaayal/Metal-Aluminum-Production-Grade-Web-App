@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { AuthProvider } from './context/AuthContext';
 import { AppRoutes } from './routes/AppRoutes';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -27,7 +27,16 @@ const queryClient = new QueryClient({
 // A language change re-renders everything in place (typed input is kept); the screen
 // area of the signed-in layout also remounts (DashboardLayout), so nothing stale remains
 const LocalizedApp: React.FC = () => {
-  useLocale();
+  const locale = useLocale();
+  // Some text comes written by the server (statement lines, error messages): fetch it
+  // again in the new language
+  const queryClient = useQueryClient();
+  const shown = useRef(locale);
+  useEffect(() => {
+    if (shown.current === locale) return;
+    shown.current = locale;
+    void queryClient.invalidateQueries();
+  }, [locale, queryClient]);
   return (
     <ErrorBoundary where="app" fullPage>
       <AppRoutes />

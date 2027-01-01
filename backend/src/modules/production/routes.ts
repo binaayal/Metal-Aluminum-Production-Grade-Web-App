@@ -2,7 +2,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { requirePermission } from '../../lib/permissions.js';
 import { parsePagination } from '../../lib/pagination.js';
-import { NotFoundError } from '../../lib/errors.js';
+import { NotFoundError, type Resource } from '../../lib/errors.js';
 import { santimAmount } from '../../lib/money.js';
 import * as productionService from './service.js';
 
@@ -26,15 +26,15 @@ const LogRunBody = z.object({
   quantityRejected: z.number().int().nonnegative().optional(), // made but scrapped
   materialsConsumed: z.array(z.object({
     itemId: z.string().uuid(),
-    quantity: z.number().positive().refine((q) => Math.round(q * 10000) / 10000 === q, 'Use at most 4 decimal places'),
+    quantity: z.number().positive().refine((q) => Math.round(q * 10000) / 10000 === q, 'v.decimals'),
   })),
 });
 
 const quantity = z
   .number()
-  .positive('Quantity must be more than zero')
+  .positive('v.quantityPositive')
   .max(99_999_999)
-  .refine((q) => Math.round(q * 10000) / 10000 === q, 'Use at most 4 decimal places');
+  .refine((q) => Math.round(q * 10000) / 10000 === q, 'v.decimals');
 
 const RecipeBody = z.object({
   finishedGoodId: z.string().uuid(),
@@ -46,12 +46,12 @@ const RecipeBody = z.object({
       quantityPerUnit: quantity, // in the material's unit, per finished unit
       scrapBp: z.number().int().min(0).max(10000).optional(), // expected scrap, basis points
     }))
-    .min(1, 'Add at least one material')
+    .min(1, 'v.addMaterial')
     .max(100),
 });
 const RetireBody = z.object({ replacesVersion: z.number().int().positive() });
 const StandardCostBody = z.object({ standardCost: santimAmount.or(z.literal(0)).nullable() }); // santim per unit; null clears it
-const uuidOf = (params: unknown, key: string, what: string) => {
+const uuidOf = (params: unknown, key: string, what: Resource) => {
   const parsed = z.string().uuid().safeParse((params as Record<string, string>)[key]);
   if (!parsed.success) throw new NotFoundError(what);
   return parsed.data;

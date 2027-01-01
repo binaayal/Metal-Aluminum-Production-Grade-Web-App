@@ -15,13 +15,13 @@ const CreateItemBody = z.object({
 const RecordMovementBody = z.object({
   itemId: z.string().uuid(),
   movementType: z.enum(['receipt', 'consumption', 'adjustment', 'shipment']),
-  quantity: z.number().refine((val) => val !== 0, { message: 'Quantity cannot be 0' }),
+  quantity: z.number().refine((val) => val !== 0, { message: 'v.quantityNotZero' }),
   notes: z.string().optional(),
 }).superRefine((data, ctx) => {
   if (data.movementType === 'receipt' && data.quantity <= 0) {
-    ctx.addIssue({ code: 'custom', message: 'Receipt quantity must be positive', path: ['quantity'] });
+    ctx.addIssue({ code: 'custom', message: 'v.receiptPositive', path: ['quantity'] });
   } else if ((data.movementType === 'consumption' || data.movementType === 'shipment') && data.quantity >= 0) {
-    ctx.addIssue({ code: 'custom', message: `${data.movementType} quantity must be negative`, path: ['quantity'] });
+    ctx.addIssue({ code: 'custom', message: data.movementType === 'consumption' ? 'v.consumptionNegative' : 'v.shipmentNegative', path: ['quantity'] });
   }
 });
 
@@ -82,7 +82,7 @@ export async function registerInventoryRoutes(app: FastifyInstance): Promise<voi
     requirePermission(request, 'manageOperations');
     const parsed = z.string().uuid().safeParse((request.params as { id?: string }).id);
     if (!parsed.success) throw new NotFoundError('Reservation');
-    const { reason } = z.object({ reason: z.string().trim().min(3, 'Say why').max(1000) }).parse(request.body);
+    const { reason } = z.object({ reason: z.string().trim().min(3, 'v.sayWhy').max(1000) }).parse(request.body);
     await inventoryService.releaseReservation(parsed.data, reason, request.session.userId!);
     return reply.code(204).send();
   });

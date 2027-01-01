@@ -434,7 +434,12 @@ Quote → order → deposit → production → delivery → balance paid.
 - Screen text lives in `src/i18n/en/*.ts`, with the Amharic version of each file in `src/i18n/am/`. Screens call `t('key')`, or `tc('key', count)` when the text depends on a number.
 - Adding a key to an English file without its Amharic text fails the type check.
 - `src/i18n/untranslated.test.ts` fails if English is written straight into a screen: visible text, labels, placeholders, toasts or errors. `src/i18n/dictionary.test.ts` checks that every Amharic text exists and keeps the same `{placeholders}`.
-- The Amharic text has not yet been reviewed by a native speaker. Corrections only need edits to `src/i18n/am/`.
+- Text the server writes also follows the language: error and validation messages, account statement lines, and CSV reports (headings, titles, statuses). It lives in `backend/src/i18n/en.ts` and `am.ts`. Server code calls `t('key')`, and validation schemas give keys (`'v.sayWhy'`) as their messages.
+- The server picks the language per request: the `X-Locale` header the app sends, then the signed-in user's saved language (CSV download links send no header), then the browser's `Accept-Language`, then English.
+- CSV files start with a byte order mark, so Excel opens Amharic correctly. Dates and amounts in them stay `YYYY-MM-DD` and `1234.56`.
+- Text the server stores when it creates a record (a job made from an order, a stock movement note, a bill payment description) is written in the language of the person who created it, like text that is typed in. Reasons the system gives for closing a stock reservation ("Delivered", "Job completed") are stored in English and translated on screen, like statuses.
+- `backend/tests/server-dictionary.test.ts` checks that every Amharic text exists and keeps the same `{placeholders}`. It also fails if English is written straight into an error, a validation schema or a CSV heading.
+- The Amharic text has not yet been reviewed by a native speaker. Corrections only need edits to `src/i18n/am/` and `backend/src/i18n/am.ts`.
 - Names entered by people (customers, items, expense categories) are shown as typed.
 
 ## API Overview

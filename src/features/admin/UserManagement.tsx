@@ -123,7 +123,7 @@ export const UserManagement: React.FC = () => {
       });
     } catch (err: any) {
       if (err.fields) {
-        const fieldMsgs = Object.entries(err.fields).map(([k, v]) => `${k}: ${v}`).join(' | ');
+        const fieldMsgs = Object.values(err.fields).join(' | ');
         setError(`${err.message} - ${fieldMsgs}`);
       } else {
         setError(err.message || t('admin.createFailed'));

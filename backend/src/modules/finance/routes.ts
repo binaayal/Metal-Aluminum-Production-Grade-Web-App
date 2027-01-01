@@ -6,6 +6,7 @@ import { parsePagination } from '../../lib/pagination.js';
 import { businessDate, idempotencyKey, santimAmount, santimSigned } from '../../lib/money.js';
 import * as finance from './service.js';
 import type { Created } from './types.js';
+import { t } from '../../i18n/index.js';
 
 /** Route ids must be UUIDs; anything else can't exist, so it's a 404 rather than a database error. */
 const idOf = (request: FastifyRequest): string => {
@@ -42,7 +43,7 @@ const TransferBody = z.object({
 });
 
 const ReverseBody = z.object({
-  reason: z.string().trim().min(3, 'Explain why this entry is being reversed').max(1000),
+  reason: z.string().trim().min(3, 'v.explainReversal').max(1000),
   idempotencyKey,
 });
 
@@ -69,7 +70,7 @@ const ExpenseBody = z.object({
   categoryId: z.string().uuid(),
   subcategoryId: z.string().uuid(),
   supplierId: z.string().uuid().optional(),
-  paidBy: z.string().trim().min(2, 'Who paid?').max(120),
+  paidBy: z.string().trim().min(2, 'v.whoPaid').max(120),
   description: z.string().max(1000).optional(),
   receiptIds,
   overBudgetReason: z.string().max(1000).optional(),
@@ -90,15 +91,15 @@ const QueueQuery = z.object({
 });
 
 const PayClaimsBody = z.object({
-  entryIds: z.array(z.string().uuid()).min(1, 'Choose at least one claim').max(100),
+  entryIds: z.array(z.string().uuid()).min(1, 'v.chooseClaim').max(100),
   accountId: z.string().uuid(),
   paidOn: businessDate,
   paymentMethod: z.enum(['cash', 'bank_transfer', 'mobile_money', 'cheque', 'other']).optional(),
 });
 
-const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a YYYY-MM month');
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'v.monthFormat');
 const ApproveBody = z.object({ overBudgetReason: z.string().max(1000).optional() });
-const BudgetBody = z.object({ categoryId: z.string().uuid(), month, amount: santimSigned.refine((n) => n >= 0, 'Budget cannot be negative') });
+const BudgetBody = z.object({ categoryId: z.string().uuid(), month, amount: santimSigned.refine((n) => n >= 0, 'v.budgetNegative') });
 const CategoryBody = z.object({
   name: z.string().trim().min(2).max(120),
   requiresDescription: z.boolean().default(false),
@@ -122,7 +123,7 @@ const BillBody = z.object({
   periodMonth: month.optional(),
   idempotencyKey,
 });
-const VoidBody = z.object({ reason: z.string().trim().min(3, 'Explain why the bill is void').max(1000) });
+const VoidBody = z.object({ reason: z.string().trim().min(3, 'v.explainVoid').max(1000) });
 const PaymentBody = z.object({
   amount: santimAmount,
   businessDate,
@@ -146,7 +147,7 @@ const BillsQuery = z.object({
   purchaseOrderId: z.string().uuid().optional(),
 });
 
-const RejectBody = z.object({ reason: z.string().trim().min(3, 'Explain why it is rejected').max(1000) });
+const RejectBody = z.object({ reason: z.string().trim().min(3, 'v.explainReject').max(1000) });
 const AttachBody = z.object({ receiptIds: z.array(z.string().uuid()).min(1).max(5) });
 
 const EntriesQuery = z.object({
@@ -255,7 +256,7 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
   app.post('/api/finance/receipts', async (request, reply) => {
     requirePermission(request, 'addExpense');
     const file = await request.file();
-    if (!file) return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Attach a file in the "file" field.' } });
+    if (!file) return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', message: t('fin.attachFile') } });
     const buffer = await file.toBuffer(); // throws 413 past the 5 MB limit
     return reply.code(201).send(await finance.uploadReceipt(buffer, actorOf(request)));
   });

@@ -70,7 +70,7 @@ describe('bill and pay from a purchase order (Phase 2 priority 3)', () => {
   it('allows billing ahead of delivery up to the order value, never beyond', async () => {
     const po = await sentOrder();
     expect((await bill(po, { amount: 6_000_00 })).status).toBe(201); // advance invoice, nothing received yet
-    expect((await bill(po, { amount: 5_500_01 })).body.error.message).toContain('Only ETB 5500.00');
+    expect((await bill(po, { amount: 5_500_01 })).body.error.message).toContain('Only ETB 5,500.00');
     expect((await bill(po, { amount: 5_500_00 })).status).toBe(201);
     const o = await order(po);
     expect(o.billed).toBe(11_500_00);

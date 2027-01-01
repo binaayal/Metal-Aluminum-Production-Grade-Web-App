@@ -6,6 +6,7 @@ import { formatETB } from '../../lib/money.js';
 import prisma, { Prisma } from '../../lib/prisma.js';
 import type { CustomerResponse, OrderResponse } from './types.js';
 import * as inventory from '../inventory/index.js';
+import { statusLabel, t } from '../../i18n/index.js';
 
 // ── Public Interface (module-interfaces.md) ─────────────
 
@@ -84,16 +85,14 @@ export async function updateOrderStatus(
     await requireDeposit(existing);
   }
   if (data.status === 'Fulfilled' && existing.status !== 'Fulfilled') {
-    throw new ValidationError('Record the delivery instead, so the delivery date and who received it are kept.');
+    throw new ValidationError(t('orders.recordDeliveryInstead'));
   }
 
   const { version, ...updateData } = data;
   const result = await repo.updateOrder(orderId, updateData, version, actorId, (tx, change) => stockOnStatusChange(tx, existing, change, actorId));
 
   if (!result) {
-    throw new ConflictError(
-      'This order was modified by another user. Please refresh and try again.'
-    );
+    throw new ConflictError(t('orders.modified'));
   }
 
   return result;
@@ -108,14 +107,14 @@ async function requireDeposit(order: OrderResponse): Promise<void> {
   if (depositPercent === 0 || depositRequired === 0) return;
   if (depositRequired === null) {
     throw new ValidationError(
-      `This order needs a ${depositPercent}% deposit before production, but it has no prices yet. Price the order, or set the deposit to 0%.`
+      t('orders.depositNoPrices', { percent: depositPercent })
     );
   }
   const finance = await import('../finance/index.js');
   const paid = await finance.orderPaidTotal(order.id);
   if (paid < depositRequired) {
     throw new ValidationError(
-      `The deposit isn't paid yet: ${formatETB(paid)} of ${formatETB(depositRequired)} received. Record the payment first, or lower the deposit.`
+      t('orders.depositUnpaid', { paid: formatETB(paid), required: formatETB(depositRequired) })
     );
   }
 }
@@ -136,11 +135,11 @@ export async function updateOrderPricing(
   const { version, ...changes } = data;
   try {
     const result = await repo.updateOrderPricing(orderId, changes, version);
-    if (!result) throw new ConflictError('This order was modified by another user. Please refresh and try again.');
+    if (!result) throw new ConflictError(t('orders.modified'));
     return result;
   } catch (err) {
     if (err instanceof Error && err.message.startsWith('LINE_NOT_ON_ORDER:')) {
-      throw new ValidationError('A line item does not belong to this order.', { lines: 'Unknown line' });
+      throw new ValidationError(t('orders.lineNotOnOrder'), { lines: t('field.unknownLine') });
     }
     throw err;
   }
@@ -182,10 +181,10 @@ export async function createQuote(data: {
 }) {
   const today = businessDay();
   await getCustomer(data.customerId).catch(() => {
-    throw new ValidationError('Customer not found.', { customerId: 'Unknown customer' });
+    throw new ValidationError(t('orders.customerNotFound'), { customerId: t('field.unknownCustomer') });
   });
   const validUntil = data.validUntil ?? addDays(today, DEFAULT_QUOTE_VALID_DAYS);
-  if (validUntil < today) throw new ValidationError('The quote would already be expired.', { validUntil: 'In the past' });
+  if (validUntil < today) throw new ValidationError(t('quotes.wouldBeExpired'), { validUntil: t('field.inThePast') });
   try {
     return await repo.createQuote(
       {
@@ -197,7 +196,7 @@ export async function createQuote(data: {
       today
     );
   } catch (err) {
-    if (fkViolation(err)) throw new ValidationError('A product on the quote was not found.', { lines: 'Unknown product' });
+    if (fkViolation(err)) throw new ValidationError(t('quotes.productNotFound'), { lines: t('field.unknownProduct') });
     throw err;
   }
 }
@@ -209,19 +208,19 @@ export async function updateQuote(
 ) {
   const today = businessDay();
   const existing = await getQuote(id);
-  if (existing.status !== 'draft') throw new ValidationError(`A ${existing.status} quote can't be edited.`);
-  if (data.validUntil && data.validUntil < today) throw new ValidationError('The quote would already be expired.', { validUntil: 'In the past' });
+  if (existing.status !== 'draft') throw new ValidationError(t('quotes.cannotEdit', { status: statusLabel(existing.status) }));
+  if (data.validUntil && data.validUntil < today) throw new ValidationError(t('quotes.wouldBeExpired'), { validUntil: t('field.inThePast') });
   try {
     return await prisma.$transaction(async (tx) => {
       const ok = await repo.updateDraftQuote(tx, id, data.version, {
         ...data,
         validUntil: data.validUntil ? new Date(`${data.validUntil}T00:00:00Z`) : undefined,
       });
-      if (!ok) throw new ConflictError('This quote was changed by someone else. Reload it and try again.');
+      if (!ok) throw new ConflictError(t('quotes.changed'));
       return (await repo.findQuote(tx, id, today))!;
     });
   } catch (err) {
-    if (fkViolation(err)) throw new ValidationError('A product or customer on the quote was not found.');
+    if (fkViolation(err)) throw new ValidationError(t('quotes.productOrCustomerNotFound'));
     throw err;
   }
 }
@@ -230,9 +229,9 @@ export async function updateQuote(
 async function openQuote(tx: Prisma.TransactionClient, id: string, allowed: Array<'draft' | 'sent'>) {
   const quote = await repo.lockQuote(tx, id);
   if (!quote) throw new NotFoundError('Quote', id);
-  if (!allowed.includes(quote.status as 'draft' | 'sent')) throw new ConflictError(`This quote is already ${quote.status}.`);
+  if (!allowed.includes(quote.status as 'draft' | 'sent')) throw new ConflictError(t('quotes.alreadyStatus', { status: statusLabel(quote.status) }));
   if (quote.validUntil.toISOString().slice(0, 10) < businessDay()) {
-    throw new ValidationError('This quote has expired. Create a new quote with current prices.');
+    throw new ValidationError(t('quotes.expired'));
   }
   return quote;
 }
@@ -249,7 +248,7 @@ export async function rejectQuote(id: string, actorId: string) {
   return prisma.$transaction(async (tx) => {
     const quote = await repo.lockQuote(tx, id);
     if (!quote) throw new NotFoundError('Quote', id);
-    if (quote.status !== 'draft' && quote.status !== 'sent') throw new ConflictError(`This quote is already ${quote.status}.`);
+    if (quote.status !== 'draft' && quote.status !== 'sent') throw new ConflictError(t('quotes.alreadyStatus', { status: statusLabel(quote.status) }));
     await repo.setQuoteStatus(tx, id, { status: 'rejected', decidedAt: new Date(), decidedBy: actorId });
     return (await repo.findQuote(tx, id, businessDay()))!;
   });
@@ -263,7 +262,7 @@ export async function rejectQuote(id: string, actorId: string) {
 export async function acceptQuote(id: string, data: { requestedDeliveryDate: string }, actorId: string) {
   return prisma.$transaction(async (tx) => {
     const quote = await openQuote(tx, id, ['draft', 'sent']);
-    if (quote.lines.length === 0) throw new ValidationError('The quote has no lines.');
+    if (quote.lines.length === 0) throw new ValidationError(t('quotes.noLines'));
     const order = await repo.createOrder(
       {
         customerId: quote.customerId,
@@ -294,13 +293,13 @@ export async function recordDelivery(
   if (!order) throw new NotFoundError('Order', orderId);
   const today = businessDay();
   const deliveredOn = data.deliveredOn ?? today;
-  if (deliveredOn > today) throw new ValidationError("A delivery can't be dated in the future.", { deliveredOn: 'In the future' });
+  if (deliveredOn > today) throw new ValidationError(t('orders.deliveryInFuture'), { deliveredOn: t('field.inTheFuture') });
   const result = await repo.recordDelivery(orderId, data.version, { ...data, deliveredOn: new Date(`${deliveredOn}T00:00:00Z`) }, actorId, (tx, deliveryId) =>
     shipOrder(tx, order, deliveryId, actorId)
   );
-  if (result.kind === 'conflict') throw new ConflictError('This order was modified by another user. Please refresh and try again.');
+  if (result.kind === 'conflict') throw new ConflictError(t('orders.modified'));
   if (result.kind === 'wrong-status') {
-    throw new ValidationError(`Only an order in production or ready for delivery can be delivered; this one is ${result.status}.`);
+    throw new ValidationError(t('orders.cannotDeliver', { status: statusLabel(result.status) }));
   }
   return result.order;
 }
@@ -359,7 +358,7 @@ export async function getOrderStock(orderId: string) {
 }
 
 function assertOpen(order: OrderResponse) {
-  if (order.status === 'Fulfilled' || order.status === 'Cancelled') throw new ConflictError(`This order is ${order.status.toLowerCase()}.`);
+  if (order.status === 'Fulfilled' || order.status === 'Cancelled') throw new ConflictError(t('orders.isStatus', { status: statusLabel(order.status) }));
 }
 
 /** Hold whatever free stock covers the order's lines (first come, first served). */
@@ -392,18 +391,18 @@ export async function createJobForLine(
   assertOpen(order);
   const stock = await getOrderStock(orderId);
   const line = stock.lines.find((l) => l.orderLineItemId === data.orderLineItemId);
-  if (!line) throw new ValidationError('That line is not on this order.', { orderLineItemId: 'Unknown line' });
+  if (!line) throw new ValidationError(t('orders.thatLineNotOnOrder'), { orderLineItemId: t('field.unknownLine') });
   // By default, make only what neither stock nor the order's open jobs will cover
   const quantity = data.quantity ?? Math.ceil(line.toMake);
   if (!Number.isInteger(quantity) || quantity <= 0) {
     throw new ValidationError(
-      line.shortfall > 0 ? 'The jobs already running for this order cover what is short. Enter a quantity to make more anyway.' : 'Nothing on this line is short. Enter a quantity to make more anyway.',
-      { quantity: 'Required' }
+      line.shortfall > 0 ? t('orders.jobsCoverShortfall') : t('orders.nothingShort'),
+      { quantity: t('field.required') }
     );
   }
   const p = await production();
   const job = await p.createJob({
-    description: `${line.finishedGoodName} for ${order.customerName}`,
+    description: t('orders.jobDescription', { product: line.finishedGoodName, customer: order.customerName }),
     targetQuantity: quantity,
     orderId,
     finishedGoodId: line.finishedGoodId,
@@ -424,13 +423,13 @@ export async function createJobForLine(
 async function shipOrder(tx: Prisma.TransactionClient, order: OrderResponse, deliveryId: string, actorId: string) {
   for (const line of [...order.lineItems].sort((a, b) => a.finishedGoodId.localeCompare(b.finishedGoodId))) {
     try {
-      await inventory.recordMovement(line.finishedGoodId, 'shipment', -line.quantity, 'delivery', deliveryId, actorId, `Delivered to ${order.customerName}`, tx, {
+      await inventory.recordMovement(line.finishedGoodId, 'shipment', -line.quantity, 'delivery', deliveryId, actorId, t('orders.deliveredTo', { customer: order.customerName }), tx, {
         orderId: order.id,
         orderLineItemId: line.id,
       });
     } catch (err) {
       if (err instanceof ValidationError) {
-        throw new ValidationError(`Can't record the delivery: ${line.quantity} × ${line.finishedGoodName} needed. ${err.message} Log the production or correct the stock first.`);
+        throw new ValidationError(t('orders.deliveryShort', { quantity: line.quantity, product: line.finishedGoodName, problem: err.message }));
       }
       throw err;
     }
@@ -451,7 +450,7 @@ async function stockOnStatusChange(
   if (change.from === 'Fulfilled' && change.deliveryId) {
     const shipped = (await inventory.movementsFor('delivery', change.deliveryId, tx)).filter((m) => m.quantity < 0);
     for (const m of shipped.sort((a, b) => a.itemId.localeCompare(b.itemId))) {
-      await inventory.recordMovement(m.itemId, 'adjustment', -m.quantity, 'delivery_undo', change.deliveryId, actorId, `Delivery undone for ${order.customerName}`, tx);
+      await inventory.recordMovement(m.itemId, 'adjustment', -m.quantity, 'delivery_undo', change.deliveryId, actorId, t('orders.deliveryUndone', { customer: order.customerName }), tx);
     }
     if (change.to !== 'Cancelled') {
       for (const line of order.lineItems.filter((l) => shipped.some((m) => m.itemId === l.finishedGoodId))) {

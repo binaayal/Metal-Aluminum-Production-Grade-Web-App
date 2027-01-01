@@ -13,6 +13,7 @@ import pgSimple from 'connect-pg-simple';
 import pg from 'pg';
 import path from 'node:path';
 import { AppError } from './lib/errors.js';
+import { adoptAccountLocale, runWithRequestLocale, t, tMaybe, waitTime, currentLocale } from './i18n/index.js';
 import prisma from './lib/prisma.js';
 import { registerFrontend } from './frontend.js';
 import { getUserById } from './modules/auth/service.js';
@@ -97,6 +98,29 @@ function staticDir(): string | null {
   return process.env.NODE_ENV === 'production' ? path.resolve(process.cwd(), '..', 'dist') : null;
 }
 
+/** A zod issue's message in the request's language. */
+function zodMessage(issue: ZodError['issues'][number]): string {
+  const text = tMaybe(issue.message);
+  if (text !== issue.message || currentLocale() === 'en') return text;
+  switch (issue.code) {
+    case 'invalid_type':
+      return /received undefined$/.test(issue.message) ? t('zod.required') : t('zod.invalidType');
+    case 'too_small':
+      if (issue.origin === 'string' && Number(issue.minimum) === 1) return t('zod.required');
+      return issue.origin === 'string' ? t('zod.tooShort', { minimum: String(issue.minimum) }) : issue.origin === 'array' ? t('zod.tooFew', { minimum: String(issue.minimum) }) : t('zod.tooSmall', { minimum: String(issue.minimum) });
+    case 'too_big':
+      return issue.origin === 'string' ? t('zod.tooLong', { maximum: String(issue.maximum) }) : issue.origin === 'array' ? t('zod.tooMany', { maximum: String(issue.maximum) }) : t('zod.tooBig', { maximum: String(issue.maximum) });
+    case 'invalid_format':
+      return issue.format === 'email' ? t('zod.email') : t('zod.invalidFormat');
+    case 'invalid_value':
+      return t('zod.invalidOption');
+    case 'unrecognized_keys':
+      return t('zod.unknownField');
+    default:
+      return t('zod.invalid');
+  }
+}
+
 export async function buildApp(): Promise<FastifyInstance> {
   const sessionSecret = readSessionSecret();
 
@@ -113,6 +137,10 @@ export async function buildApp(): Promise<FastifyInstance> {
         : undefined,
     },
   });
+
+  // Every request runs in its own language (i18n/index.ts); first, so all later hooks,
+  // handlers and the error handler see it
+  app.addHook('onRequest', (request, _reply, done) => runWithRequestLocale(request.headers, done));
 
   // Record routes as they are registered (before any route is added)
   const routeList: FastifyInstance['routeList'] = [];
@@ -169,8 +197,8 @@ export async function buildApp(): Promise<FastifyInstance> {
           hook: 'preHandler', // after the session is loaded, so the key can be the user
           keyGenerator: (request: FastifyRequest) => request.session?.userId ?? request.ip,
           allowList: (request: FastifyRequest) => !request.url.startsWith('/api/'),
-          errorResponseBuilder: (_request: FastifyRequest, context: { after: string }) =>
-            new AppError('RATE_LIMITED', `Too many requests. Try again in ${context.after}.`, 429),
+          errorResponseBuilder: (_request: FastifyRequest, context: { ttl: number }) =>
+            new AppError('RATE_LIMITED', t('error.rateLimited', { wait: waitTime(context.ttl) }), 429),
         }
       : { global: false }
   );
@@ -196,7 +224,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       allowed = false;
     }
     if (!allowed) {
-      return reply.code(403).send({ error: { code: 'FORBIDDEN_ORIGIN', message: 'This request came from another website and was refused.' } });
+      return reply.code(403).send({ error: { code: 'FORBIDDEN_ORIGIN', message: t('error.forbiddenOrigin') } });
     }
   });
 
@@ -264,10 +292,12 @@ export async function buildApp(): Promise<FastifyInstance> {
       return reply.code(401).send({
         error: {
           code: 'UNAUTHORIZED',
-          message: 'Authentication required.',
+          message: t('error.unauthorized'),
         },
       });
     }
+
+    adoptAccountLocale(user.locale);
 
     // Absolute limit, idle limit, and sign-out after a password change
     const now = Date.now();
@@ -280,7 +310,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (expired) {
       await request.session.destroy();
       return reply.code(401).send({
-        error: { code: 'SESSION_EXPIRED', message: 'Your session has ended. Please sign in again.' },
+        error: { code: 'SESSION_EXPIRED', message: t('error.sessionExpired') },
       });
     }
     // Record activity at most once a minute, so most requests don't rewrite the session
@@ -299,17 +329,18 @@ export async function buildApp(): Promise<FastifyInstance> {
       return;
     }
 
-    // Zod validation errors
+    // Zod validation errors. Schemas give message keys; zod's own messages are English,
+    // so other languages get a general one for the kind of problem
     if (error instanceof ZodError) {
       const fields: Record<string, string> = {};
       for (const issue of error.issues) {
         const path = issue.path.join('.');
-        fields[path] = issue.message;
+        fields[path] = zodMessage(issue);
       }
       reply.code(400).send({
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Request validation failed.',
+          message: t('error.validation'),
           fields,
         },
       });
@@ -321,7 +352,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     const prismaCode = (error as { code?: string }).code;
     const dbCode = (error as { meta?: { code?: string } }).meta?.code;
     if (prismaCode === 'P2023' || (prismaCode === 'P2010' && dbCode === '22P02' && /uuid/i.test(String((error as Error).message)))) {
-      reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Record not found.' } });
+      reply.code(404).send({ error: { code: 'NOT_FOUND', message: t('error.recordNotFound') } });
       return;
     }
 
@@ -332,7 +363,8 @@ export async function buildApp(): Promise<FastifyInstance> {
       reply.code(statusCode).send({
         error: {
           code: code || 'BAD_REQUEST',
-          message: message || 'Bad request.',
+          // Framework messages are English only
+          message: (currentLocale() === 'en' && message) || t(statusCode === 413 ? 'error.tooLarge' : 'error.badRequest'),
         },
       });
       return;
@@ -343,10 +375,16 @@ export async function buildApp(): Promise<FastifyInstance> {
     reply.code(500).send({
       error: {
         code: 'INTERNAL_ERROR',
-        message: 'An unexpected error occurred.',
+        message: t('error.internal'),
         requestId: request.id,
       },
     });
+  });
+
+  // Unknown paths answer in the same error envelope as everything else (the built UI, when
+  // served, takes over non-API paths in frontend.ts)
+  app.setNotFoundHandler((_request, reply) => {
+    reply.code(404).send({ error: { code: 'NOT_FOUND', message: t('error.routeNotFound') } });
   });
 
   // ── Health Check ──────────────────────────────────────

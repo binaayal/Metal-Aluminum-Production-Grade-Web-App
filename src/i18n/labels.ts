@@ -9,6 +9,16 @@ export function statusLabel(status: string): string {
   return key in en ? t(key as MessageKey) : status;
 }
 
+/** A reason the server gives when it closes a reservation, in the current language; one a person typed, as typed. */
+const RESERVATION_REASONS: Record<string, MessageKey> = {
+  Used: 'inventory.reservations.reason.used',
+  Delivered: 'inventory.reservations.reason.delivered',
+  'Order cancelled': 'inventory.reservations.reason.orderCancelled',
+  'Job completed': 'inventory.reservations.reason.jobCompleted',
+  'Job cancelled': 'inventory.reservations.reason.jobCancelled',
+};
+export const reservationReason = (reason: string): string => (Object.prototype.hasOwnProperty.call(RESERVATION_REASONS, reason) ? t(RESERVATION_REASONS[reason]) : reason);
+
 export const ROLE_NAMES = labelMap<Role>({ owner: 'role.owner', finance: 'role.finance', staff: 'role.staff', viewer: 'role.viewer' });
 export const ROLE_BADGES = labelMap<Role>({ owner: 'role.badge.owner', finance: 'role.badge.finance', staff: 'role.badge.staff', viewer: 'role.badge.viewer' });
 export const ITEM_TYPE_LABELS = labelMap<ItemType>({ raw_material: 'itemType.raw_material', finished_good: 'itemType.finished_good' });

@@ -1,6 +1,7 @@
 import prisma from '../../lib/prisma.js';
 import { UnauthorizedError, ValidationError } from '../../lib/errors.js';
 import { hashPassword, passwordProblem, verifyPassword } from '../../lib/passwords.js';
+import { t } from '../../i18n/index.js';
 
 export interface SessionUser {
   id: string;
@@ -12,8 +13,8 @@ export interface SessionUser {
   passwordChangedAt: Date | null;
 }
 
-export const LOCALES = ['en', 'am'] as const;
-export type Locale = (typeof LOCALES)[number];
+export { LOCALES, type Locale } from '../../i18n/index.js';
+import type { Locale } from '../../i18n/index.js';
 
 export interface LoginMeta {
   ip?: string;
@@ -46,7 +47,7 @@ export async function authenticateUser(email: string, password: string, meta: Lo
     },
   });
   if (reason !== 'ok') {
-    throw new UnauthorizedError('Invalid email or password.');
+    throw new UnauthorizedError(t('auth.invalidLogin'));
   }
   await prisma.user.update({ where: { id: user!.id }, data: { lastLoginAt: new Date() } });
   await pruneLoginEvents().catch(() => undefined);
@@ -65,12 +66,12 @@ export async function authenticateUser(email: string, password: string, meta: Lo
 /** Change your own password. Your other sessions are signed out; returns the change time. */
 export async function changeOwnPassword(userId: string, currentPassword: string, newPassword: string): Promise<Date> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user || !user.active) throw new UnauthorizedError('Please sign in again.');
+  if (!user || !user.active) throw new UnauthorizedError(t('auth.signInAgain'));
   if (!(await verifyPassword(currentPassword, user.passwordHash))) {
-    throw new ValidationError('Your current password is not correct.', { currentPassword: 'Incorrect' });
+    throw new ValidationError(t('auth.wrongCurrentPassword'), { currentPassword: t('field.incorrect') });
   }
   if (await verifyPassword(newPassword, user.passwordHash)) {
-    throw new ValidationError('Choose a password different from your current one.', { newPassword: 'Same as current' });
+    throw new ValidationError(t('auth.samePassword'), { newPassword: t('field.sameAsCurrent') });
   }
   const problem = passwordProblem(newPassword, { email: user.email, name: user.name });
   if (problem) throw new ValidationError(problem, { newPassword: problem });

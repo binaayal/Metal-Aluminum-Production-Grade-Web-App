@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { getLocale, t } from '../i18n';
 // Real API Client — replaces mock wrapper with actual HTTP fetch calls.
 // Uses credentials: 'include' for session cookie per full-stack-design §1.5.
 
@@ -52,6 +52,9 @@ async function handleResponse<T>(response: Response): Promise<T> {
   return data as T;
 }
 
+/** Every request says which language to answer in (error messages, statement lines, CSV). */
+export const localeHeader = (): Record<string, string> => ({ 'X-Locale': getLocale() });
+
 export const PAGE_SIZE = 50;
 
 // Translate a 0-based page number into the backend's limit/offset query params
@@ -73,7 +76,7 @@ export async function apiGet<T>(path: string, params?: Record<string, string | u
   const response = await fetch(url.toString(), {
     method: 'GET',
     credentials: 'include',
-    headers: { 'Accept': 'application/json' },
+    headers: { 'Accept': 'application/json', ...localeHeader() },
   });
 
   return handleResponse<T>(response);
@@ -86,8 +89,8 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
     // Only declare a JSON body when there is one: the server rejects an empty body
     // labelled application/json (this broke logout, which posts nothing)
     headers: body === undefined
-      ? { 'Accept': 'application/json' }
-      : { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      ? { 'Accept': 'application/json', ...localeHeader() }
+      : { 'Content-Type': 'application/json', 'Accept': 'application/json', ...localeHeader() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
@@ -101,6 +104,7 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
     headers: {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      ...localeHeader(),
     },
     body: JSON.stringify(body),
   });
@@ -112,7 +116,7 @@ export async function apiPut<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(path, {
     method: 'PUT',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', ...localeHeader() },
     body: JSON.stringify(body),
   });
   return handleResponse<T>(response);

@@ -2,11 +2,13 @@ import prisma, { Prisma } from '../../lib/prisma.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { businessDay } from '../../lib/dates.js';
 import { DEFAULT_VAT_RATE_BP, scaledQuantity } from '../../lib/pricing.js';
+import { formatETB } from '../../lib/money.js';
 // Cross-module reads and writes go through the other modules' barrels
 import * as finance from '../finance/index.js';
 import * as inventory from '../inventory/index.js';
 import * as repo from './repository.js';
 import type { PurchaseOrderResponse, PurchaseOrderStatus } from './types.js';
+import { statusLabel, t } from '../../i18n/index.js';
 
 type Actor = { id: string };
 type LineInput = { itemId: string; quantity: number; unitPrice: number; notes?: string };
@@ -39,14 +41,14 @@ async function validateReferences(data: { supplierId?: string; categoryId?: stri
   if (data.categoryId && data.subcategoryId) await finance.checkExpenseClassification(data.categoryId, data.subcategoryId);
   for (const line of data.lines ?? []) {
     await inventory.getItem(line.itemId).catch(() => {
-      throw new ValidationError('An item on the order was not found.', { lines: 'Unknown item' });
+      throw new ValidationError(t('po.itemNotFound'), { lines: t('field.unknownItem') });
     });
   }
 }
 
 function checkDates(orderDate: string, expectedDate: string | null | undefined) {
-  if (orderDate > businessDay()) throw new ValidationError("The order date can't be in the future.", { orderDate: 'In the future' });
-  if (expectedDate && expectedDate < orderDate) throw new ValidationError('The expected date is before the order date.', { expectedDate: 'Before the order date' });
+  if (orderDate > businessDay()) throw new ValidationError(t('po.orderDateFuture'), { orderDate: t('field.inTheFuture') });
+  if (expectedDate && expectedDate < orderDate) throw new ValidationError(t('po.expectedBeforeOrder'), { expectedDate: t('field.beforeOrderDate') });
 }
 
 export async function createPurchaseOrder(
@@ -76,8 +78,8 @@ export async function updatePurchaseOrder(
   data: { version: number; supplierId?: string; categoryId?: string; subcategoryId?: string; orderDate?: string; expectedDate?: string | null; vatRateBp?: number; notes?: string | null; lines?: LineInput[] }
 ) {
   const existing = await getPurchaseOrder(id);
-  if (existing.status !== 'draft') throw new ValidationError(`A ${existing.status.replace('_', ' ')} order can't be edited.`);
-  if (!!data.categoryId !== !!data.subcategoryId) throw new ValidationError('Choose the category and subcategory together.', { subcategoryId: 'Required with the category' });
+  if (existing.status !== 'draft') throw new ValidationError(t('po.cannotEdit', { status: statusLabel(existing.status) }));
+  if (!!data.categoryId !== !!data.subcategoryId) throw new ValidationError(t('po.categoryTogether'), { subcategoryId: t('field.requiredWithCategory') });
   checkDates(data.orderDate ?? existing.orderDate, data.expectedDate === undefined ? existing.expectedDate : data.expectedDate);
   await validateReferences(data);
   const { version, orderDate, expectedDate, notes, ...rest } = data;
@@ -88,7 +90,7 @@ export async function updatePurchaseOrder(
       ...(expectedDate !== undefined && { expectedDate: expectedDate ? toDate(expectedDate) : null }),
       ...(notes !== undefined && { notes: notes?.trim() || null }),
     });
-    if (!ok) throw new ConflictError('This order was changed by someone else. Reload it and try again.');
+    if (!ok) throw new ConflictError(t('po.changed'));
   });
   return getPurchaseOrder(id);
 }
@@ -101,7 +103,7 @@ async function transition(id: string, allowed: PurchaseOrderStatus[], change: (t
     const order = await repo.lockOrder(tx, id);
     if (!order) throw new NotFoundError('Purchase order', id);
     if (!allowed.includes(order.status as PurchaseOrderStatus)) {
-      throw new ConflictError(`This order is ${order.status.replace('_', ' ')}.`);
+      throw new ConflictError(t('po.isStatus', { status: statusLabel(order.status) }));
     }
     await change(tx);
   });
@@ -119,7 +121,7 @@ export async function cancelPurchaseOrder(id: string, reason: string, actor: Act
 /** Close short: some goods arrived and the rest is no longer expected. */
 export async function closePurchaseOrder(id: string, reason: string, actor: Actor) {
   const order = await getPurchaseOrder(id);
-  if (order.status === 'sent') throw new ValidationError('Nothing has arrived on this order yet: cancel it instead.');
+  if (order.status === 'sent') throw new ValidationError(t('po.nothingArrived'));
   return transition(id, ['partially_received'], (tx) => repo.setStatus(tx, id, { status: 'closed', closedAt: new Date(), closedBy: actor.id, closeReason: reason.trim() }));
 }
 
@@ -142,39 +144,39 @@ export async function receiveGoods(
   const replay = async () => {
     const existing = await repo.findReceiptByKey(data.idempotencyKey);
     if (!existing) return null;
-    if (existing.receivedBy !== actor.id || existing.purchaseOrderId !== orderId) throw new ConflictError('This submission key was already used.');
+    if (existing.receivedBy !== actor.id || existing.purchaseOrderId !== orderId) throw new ConflictError(t('error.keyUsed'));
     return { order: await getPurchaseOrder(orderId), replayed: true };
   };
   const earlier = await replay();
   if (earlier) return earlier;
 
   const receivedOn = data.receivedOn ?? businessDay();
-  if (receivedOn > businessDay()) throw new ValidationError("Goods can't be received in the future.", { receivedOn: 'In the future' });
+  if (receivedOn > businessDay()) throw new ValidationError(t('po.receivedFuture'), { receivedOn: t('field.inTheFuture') });
   const ids = data.lines.map((l) => l.purchaseOrderLineId);
-  if (new Set(ids).size !== ids.length) throw new ValidationError('Each order line can appear once per delivery.', { lines: 'Duplicate line' });
+  if (new Set(ids).size !== ids.length) throw new ValidationError(t('po.lineOncePerDelivery'), { lines: t('field.duplicateLine') });
 
   try {
     await prisma.$transaction(async (tx) => {
       const locked = await repo.lockOrder(tx, orderId);
       if (!locked) throw new NotFoundError('Purchase order', orderId);
-      if (locked.status === 'draft') throw new ConflictError('Mark the order as sent before receiving goods against it.');
+      if (locked.status === 'draft') throw new ConflictError(t('po.markSentFirst'));
       if (locked.status !== 'sent' && locked.status !== 'partially_received') {
-        throw new ConflictError(`Nothing more is expected on this order: it is ${locked.status.replace('_', ' ')}.`);
+        throw new ConflictError(t('po.nothingExpected', { status: statusLabel(locked.status) }));
       }
       const current = (await repo.findOrderRow(tx, orderId))!;
       const orderDate = current.orderDate.toISOString().slice(0, 10);
       if (receivedOn < orderDate) {
-        throw new ValidationError(`The order was placed on ${orderDate}; goods can't arrive before that.`, { receivedOn: 'Before the order date' });
+        throw new ValidationError(t('po.arrivedBeforeOrder', { date: orderDate }), { receivedOn: t('field.beforeOrderDate') });
       }
 
       const lines = await repo.linesWithReceived(tx, orderId);
       const byId = new Map(lines.map((l) => [l.id, l]));
       for (const input of data.lines) {
         const line = byId.get(input.purchaseOrderLineId);
-        if (!line) throw new ValidationError('A line is not on this order.', { lines: 'Unknown line' });
+        if (!line) throw new ValidationError(t('po.lineNotOnOrder'), { lines: t('field.unknownLine') });
         const outstanding = line.ordered - line.received;
         if (scaledQuantity(input.quantity) > outstanding) {
-          throw new ValidationError(`Only ${Number(outstanding) / 10000} of ${line.itemName} is still expected on this order.`, { lines: 'More than outstanding' });
+          throw new ValidationError(t('po.onlyExpected', { quantity: Number(outstanding) / 10000, item: line.itemName }), { lines: t('field.moreThanOutstanding') });
         }
       }
 
@@ -187,7 +189,7 @@ export async function receiveGoods(
         receivedBy: actor.id,
         idempotencyKey: data.idempotencyKey,
       });
-      const note = `${repo.poRef(current.number)} · ${repo.grnRef(receipt.number)} · received ${receivedOn}`;
+      const note = `${repo.poRef(current.number)} · ${repo.grnRef(receipt.number)} · ${t('po.receivedOn', { date: receivedOn })}`;
       for (const input of data.lines) {
         const line = byId.get(input.purchaseOrderLineId)!;
         const movement = await inventory.recordMovement(line.itemId, 'receipt', input.quantity, 'goods_receipt', receipt.id, actor.id, note, tx);
@@ -238,13 +240,13 @@ export async function billFromOrder(
     }
     const order = await getPurchaseOrder(orderId, tx);
     if (order.status === 'draft' || order.status === 'cancelled') {
-      throw new ConflictError(`A ${order.status} order can't be billed.`);
+      throw new ConflictError(t('po.cannotBill', { status: statusLabel(order.status) }));
     }
     const left = billableTotal(order) - order.billed;
     const amount = data.amount ?? Math.max(0, order.receivedValue.total - order.billed);
-    if (amount <= 0) throw new ValidationError('Nothing received on this order is waiting to be billed. Enter the amount on the invoice.', { amount: 'Required' });
+    if (amount <= 0) throw new ValidationError(t('po.nothingToBill'), { amount: t('field.required') });
     if (amount > left) {
-      throw new ValidationError(`Only ETB ${(Math.max(left, 0) / 100).toFixed(2)} of this order is left to bill.`, { amount: 'More than the order' });
+      throw new ValidationError(t('po.onlyLeftToBill', { amount: formatETB(Math.max(left, 0)) }), { amount: t('field.moreThanOrder') });
     }
     return finance.createBill(
       {
@@ -255,7 +257,7 @@ export async function billFromOrder(
         billDate: data.billDate ?? businessDay(),
         dueDate: data.dueDate,
         reference: data.reference,
-        description: `Goods on ${order.ref}`,
+        description: t('po.billDescription', { ref: order.ref }),
         purchaseOrderId: order.id,
         idempotencyKey: data.idempotencyKey,
       },

@@ -3,6 +3,7 @@ import { ValidationError, NotFoundError } from '../../lib/errors.js';
 import * as repo from './repository.js';
 import type { Role } from '@prisma/client';
 import type { UserResponse } from './types.js';
+import { t } from '../../i18n/index.js';
 
 export async function listUsers(): Promise<UserResponse[]> {
   return repo.findAllUsers();
@@ -17,8 +18,8 @@ export async function createUser(data: {
   // Check for duplicate email
   const existing = await repo.findUserByEmail(data.email);
   if (existing) {
-    throw new ValidationError('A user with this email already exists.', {
-      email: 'Email is already taken',
+    throw new ValidationError(t('users.emailExists'), {
+      email: t('field.emailTaken'),
     });
   }
 
@@ -47,10 +48,10 @@ export async function updateUser(
   // owner, this also guarantees at least one active owner exists.
   if (id === actorId) {
     if (data.active === false) {
-      throw new ValidationError('You cannot deactivate your own account.');
+      throw new ValidationError(t('users.cannotDeactivateSelf'));
     }
     if (data.role !== undefined && data.role !== existing.role) {
-      throw new ValidationError('You cannot change your own role.');
+      throw new ValidationError(t('users.cannotChangeOwnRole'));
     }
   }
 
@@ -66,7 +67,7 @@ export async function updateUser(
  * sessions are signed out. Your own password is changed with your current one instead.
  */
 export async function resetPassword(id: string, newPassword: string, actorId: string): Promise<void> {
-  if (id === actorId) throw new ValidationError('Use Change password for your own account (it asks for your current password).');
+  if (id === actorId) throw new ValidationError(t('users.useChangePassword'));
   const user = await repo.findUserById(id);
   if (!user) throw new NotFoundError('User', id);
   const problem = passwordProblem(newPassword, { email: user.email, name: user.name });
