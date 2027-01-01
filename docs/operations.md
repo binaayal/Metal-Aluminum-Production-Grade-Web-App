@@ -19,6 +19,29 @@ How to deploy, bootstrap, back up, restore, and monitor Metal & Aluminum Works i
    **Never run `npm run db:seed` in production** — it inserts sample data and a Viewer with a published password.
 4. **Log in and provision everyone else** under *User Management*.
 5. **Set up monitoring and backups** (sections 5 and 6) before real data goes in.
+6. **Connect your own domain** (section 1a) so people use your address instead of `….onrender.com`.
+
+## 1a. Your own domain (bought at Yegara)
+
+Render serves the app at `metal-aluminum-xxxx.onrender.com` until you connect your own domain. Connecting one is free on Render (the Hobby workspace includes 2 custom domains), and Render creates and renews the HTTPS certificate automatically.
+
+1. **Choose the address.**
+   - If the domain is only for this app, use the domain itself, e.g. `yourworkshop.com`. Render also adds `www.yourworkshop.com` and redirects it.
+   - If you may later want a public website on the domain, give the app a subdomain, e.g. `app.yourworkshop.com`, and keep the main domain free for the website.
+2. **Buy the domain at Yegara** (my.yegara.com → Domains). Pay in birr. Domains are renewed yearly: note the renewal date and keep auto-renew or a reminder, because an expired domain takes the app offline.
+3. **Add it in Render:** web service → *Settings* → *Custom Domains* → *Add Custom Domain* → type the address. Render shows the DNS record to create.
+4. **Create the DNS record at Yegara** (client area → your domain → DNS management / manage DNS records):
+
+   | You chose | Record type | Name / host | Value |
+   | --- | --- | --- | --- |
+   | The domain itself (`yourworkshop.com`) | `A` | `@` (or empty) | `216.24.57.1` |
+   | … and its `www` | `CNAME` | `www` | your `….onrender.com` address |
+   | A subdomain (`app.yourworkshop.com`) | `CNAME` | `app` | your `….onrender.com` address |
+
+   Delete any `AAAA` record for the same name (Render uses IPv4 only), and any old `A` record pointing at Yegara's parking page. If the domain has `CAA` records, they must allow Let's Encrypt and Google Trust Services. If Yegara's panel doesn't let you edit records, point the domain's nameservers to a free DNS service (e.g. Cloudflare) and create the records there.
+5. **Verify:** back in Render, click *Verify*. DNS changes usually take minutes, sometimes a few hours. When it shows **Verified** and a certificate is issued, open `https://your-address` and sign in.
+6. **Turn off the `onrender.com` address** (optional, only after step 5 works): *Settings* → *Custom Domains* → *Render Subdomain* → **Disabled**. Or uncomment the `domains:` and `renderSubdomainPolicy: disabled` lines in `render.yaml` with your real address and push. Requests to the old address then get 404.
+7. **Tell everyone the new address.** Sessions belong to an address, so everyone signs in once more at the new one. The app needs no code or configuration change: it is served from one origin, so `CORS_ORIGINS` stays unset.
 
 ---
 
