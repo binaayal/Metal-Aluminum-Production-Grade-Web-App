@@ -14,6 +14,7 @@ import { PurchaseOrderFormModal } from './PurchaseOrderFormModal';
 import { ReceiveGoodsModal } from './ReceiveGoodsModal';
 import { OrderBillsPanel } from './OrderBillsPanel';
 import { t } from '../../i18n';
+import { formatDate, formatDateBoth } from '../../i18n/format';
 
 const ReasonModal: React.FC<{ title: string; hint: string; action: string; onClose: () => void; onSubmit: (reason: string) => Promise<void> }> = ({ title, hint, action, onClose, onSubmit }) => {
   const [reason, setReason] = useState('');
@@ -81,8 +82,8 @@ export const PurchaseOrderDetail: React.FC = () => {
             {po.ref} <span className={`badge ${PO_STATUS_BADGE[po.status]}`}>{PO_STATUS_LABEL[po.status]}</span>
           </h1>
           <p className="page-subtitle">
-            {t('purchasing.detail.createdBy', { supplier: po.supplierName, name: po.createdByName, date: po.createdAt.slice(0, 10) })}
-            {po.sentAt && t('purchasing.detail.sentBy', { date: po.sentAt.slice(0, 10), name: po.sentByName ?? '' })}
+            {t('purchasing.detail.createdBy', { supplier: po.supplierName, name: po.createdByName, date: formatDate(po.createdAt) })}
+            {po.sentAt && t('purchasing.detail.sentBy', { date: formatDate(po.sentAt), name: po.sentByName ?? '' })}
           </p>
         </div>
         <div className="page-actions">
@@ -107,7 +108,7 @@ export const PurchaseOrderDetail: React.FC = () => {
 
       {po.closeReason && (
         <div className="info-banner no-print">
-          {t(po.status === 'cancelled' ? 'purchasing.detail.cancelledBy' : 'purchasing.detail.closedBy', { name: po.closedByName ?? '', date: po.closedAt?.slice(0, 10) ?? '', reason: po.closeReason })}
+          {t(po.status === 'cancelled' ? 'purchasing.detail.cancelledBy' : 'purchasing.detail.closedBy', { name: po.closedByName ?? '', date: formatDate(po.closedAt), reason: po.closeReason })}
         </div>
       )}
 
@@ -120,8 +121,8 @@ export const PurchaseOrderDetail: React.FC = () => {
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontWeight: 800, fontSize: '1.25rem' }}>{po.ref}</div>
-            <div className="form-hint">{t('quotes.doc.date', { date: po.orderDate })}</div>
-            {po.expectedDate && <div className="form-hint">{t('purchasing.doc.deliverBy', { date: po.expectedDate })}</div>}
+            <div className="form-hint">{t('quotes.doc.date', { date: formatDateBoth(po.orderDate) })}</div>
+            {po.expectedDate && <div className="form-hint">{t('purchasing.doc.deliverBy', { date: formatDateBoth(po.expectedDate) })}</div>}
           </div>
         </div>
         <div style={{ marginBottom: '1.5rem' }}>
@@ -190,7 +191,7 @@ export const PurchaseOrderDetail: React.FC = () => {
                   <tr key={r.id}>
                     <td data-label={t('purchasing.deliveries.note')} style={{ fontWeight: 700 }}>{r.ref}</td>
                     <td data-label={t('purchasing.col.received')}>
-                      {r.receivedOn}
+                      {formatDate(r.receivedOn)}
                       <div className="form-hint">{t('purchasing.deliveries.by', { name: r.receivedByName })}</div>
                     </td>
                     <td data-label={t('purchasing.deliveries.items')}>

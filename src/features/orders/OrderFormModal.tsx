@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
+import { DateInput } from '../../components/common/DateInput';
+import { localDate } from '../../api/dates';
 import * as ordersApi from '../../api/orders';
 import { parseETB } from '../../api/money';
 import { bpToPercentText, DEFAULT_DEPOSIT_PERCENT, DEFAULT_VAT_RATE_BP, documentTotals, percentTextToBp } from '../../api/pricing';
@@ -21,7 +23,7 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
   const [vatText, setVatText] = useState(bpToPercentText(DEFAULT_VAT_RATE_BP));
   const [depositText, setDepositText] = useState(String(DEFAULT_DEPOSIT_PERCENT));
   const [requestedDeliveryDate, setRequestedDeliveryDate] = useState<string>(
-    new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
+    localDate(14)
   );
   const [lineItems, setLineItems] = useState<{ finishedGoodId: string; quantity: number; unitPriceText: string; specNotes: string }[]>([
     { finishedGoodId: '', quantity: 50, unitPriceText: '', specNotes: '' }
@@ -179,14 +181,8 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
         </div>
 
         <div className="form-group">
-          <label className="form-label">{t('orders.form.requestedDate')}</label>
-          <input
-            type="date"
-            required
-            className="form-input"
-            value={requestedDeliveryDate}
-            onChange={(e) => setRequestedDeliveryDate(e.target.value)}
-          />
+          <label className="form-label" htmlFor="order-requested-date">{t('orders.form.requestedDate')}</label>
+          <DateInput id="order-requested-date" required value={requestedDeliveryDate} onChange={setRequestedDeliveryDate} />
         </div>
 
         {/* Order Line Items */}

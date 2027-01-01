@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Modal } from '../../components/common/Modal';
+import { DateInput } from '../../components/common/DateInput';
+import { localDate } from '../../api/dates';
 import { CreateJobInput, CreateJobSchema } from '../../schemas/validation';
 import * as productionApi from '../../api/production';
 import * as inventoryApi from '../../api/inventory';
@@ -37,6 +39,7 @@ export const JobFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) =>
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors }
   } = useForm<CreateJobInput>({
@@ -44,7 +47,7 @@ export const JobFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) =>
     defaultValues: {
       description: '',
       targetQuantity: 100,
-      targetCompletionDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0]
+      targetCompletionDate: localDate(7)
     }
   });
 
@@ -99,11 +102,11 @@ export const JobFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) =>
           </div>
 
           <div className="form-group">
-            <label className="form-label">{t('production.form.targetDate')}</label>
-            <input
-              type="date"
-              className="form-input"
-              {...register('targetCompletionDate')}
+            <label className="form-label" htmlFor="job-target-date">{t('production.form.targetDate')}</label>
+            <Controller
+              name="targetCompletionDate"
+              control={control}
+              render={({ field }) => <DateInput id="job-target-date" value={field.value ?? ''} onChange={field.onChange} />}
             />
             {errors.targetCompletionDate && <span className="form-error">{tMaybe(errors.targetCompletionDate.message)}</span>}
           </div>

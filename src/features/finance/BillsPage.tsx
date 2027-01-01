@@ -14,6 +14,8 @@ import { Money } from './EntryTable';
 import { ReceiptPicker } from './ReceiptPicker';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate, formatMonth } from '../../i18n/format';
+import { DateInput, MonthInput } from '../../components/common/DateInput';
 
 type Prefill = { supplierId?: string; categoryId?: string; subcategoryId?: string; recurringBillId?: string; periodMonth?: string; dueDate?: string };
 
@@ -67,7 +69,7 @@ const BillModal: React.FC<{ prefill?: Prefill; onClose: () => void; onDone: () =
   };
 
   return (
-    <Modal isOpen onClose={onClose} title={prefill.periodMonth ? t('bills.enterFor', { month: prefill.periodMonth }) : t('bills.enterTitle')}>
+    <Modal isOpen onClose={onClose} title={prefill.periodMonth ? t('bills.enterFor', { month: formatMonth(prefill.periodMonth) }) : t('bills.enterTitle')}>
       <p className="form-hint" style={{ marginBottom: '1rem' }}>
         {t('bills.hint')}
       </p>
@@ -121,11 +123,11 @@ const BillModal: React.FC<{ prefill?: Prefill; onClose: () => void; onDone: () =
         <div className="form-row">
           <div className="form-group">
             <label className="form-label" htmlFor="bill-date">{t('bills.billDate')}</label>
-            <input id="bill-date" type="date" className="form-input" required value={billDate} onChange={(e) => setBillDate(e.target.value)} />
+            <DateInput id="bill-date" className="form-input" required value={billDate} onChange={(v) => setBillDate(v)} />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="bill-due">{t('purchasing.bill.dueDate')}</label>
-            <input id="bill-due" type="date" className="form-input" required min={billDate} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <DateInput id="bill-due" className="form-input" required min={billDate} value={dueDate} onChange={(v) => setDueDate(v)} />
           </div>
         </div>
         <div className="form-group">
@@ -187,7 +189,7 @@ export const PayBillModal: React.FC<{ bill: SupplierBill; onClose: () => void; o
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="pay-date">{t('fin.out.datePaid')}</label>
-            <input id="pay-date" type="date" className="form-input" required value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
+            <DateInput id="pay-date" className="form-input" required value={businessDate} onChange={(v) => setBusinessDate(v)} />
           </div>
         </div>
         <div className="form-row">
@@ -305,7 +307,7 @@ const RecurringModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="rec-start">{t('bills.rec.startMonth')}</label>
-            <input id="rec-start" type="month" className="form-input" required value={startMonth} onChange={(e) => setStartMonth(e.target.value)} />
+            <MonthInput id="rec-start" required value={startMonth} onChange={setStartMonth} />
           </div>
         </div>
         <div className="form-actions">
@@ -332,7 +334,7 @@ const DueList: React.FC<{ title: string; items: DueItem[]; onPay: (b: SupplierBi
             {items.map((item) =>
               item.kind === 'bill' ? (
                 <tr key={item.bill.id}>
-                  <td data-label={t('purchasing.bills.due')}>{item.dueDate}</td>
+                  <td data-label={t('purchasing.bills.due')}>{formatDate(item.dueDate)}</td>
                   <td data-label={t('common.supplier')} style={{ fontWeight: 600 }}>{item.bill.supplierName}</td>
                   <td data-label={t('bills.what')}>{item.bill.categoryName} / {item.bill.subcategoryName} {item.bill.reference && <span className="form-hint">· {item.bill.reference}</span>}</td>
                   <td data-label={t('common.amount')} style={{ textAlign: 'right' }}><Money santim={item.bill.remaining} /></td>
@@ -340,9 +342,9 @@ const DueList: React.FC<{ title: string; items: DueItem[]; onPay: (b: SupplierBi
                 </tr>
               ) : (
                 <tr key={`${item.recurring.id}-${item.recurring.periodMonth}`}>
-                  <td data-label={t('purchasing.bills.due')}>{item.dueDate}</td>
+                  <td data-label={t('purchasing.bills.due')}>{formatDate(item.dueDate)}</td>
                   <td data-label={t('common.supplier')} style={{ fontWeight: 600 }}>{item.recurring.supplierName}</td>
-                  <td data-label={t('bills.what')}>{t('bills.due.recurringFor', { name: item.recurring.name, month: item.recurring.periodMonth })} <span className="badge badge-pending">{t('bills.due.notEntered')}</span></td>
+                  <td data-label={t('bills.what')}>{t('bills.due.recurringFor', { name: item.recurring.name, month: formatMonth(item.recurring.periodMonth) })} <span className="badge badge-pending">{t('bills.due.notEntered')}</span></td>
                   <td data-label={t('common.amount')} style={{ textAlign: 'right' }}><span className="form-hint">{t('bills.due.enterActual')}</span></td>
                   <td style={{ textAlign: 'right' }}>
                     {canEdit && (
@@ -415,7 +417,7 @@ export const BillsPage: React.FC = () => {
       <div className="glass-panel" style={{ padding: '1rem' }}>
         {tab === 'due' && due && (
           <>
-            <DueList title={t('bills.overdueAsOf', { date: due.today })} items={due.overdue} onPay={setPaying} onEnter={setBillModal} canEdit={canEdit} />
+            <DueList title={t('bills.overdueAsOf', { date: formatDate(due.today) })} items={due.overdue} onPay={setPaying} onEnter={setBillModal} canEdit={canEdit} />
             <DueList title={t('bills.dueSoon')} items={due.dueSoon} onPay={setPaying} onEnter={setBillModal} canEdit={canEdit} />
           </>
         )}
@@ -441,11 +443,11 @@ export const BillsPage: React.FC = () => {
                   <tbody>
                     {bills.map((b) => (
                       <tr key={b.id}>
-                        <td data-label={t('purchasing.bills.due')}>{b.dueDate}</td>
+                        <td data-label={t('purchasing.bills.due')}>{formatDate(b.dueDate)}</td>
                         <td data-label={t('common.supplier')} style={{ fontWeight: 600 }}>{b.supplierName}</td>
                         <td data-label={t('bills.what')}>
                           {b.categoryName} / {b.subcategoryName}
-                          <div className="form-hint">{[b.reference, b.periodMonth && t('bills.period', { month: b.periodMonth }), b.voidReason && t('bills.voidReason', { reason: b.voidReason })].filter(Boolean).join(' · ')}</div>
+                          <div className="form-hint">{[b.reference, b.periodMonth && t('bills.period', { month: formatMonth(b.periodMonth) }), b.voidReason && t('bills.voidReason', { reason: b.voidReason })].filter(Boolean).join(' · ')}</div>
                         </td>
                         <td data-label={t('common.amount')} style={{ textAlign: 'right' }}><Money santim={b.amount} /></td>
                         <td data-label={t('bills.left')} style={{ textAlign: 'right' }}><Money santim={b.remaining} /></td>
@@ -514,7 +516,7 @@ export const BillsPage: React.FC = () => {
                 {recurring.map((r) => (
                   <li key={r.id} className="category-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', opacity: r.active ? 1 : 0.6 }}>
                     <span>
-                      <strong>{r.name}</strong> <span className="form-hint">{t('bills.rec.line', { supplier: r.supplierName, category: r.categoryName, subcategory: r.subcategoryName, day: r.dueDay, month: r.startMonth })}</span>
+                      <strong>{r.name}</strong> <span className="form-hint">{t('bills.rec.line', { supplier: r.supplierName, category: r.categoryName, subcategory: r.subcategoryName, day: r.dueDay, month: formatMonth(r.startMonth) })}</span>
                     </span>
                     {canEdit && (
                       <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => financeApi.setRecurringActive(r.id, !r.active).then(done(t('bills.rec.updated')), fail)}>

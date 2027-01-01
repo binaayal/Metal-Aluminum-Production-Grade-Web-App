@@ -10,6 +10,7 @@ import * as inventoryApi from '../../api/inventory';
 import * as purchasingApi from '../../api/purchasing';
 import { parseQty, type PurchaseOrder } from '../../api/purchasing';
 import { t } from '../../i18n';
+import { DateInput } from '../../components/common/DateInput';
 
 type Line = { itemId: string; quantityText: string; unitPriceText: string; notes: string };
 const emptyLine = (): Line => ({ itemId: '', quantityText: '', unitPriceText: '', notes: '' });
@@ -131,11 +132,11 @@ export const PurchaseOrderFormModal: React.FC<{ order?: PurchaseOrder; onClose: 
         <div className="form-row">
           <div className="form-group">
             <label className="form-label" htmlFor="po-date">{t('purchasing.form.orderDate')}</label>
-            <input id="po-date" type="date" className="form-input" max={localDate(0)} value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+            <DateInput id="po-date" className="form-input" max={localDate(0)} value={orderDate} onChange={(v) => setOrderDate(v)} />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="po-expected">{t('purchasing.form.expected')}</label>
-            <input id="po-expected" type="date" className="form-input" min={orderDate} value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
+            <DateInput id="po-expected" className="form-input" min={orderDate} value={expectedDate} onChange={(v) => setExpectedDate(v)} />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="po-vat">{t('orders.form.vat')}</label>

@@ -9,6 +9,7 @@ import * as financeApi from '../../api/finance';
 import { formatQty } from '../../api/purchasing';
 import type { Order } from '../../types/domain';
 import { t } from '../../i18n';
+import { DateInput } from '../../components/common/DateInput';
 
 // Record the hand-over; the server fulfils the order in the same step
 export const DeliveryModal: React.FC<{ order: Order; onClose: () => void; onDone: () => void }> = ({ order, onClose, onDone }) => {
@@ -66,7 +67,7 @@ export const DeliveryModal: React.FC<{ order: Order; onClose: () => void; onDone
         <div className="form-row">
           <div className="form-group">
             <label className="form-label" htmlFor="del-date">{t('orders.delivery.on')}</label>
-            <input id="del-date" type="date" className="form-input" max={localDate(0)} value={deliveredOn} onChange={(e) => setDeliveredOn(e.target.value)} />
+            <DateInput id="del-date" className="form-input" max={localDate(0)} value={deliveredOn} onChange={(v) => setDeliveredOn(v)} />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="del-by">{t('orders.delivery.by')}</label>

@@ -1,4 +1,5 @@
 import { apiGet, apiPut } from './client';
+import { t } from '../i18n';
 
 export type CostSource = 'purchases' | 'standard';
 
@@ -55,4 +56,4 @@ export const getOrderMargins = (from: string, to: string) => apiGet<OrderMargins
 export const orderMarginsCsvUrl = (from: string, to: string) => `/api/reports/order-margins?from=${from}&to=${to}&format=csv`;
 
 /** Unit costs can carry fractions of a santim: show up to 4 decimals of a birr. */
-export const formatUnitCost = (santim: number) => `ETB ${(santim / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+export const formatUnitCost = (santim: number) => `${t('common.currency')} ${(santim / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;

@@ -15,6 +15,7 @@ import { EntryTable } from './EntryTable';
 import { ReceiptPicker } from './ReceiptPicker';
 import { ReverseEntryModal } from './ReverseEntryModal';
 import { t, type MessageKey } from '../../i18n';
+import { DateInput } from '../../components/common/DateInput';
 
 export const ExpenseModal: React.FC<{ onClose: () => void; onDone: (entry: FinanceEntry) => void }> = ({ onClose, onDone }) => {
   const { user } = useAuth();
@@ -91,7 +92,7 @@ export const ExpenseModal: React.FC<{ onClose: () => void; onDone: (entry: Finan
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="ex-date">{reimburse ? t('fin.out.dateSpent') : t('fin.out.datePaid')}</label>
-            <input id="ex-date" type="date" className="form-input" required value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
+            <DateInput id="ex-date" className="form-input" required value={businessDate} onChange={(v) => setBusinessDate(v)} />
           </div>
         </div>
         <div className="form-row">

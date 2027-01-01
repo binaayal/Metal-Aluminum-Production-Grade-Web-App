@@ -14,6 +14,8 @@ import { QUOTE_BADGE, type Quote } from '../../api/quotes';
 import { QuoteFormModal } from './QuoteFormModal';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate, formatDateBoth } from '../../i18n/format';
+import { DateInput } from '../../components/common/DateInput';
 
 const AcceptModal: React.FC<{ quote: Quote; onClose: () => void; onAccepted: (orderId: string) => void }> = ({ quote, onClose, onAccepted }) => {
   const [date, setDate] = useState(localDate(14));
@@ -40,7 +42,7 @@ const AcceptModal: React.FC<{ quote: Quote; onClose: () => void; onAccepted: (or
         </p>
         <div className="form-group">
           <label className="form-label" htmlFor="accept-delivery">{t('quotes.accept.delivery')}</label>
-          <input id="accept-delivery" type="date" className="form-input" min={localDate(0)} value={date} onChange={(e) => setDate(e.target.value)} required />
+          <DateInput id="accept-delivery" className="form-input" min={localDate(0)} value={date} onChange={(v) => setDate(v)} required />
         </div>
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
@@ -85,9 +87,9 @@ export const QuoteDetail: React.FC = () => {
             {quote.ref} <span className={`badge ${QUOTE_BADGE[quote.effectiveStatus]}`}>{statusLabel(quote.effectiveStatus)}</span>
           </h1>
           <p className="page-subtitle">
-            {t('quotes.detail.createdBy', { name: quote.createdByName, date: quote.createdAt.slice(0, 10) })}
-            {quote.sentAt && t('quotes.detail.sent', { date: quote.sentAt.slice(0, 10) })}
-            {quote.decidedAt && t('quotes.detail.decided', { status: statusLabel(quote.status), date: quote.decidedAt.slice(0, 10), name: quote.decidedByName ?? '' })}
+            {t('quotes.detail.createdBy', { name: quote.createdByName, date: formatDate(quote.createdAt) })}
+            {quote.sentAt && t('quotes.detail.sent', { date: formatDate(quote.sentAt) })}
+            {quote.decidedAt && t('quotes.detail.decided', { status: statusLabel(quote.status), date: formatDate(quote.decidedAt), name: quote.decidedByName ?? '' })}
           </p>
         </div>
         <div className="page-actions">
@@ -112,7 +114,7 @@ export const QuoteDetail: React.FC = () => {
       </div>
 
       {quote.effectiveStatus === 'expired' && (
-        <div className="form-error-banner no-print">{t('quotes.detail.expired', { date: quote.validUntil })}</div>
+        <div className="form-error-banner no-print">{t('quotes.detail.expired', { date: formatDate(quote.validUntil) })}</div>
       )}
 
       {/* The document the customer receives; printing shows only this */}
@@ -124,8 +126,8 @@ export const QuoteDetail: React.FC = () => {
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontWeight: 800, fontSize: '1.25rem' }}>{quote.ref}</div>
-            <div className="form-hint">{t('quotes.doc.date', { date: (quote.sentAt ?? quote.createdAt).slice(0, 10) })}</div>
-            <div className="form-hint">{t('quotes.doc.validUntil', { date: quote.validUntil })}</div>
+            <div className="form-hint">{t('quotes.doc.date', { date: formatDateBoth(quote.sentAt ?? quote.createdAt) })}</div>
+            <div className="form-hint">{t('quotes.doc.validUntil', { date: formatDateBoth(quote.validUntil) })}</div>
           </div>
         </div>
 
@@ -163,7 +165,7 @@ export const QuoteDetail: React.FC = () => {
           {quote.depositPercent > 0 && (
             <div>{t('quotes.doc.depositNote', { percent: quote.depositPercent, amount: formatETB(quote.totals.depositRequired ?? 0) })}</div>
           )}
-          <div>{t('quotes.doc.validNote', { date: quote.validUntil })}</div>
+          <div>{t('quotes.doc.validNote', { date: formatDateBoth(quote.validUntil) })}</div>
           {quote.notes && <div style={{ whiteSpace: 'pre-wrap', marginTop: '0.5rem' }}>{quote.notes}</div>}
         </div>
       </div>

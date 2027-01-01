@@ -5,19 +5,19 @@ import { AlertTriangle, ArrowLeft, Download, Printer, ScrollText } from 'lucide-
 import { formatETB } from '../../api/money';
 import { localDate } from '../../api/dates';
 import * as financeApi from '../../api/finance';
-import { t, type MessageKey } from '../../i18n';
+import { getLocale, t, type MessageKey } from '../../i18n';
+import { monthRange, yearToDate } from '../../i18n/periods';
+import { formatDate } from '../../i18n/format';
+import { DateInput } from '../../components/common/DateInput';
 
-// Quick ranges, all as YYYY-MM-DD in local (Addis Ababa) dates
+// Quick ranges, all as YYYY-MM-DD in local (Addis Ababa) dates, in the calendar being shown
 function ranges(): Array<[MessageKey, string, string]> {
   const today = localDate(0);
-  const [y, m] = today.split('-').map(Number);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const lastMonthEnd = new Date(Date.UTC(y, m - 1, 0));
-  const lastMonthStart = `${lastMonthEnd.getUTCFullYear()}-${pad(lastMonthEnd.getUTCMonth() + 1)}-01`;
+  const calendar = getLocale() === 'am' ? 'ethiopian' : 'gregorian';
   return [
-    ['fin.st.thisMonth', `${y}-${pad(m)}-01`, today],
-    ['fin.st.lastMonth', lastMonthStart, lastMonthEnd.toISOString().slice(0, 10)],
-    ['fin.st.thisYear', `${y}-01-01`, today]
+    ['fin.st.thisMonth', ...monthRange(today, 0, calendar)],
+    ['fin.st.lastMonth', ...monthRange(today, 1, calendar)],
+    ['fin.st.thisYear', ...yearToDate(today, calendar)]
   ];
 }
 
@@ -61,10 +61,10 @@ export const AccountStatementPage: React.FC = () => {
           </button>
         ))}
         <label className="filter-check">
-          {t('common.from')} <input type="date" className="form-input" aria-label={t('common.from')} value={from} onChange={(e) => setRange([e.target.value, to])} />
+          {t('common.from')} <DateInput className="form-input" aria-label={t('common.from')} value={from} onChange={(v) => setRange([v, to])} />
         </label>
         <label className="filter-check">
-          {t('common.to')} <input type="date" className="form-input" aria-label={t('common.to')} value={to} onChange={(e) => setRange([from, e.target.value])} />
+          {t('common.to')} <DateInput className="form-input" aria-label={t('common.to')} value={to} onChange={(v) => setRange([from, v])} />
         </label>
       </div>
 
@@ -78,11 +78,11 @@ export const AccountStatementPage: React.FC = () => {
             <div>
               <div style={{ fontWeight: 800, fontSize: '1.125rem' }}>{s.account.name}</div>
               <div className="form-hint">
-                {t('fin.st.opened', { type: financeApi.ACCOUNT_TYPE_LABELS[s.account.type], date: s.account.openingDate })}
+                {t('fin.st.opened', { type: financeApi.ACCOUNT_TYPE_LABELS[s.account.type], date: formatDate(s.account.openingDate) })}
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontWeight: 700 }}>{t('fin.st.period', { from: s.from, to: s.to })}</div>
+              <div style={{ fontWeight: 700 }}>{t('fin.st.period', { from: formatDate(s.from), to: formatDate(s.to) })}</div>
               <div className="form-hint">{t('shell.brand')}</div>
             </div>
           </div>
@@ -126,13 +126,13 @@ export const AccountStatementPage: React.FC = () => {
                 </thead>
                 <tbody>
                   <tr>
-                    <td data-label={t('common.date')}>{s.from}</td>
+                    <td data-label={t('common.date')}>{formatDate(s.from)}</td>
                     <td data-label={t('fin.st.type')} colSpan={4} className="form-hint">{t('fin.st.broughtForward')}</td>
                     <td data-label={t('fin.acct.balance')} className="money" style={{ textAlign: 'right', fontWeight: 600 }}>{formatETB(s.opening)}</td>
                   </tr>
                   {s.lines.map((l, i) => (
                     <tr key={l.entryId ?? `opening-${i}`}>
-                      <td data-label={t('common.date')}>{l.date}</td>
+                      <td data-label={t('common.date')}>{formatDate(l.date)}</td>
                       <td data-label={t('fin.st.type')} style={{ fontWeight: 600 }}>{l.type}</td>
                       <td data-label={t('fin.st.details')}>
                         {l.detail}

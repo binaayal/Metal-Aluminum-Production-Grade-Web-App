@@ -10,6 +10,7 @@ import { scrapPercent, type Recipe } from '../../api/recipes';
 import { formatQty } from '../../api/purchasing';
 import { RecipeEditorModal } from './RecipeEditorModal';
 import { t, tc } from '../../i18n';
+import { formatDate } from '../../i18n/format';
 
 const RecipeTable: React.FC<{ recipe: Recipe }> = ({ recipe }) => (
   <div className="data-table-container">
@@ -80,7 +81,7 @@ export const RecipeDetail: React.FC = () => {
         {current ? (
           <>
             <p className="form-hint" style={{ marginBottom: '0.75rem' }}>
-              {t('recipes.currentLine', { version: current.version, date: current.createdAt.slice(0, 10), name: current.createdByName, jobs: tc('recipes.jobs', current.jobsUsing) })}
+              {t('recipes.currentLine', { version: current.version, date: formatDate(current.createdAt), name: current.createdByName, jobs: tc('recipes.jobs', current.jobsUsing) })}
               {current.notes && ` · ${current.notes}`}
             </p>
             <RecipeTable recipe={current} />
@@ -96,7 +97,7 @@ export const RecipeDetail: React.FC = () => {
           {older.map((r) => (
             <details key={r.id} style={{ marginBottom: '0.75rem' }}>
               <summary style={{ cursor: 'pointer' }}>
-                {t('recipes.olderLine', { version: r.version, date: r.createdAt.slice(0, 10), name: r.createdByName, replaced: r.supersededAt?.slice(0, 10) ?? '', jobs: tc('recipes.jobs', r.jobsUsing) })}
+                {t('recipes.olderLine', { version: r.version, date: formatDate(r.createdAt), name: r.createdByName, replaced: formatDate(r.supersededAt), jobs: tc('recipes.jobs', r.jobsUsing) })}
               </summary>
               <div style={{ marginTop: '0.5rem' }}><RecipeTable recipe={r} /></div>
             </details>

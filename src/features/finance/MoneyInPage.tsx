@@ -17,6 +17,8 @@ import { ReceiptPicker } from './ReceiptPicker';
 import { ReverseEntryModal } from './ReverseEntryModal';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate } from '../../i18n/format';
+import { DateInput } from '../../components/common/DateInput';
 
 const IncomeModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ onClose, onDone }) => {
   const { data: accounts = [] } = useQuery({ queryKey: ['finance', 'account-options'], queryFn: financeApi.getAccountOptions });
@@ -78,7 +80,7 @@ const IncomeModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ on
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="in-date">{t('orders.pay.date')}</label>
-            <input id="in-date" type="date" className="form-input" required value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
+            <DateInput id="in-date" className="form-input" required value={businessDate} onChange={(v) => setBusinessDate(v)} />
           </div>
         </div>
         <div className="form-row">
@@ -130,7 +132,7 @@ const IncomeModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ on
               <option value="">{t('common.none')}</option>
               {(customerOrders?.items || []).map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.requestedDeliveryDate} · {statusLabel(o.status)} · {o.id.slice(0, 8)}
+                  {formatDate(o.requestedDeliveryDate)} · {statusLabel(o.status)} · {o.id.slice(0, 8)}
                 </option>
               ))}
             </select>

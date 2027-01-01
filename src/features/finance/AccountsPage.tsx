@@ -13,6 +13,8 @@ import * as financeApi from '../../api/finance';
 import type { AccountType, FinanceAccount, FinanceEntry } from '../../api/finance';
 import { ReverseEntryModal } from './ReverseEntryModal';
 import { t } from '../../i18n';
+import { formatDate } from '../../i18n/format';
+import { DateInput } from '../../components/common/DateInput';
 
 const Money: React.FC<{ santim: number }> = ({ santim }) => (
   <span className={`money ${santim < 0 ? 'money-negative' : ''}`}>{formatETB(santim)}</span>
@@ -67,7 +69,7 @@ const AddAccountModal: React.FC<{ onClose: () => void; onDone: () => void }> = (
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="acct-date">{t('fin.acct.openingDate')}</label>
-            <input id="acct-date" type="date" className="form-input" required value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
+            <DateInput id="acct-date" className="form-input" required value={openingDate} onChange={(v) => setOpeningDate(v)} />
           </div>
         </div>
         <div className="form-group">
@@ -155,7 +157,7 @@ const TransferModal: React.FC<{ accounts: FinanceAccount[]; onClose: () => void;
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="tr-date">{t('common.date')}</label>
-            <input id="tr-date" type="date" className="form-input" required value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
+            <DateInput id="tr-date" className="form-input" required value={businessDate} onChange={(v) => setBusinessDate(v)} />
           </div>
         </div>
         <div className="form-group">
@@ -257,7 +259,7 @@ export const AccountsPage: React.FC = () => {
                     </td>
                     <td>{financeApi.ACCOUNT_TYPE_LABELS[a.type]}</td>
                     <td>
-                      <Money santim={a.openingBalance} /> <span className="form-hint">{t('fin.acct.on', { date: a.openingDate })}</span>
+                      <Money santim={a.openingBalance} /> <span className="form-hint">{t('fin.acct.on', { date: formatDate(a.openingDate) })}</span>
                     </td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>
                       <Money santim={a.balance} />
@@ -311,7 +313,7 @@ export const AccountsPage: React.FC = () => {
               <tbody>
                 {transfers.items.map((e) => (
                   <tr key={e.id}>
-                    <td>{e.businessDate}</td>
+                    <td>{formatDate(e.businessDate)}</td>
                     <td>
                       {e.accountName} → {e.toAccountName}
                     </td>

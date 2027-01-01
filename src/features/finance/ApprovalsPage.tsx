@@ -12,6 +12,7 @@ import type { FinanceEntry, QueueEntry, QueueTab } from '../../api/finance';
 import { EntryTable } from './EntryTable';
 import { PayClaimsModal } from './PayClaimsModal';
 import { t, tc } from '../../i18n';
+import { formatDate } from '../../i18n/format';
 
 const RejectModal: React.FC<{ entry: FinanceEntry; onClose: () => void; onDone: () => void }> = ({ entry, onClose, onDone }) => {
   const [reason, setReason] = useState('');
@@ -143,7 +144,7 @@ export const ApprovalsPage: React.FC = () => {
       <span className="form-hint">{t('fin.appr.yourEntry')}</span>
     ) : (
       <span style={{ display: 'inline-flex', gap: '0.25rem', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
-        <span className="form-hint" title={t('fin.appr.submitted', { date: e.createdAt.slice(0, 10) })}>{t('fin.appr.waiting', { time: waited(e.daysWaiting) })}</span>
+        <span className="form-hint" title={t('fin.appr.submitted', { date: formatDate(e.createdAt) })}>{t('fin.appr.waiting', { time: waited(e.daysWaiting) })}</span>
         {e.budgetImpact?.exceeds && (
           <span className="badge badge-cancelled" title={t('fin.appr.wouldReach', { projected: formatETB(e.budgetImpact.projected), budget: formatETB(e.budgetImpact.budget ?? 0) })}>
             {t('fin.appr.overBudget')}
@@ -232,7 +233,7 @@ export const ApprovalsPage: React.FC = () => {
                 <div className="claim-group-head">
                   <div>
                     <strong>{g.paidBy}</strong>
-                    <span className="form-hint">{t('fin.appr.groupLine', { claims: tc('fin.appr.claims', g.count), date: g.oldestSpentOn })}</span>
+                    <span className="form-hint">{t('fin.appr.groupLine', { claims: tc('fin.appr.claims', g.count), date: formatDate(g.oldestSpentOn) })}</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                     <strong className="money">{formatETB(g.total)}</strong>

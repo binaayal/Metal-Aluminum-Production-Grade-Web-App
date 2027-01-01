@@ -5,6 +5,7 @@ import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '../../api/finance';
 import { ReceiptLinks } from './ReceiptPicker';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate } from '../../i18n/format';
 
 export const Money: React.FC<{ santim: number }> = ({ santim }) => (
   <span className={`money ${santim < 0 ? 'money-negative' : ''}`}>{formatETB(santim)}</span>
@@ -51,7 +52,7 @@ export const EntryTable: React.FC<Props> = ({ entries, variant, actions }) => (
       <tbody>
         {entries.map((e) => (
           <tr key={e.id}>
-            <td data-label={t('common.date')}>{e.businessDate}</td>
+            <td data-label={t('common.date')}>{formatDate(e.businessDate)}</td>
             <td data-label={variant === 'income' ? t('fin.entry.from') : t('common.category')}>
               {variant === 'income' ? (
                 <>
@@ -67,7 +68,7 @@ export const EntryTable: React.FC<Props> = ({ entries, variant, actions }) => (
                     {e.supplierName ? `${e.supplierName} · ` : ''}{t('fin.entry.paidBy', { name: e.paidBy ?? '' })}
                     {e.reimburse && t('fin.entry.ownMoney')}
                   </div>
-                  {e.reimburse && e.spentOn !== e.businessDate && <div className="form-hint">{t('fin.entry.spent', { date: e.spentOn ?? '' })}</div>}
+                  {e.reimburse && e.spentOn !== e.businessDate && <div className="form-hint">{t('fin.entry.spent', { date: formatDate(e.spentOn) ?? '' })}</div>}
                 </>
               )}
               {e.description && <div className="form-hint">{e.description}</div>}

@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import * as orders from '../orders/index.js'; // cross-module reads through the barrel
 import * as repo from './repository.js';
 import type { AccountResponse, Created, EntryResponse } from './types.js';
-import { statusLabel, t } from '../../i18n/index.js';
+import { formatDate, statusLabel, t } from '../../i18n/index.js';
 
 type TxClient = Prisma.TransactionClient;
 
@@ -58,7 +58,7 @@ async function usableAccount(tx: TxClient, id: string, businessDate: string, fie
   if (!account.active) throw new ValidationError(t('fin.accountDeactivated'), { [field]: t('field.accountDeactivated') });
   if (toDbDate(businessDate) < account.openingDate) {
     // Its opening balance already covers everything before that date
-    throw new ValidationError(t('fin.beforeAccountOpened', { account: account.name, date: account.openingDate.toISOString().slice(0, 10) }), {
+    throw new ValidationError(t('fin.beforeAccountOpened', { account: account.name, date: formatDate(fromDbDate(account.openingDate)) }), {
       businessDate: t('field.beforeAccountOpened'),
     });
   }
@@ -482,7 +482,7 @@ export async function payClaims(
       if (entry.status !== 'approved') throw new ConflictError(t('fin.claimAlready', { status: statusLabel(entry.status === 'posted' ? 'paid' : entry.status) }));
       if (actor.role !== 'owner' && entry.createdBy === actor.id) throw new ForbiddenError(t('fin.payOwnClaim'));
       if (paidOn < entry.spentOn!) {
-        throw new ValidationError(t('fin.paidBeforeSpent', { date: fromDbDate(entry.spentOn!) }), { paidOn: t('field.beforeSpendDate') });
+        throw new ValidationError(t('fin.paidBeforeSpent', { date: formatDate(fromDbDate(entry.spentOn!)) }), { paidOn: t('field.beforeSpendDate') });
       }
       paid.push(await repo.payClaim(tx, id, { accountId: data.accountId, paidOn, paymentMethod: data.paymentMethod ?? null, reimbursedBy: actor.id }));
     }

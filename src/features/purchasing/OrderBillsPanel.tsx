@@ -14,6 +14,8 @@ import type { PurchaseOrder } from '../../api/purchasing';
 import { PayBillModal } from '../finance/BillsPage';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate } from '../../i18n/format';
+import { DateInput } from '../../components/common/DateInput';
 
 const BILL_BADGE: Record<SupplierBill['status'], string> = { open: 'badge-pending', overdue: 'badge-cancelled', paid: 'badge-completed', voided: 'badge-on_hold' };
 
@@ -65,11 +67,11 @@ const BillFromOrderModal: React.FC<{ order: PurchaseOrder; onClose: () => void; 
         <div className="form-row">
           <div className="form-group">
             <label className="form-label" htmlFor="pob-date">{t('purchasing.bill.invoiceDate')}</label>
-            <input id="pob-date" type="date" className="form-input" value={billDate} onChange={(e) => setBillDate(e.target.value)} />
+            <DateInput id="pob-date" className="form-input" value={billDate} onChange={(v) => setBillDate(v)} />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="pob-due">{t('purchasing.bill.dueDate')}</label>
-            <input id="pob-due" type="date" className="form-input" min={billDate} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <DateInput id="pob-due" className="form-input" min={billDate} value={dueDate} onChange={(v) => setDueDate(v)} />
           </div>
         </div>
         <div className="form-actions">
@@ -139,8 +141,8 @@ export const OrderBillsPanel: React.FC<{ order: PurchaseOrder; setToast: (t: Toa
                 {bills.map((b) => (
                   <tr key={b.id}>
                     <td data-label={t('purchasing.bills.invoice')} style={{ fontWeight: 600 }}>{b.reference ?? '—'}</td>
-                    <td data-label={t('common.date')}>{b.billDate}</td>
-                    <td data-label={t('purchasing.bills.due')}>{b.dueDate}</td>
+                    <td data-label={t('common.date')}>{formatDate(b.billDate)}</td>
+                    <td data-label={t('purchasing.bills.due')}>{formatDate(b.dueDate)}</td>
                     <td data-label={t('common.amount')} className="money" style={{ textAlign: 'right' }}>{formatETB(b.amount)}</td>
                     <td data-label={t('purchasing.bills.leftToPay')} className="money" style={{ textAlign: 'right' }}>{formatETB(b.remaining)}</td>
                     <td data-label={t('common.status')}><span className={`badge ${BILL_BADGE[b.status]}`}>{statusLabel(b.status)}</span></td>

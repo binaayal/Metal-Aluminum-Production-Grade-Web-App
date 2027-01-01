@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/en.js';
 import { am } from '../src/i18n/am.js';
-import { statusLabel, t, tMaybe, waitTime, withLocale, type MessageKey } from '../src/i18n/index.js';
+import { formatDate, statusLabel, t, tMaybe, waitTime, withLocale, type MessageKey } from '../src/i18n/index.js';
 import { formatETB } from '../src/lib/money.js';
 import { passwordProblem } from '../src/lib/passwords.js';
 import { NotFoundError } from '../src/lib/errors.js';
@@ -56,6 +56,16 @@ describe('t() on the server', () => {
     expect(withLocale('am', () => passwordProblem('short'))).toBe('ቢያንስ 12 ቁምፊዎችን ይጠቀሙ።');
     expect(new NotFoundError('Order', 'x').message).toBe("Order with id 'x' not found");
     expect(withLocale('am', () => new NotFoundError('Order').message)).toBe('ትዕዛዝ አልተገኘም');
+  });
+
+  it('writes dates in messages in the Ethiopian calendar for Amharic (L.3)', () => {
+    expect(formatDate('2027-01-01')).toBe('2027-01-01');
+    expect(withLocale('am', () => formatDate('2027-01-01'))).toBe('ታኅሣሥ 23፣ 2019');
+    expect(withLocale('am', () => formatDate('not a date'))).toBe('not a date');
+  });
+
+  it('uses the same calendar code as the app', () => {
+    expect(readFileSync(path.join(root, 'src/i18n/calendar.ts'), 'utf8')).toBe(readFileSync(path.join(root, '../src/i18n/calendar.ts'), 'utf8'));
   });
 
   it('starts CSV files with a byte order mark, so Excel reads Amharic as UTF-8', () => {

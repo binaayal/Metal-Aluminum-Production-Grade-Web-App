@@ -4,6 +4,7 @@ import { formatETB, newIdempotencyKey } from '../../api/money';
 import * as financeApi from '../../api/finance';
 import type { FinanceEntry } from '../../api/finance';
 import { t } from '../../i18n';
+import { formatDate } from '../../i18n/format';
 
 interface Props {
   entry: FinanceEntry;
@@ -36,7 +37,7 @@ export const ReverseEntryModal: React.FC<Props> = ({ entry, onClose, onDone }) =
   return (
     <Modal isOpen onClose={onClose} title={t('fin.reverse.title')}>
       <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-        {t('fin.reverse.explain', { amount: formatETB(entry.amount), date: entry.businessDate })}
+        {t('fin.reverse.explain', { amount: formatETB(entry.amount), date: formatDate(entry.businessDate) })}
       </p>
       {error && <div className="form-error-banner">{error}</div>}
       <form onSubmit={submit}>

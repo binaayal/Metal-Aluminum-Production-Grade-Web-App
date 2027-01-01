@@ -13,6 +13,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { JobFormModal } from './JobFormModal';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate } from '../../i18n/format';
 
 const JOB_STATUSES = ['Pending', 'In Progress', 'On Hold', 'Completed', 'Cancelled'] as const;
 
@@ -150,7 +151,7 @@ export const JobList: React.FC = () => {
                           <span style={{ color: 'var(--text-dim)', fontStyle: 'italic' }}>{t('production.speculative')}</span>
                         )}
                       </td>
-                      <td>{job.targetCompletionDate}</td>
+                      <td>{formatDate(job.targetCompletionDate)}</td>
                       <td>
                         <Link to={`/production/${job.id}`} className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}>
                           {t('production.detailsRuns')}

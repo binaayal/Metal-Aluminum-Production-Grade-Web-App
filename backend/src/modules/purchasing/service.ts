@@ -8,7 +8,7 @@ import * as finance from '../finance/index.js';
 import * as inventory from '../inventory/index.js';
 import * as repo from './repository.js';
 import type { PurchaseOrderResponse, PurchaseOrderStatus } from './types.js';
-import { statusLabel, t } from '../../i18n/index.js';
+import { formatDate, statusLabel, t } from '../../i18n/index.js';
 
 type Actor = { id: string };
 type LineInput = { itemId: string; quantity: number; unitPrice: number; notes?: string };
@@ -166,7 +166,7 @@ export async function receiveGoods(
       const current = (await repo.findOrderRow(tx, orderId))!;
       const orderDate = current.orderDate.toISOString().slice(0, 10);
       if (receivedOn < orderDate) {
-        throw new ValidationError(t('po.arrivedBeforeOrder', { date: orderDate }), { receivedOn: t('field.beforeOrderDate') });
+        throw new ValidationError(t('po.arrivedBeforeOrder', { date: formatDate(orderDate) }), { receivedOn: t('field.beforeOrderDate') });
       }
 
       const lines = await repo.linesWithReceived(tx, orderId);
@@ -189,7 +189,7 @@ export async function receiveGoods(
         receivedBy: actor.id,
         idempotencyKey: data.idempotencyKey,
       });
-      const note = `${repo.poRef(current.number)} · ${repo.grnRef(receipt.number)} · ${t('po.receivedOn', { date: receivedOn })}`;
+      const note = `${repo.poRef(current.number)} · ${repo.grnRef(receipt.number)} · ${t('po.receivedOn', { date: formatDate(receivedOn) })}`;
       for (const input of data.lines) {
         const line = byId.get(input.purchaseOrderLineId)!;
         const movement = await inventory.recordMovement(line.itemId, 'receipt', input.quantity, 'goods_receipt', receipt.id, actor.id, note, tx);

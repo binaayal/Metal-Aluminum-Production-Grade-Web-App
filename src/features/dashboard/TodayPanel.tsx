@@ -6,6 +6,7 @@ import { formatETB } from '../../api/money';
 import { formatQty } from '../../api/purchasing';
 import * as reportsApi from '../../api/reports';
 import { t } from '../../i18n';
+import { formatDate } from '../../i18n/format';
 
 const MAX = 4; // items shown per section; the link opens the full list
 
@@ -39,7 +40,7 @@ export const TodayPanel: React.FC = () => {
           <Section icon={<Truck size={16} color="#34d399" />} title={t('today.readyToDeliver')} count={today.readyToDeliver.length} link="/orders" linkText={t('today.orders')}>
             {today.readyToDeliver.slice(0, MAX).map((o) => (
               <Link key={o.orderId} to={`/orders/${o.orderId}`} className="today-item">
-                {o.customerName} <span className="form-hint">{t('today.due', { date: o.requestedDeliveryDate })}</span>
+                {o.customerName} <span className="form-hint">{t('today.due', { date: formatDate(o.requestedDeliveryDate) })}</span>
               </Link>
             ))}
           </Section>
@@ -48,7 +49,7 @@ export const TodayPanel: React.FC = () => {
               <Link key={p.id} to={`/purchasing/${p.id}`} className="today-item">
                 {p.ref} · {p.supplierName}{' '}
                 <span className="form-hint" style={p.overdue ? { color: '#f87171' } : undefined}>
-                  {p.expectedDate ? t(p.overdue ? 'today.lateWasDue' : 'today.due', { date: p.expectedDate }) : t('today.noDate')}{p.partlyReceived ? t('today.partArrived') : ''}
+                  {p.expectedDate ? t(p.overdue ? 'today.lateWasDue' : 'today.due', { date: formatDate(p.expectedDate) }) : t('today.noDate')}{p.partlyReceived ? t('today.partArrived') : ''}
                 </span>
               </Link>
             ))}

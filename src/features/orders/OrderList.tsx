@@ -13,6 +13,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { OrderFormModal } from './OrderFormModal';
 import { t, tc } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate } from '../../i18n/format';
 
 const ORDER_STATUSES = ['Received', 'In Production', 'Ready for Delivery', 'Fulfilled', 'Cancelled'] as const;
 
@@ -118,7 +119,7 @@ export const OrderList: React.FC = () => {
                     <td>
                       {tc('orders.lines', ord.lineItems?.length || 0)}
                     </td>
-                    <td>{ord.requestedDeliveryDate}</td>
+                    <td>{formatDate(ord.requestedDeliveryDate)}</td>
                     <td>{tc('orders.jobs', ord.linkedJobsCount || 0)}</td>
                     <td>
                       <Link to={`/orders/${ord.id}`} className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}>

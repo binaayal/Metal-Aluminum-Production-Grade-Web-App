@@ -112,6 +112,16 @@ describe('server messages in the user\'s language (L.2)', () => {
     expect(origin.json().error.message).toBe('ይህ ጥያቄ ከሌላ ድረ ገጽ ስለመጣ ውድቅ ተደርጓል።');
   });
 
+  it('writes dates in messages in the Ethiopian calendar for Amharic (L.3)', async () => {
+    const { cookie } = await signedIn(app, 'owner');
+    const acct = (await call('POST', '/api/finance/accounts', { cookie, payload: { name: 'Dashen', type: 'bank', openingBalance: 0, openingDate: '2026-02-10' } })).json().id;
+    const early = { amount: 1_00, businessDate: '2026-02-01', accountId: acct, paymentMethod: 'cash' };
+    const am = await call('POST', '/api/finance/income', { cookie, headers: { 'x-locale': 'am' }, payload: { ...early, idempotencyKey: key() } });
+    expect(am.json().error.message).toBe('Dashen የተከፈተው የካቲት 3፣ 2018 ነው፤ ቀኑ ከዚያ በፊት ሊሆን አይችልም።');
+    const en = await call('POST', '/api/finance/income', { cookie, payload: { ...early, idempotencyKey: key() } });
+    expect(en.json().error.message).toBe("Dashen opened on 2026-02-10; the date can't be earlier.");
+  });
+
   it('answers unknown API paths in the usual error envelope, in the language', async () => {
     const { cookie } = await signedIn(app, 'staff');
     const res = await call('GET', '/api/no-such-route', { cookie, headers: { 'x-locale': 'am' } });

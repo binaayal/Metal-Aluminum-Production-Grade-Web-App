@@ -11,6 +11,7 @@ import { ROLE_LABELS } from '../../api/permissions';
 import { PasswordRules } from '../../components/common/PasswordRules';
 import type { Role } from '../../types/domain';
 import { labelMap, t } from '../../i18n';
+import { formatDateTime } from '../../i18n/format';
 
 const REASON = labelMap<usersApi.LoginEvent['reason']>({ ok: 'admin.reason.ok', bad_password: 'admin.reason.bad_password', unknown_email: 'admin.reason.unknown_email', inactive: 'admin.reason.inactive' });
 
@@ -33,7 +34,7 @@ const SignInHistory: React.FC = () => {
             <tbody>
               {events.map((e) => (
                 <tr key={e.id}>
-                  <td data-label={t('admin.signins.when')}>{new Date(e.createdAt).toLocaleString()}</td>
+                  <td data-label={t('admin.signins.when')}>{formatDateTime(e.createdAt)}</td>
                   <td data-label={t('admin.signins.account')}>{e.userName ?? e.email}{e.userName && <div className="form-hint">{e.email}</div>}</td>
                   <td data-label={t('admin.signins.result')}><span className={`badge ${e.success ? 'badge-completed' : 'badge-cancelled'}`}>{REASON[e.reason] ?? e.reason}</span></td>
                   <td data-label={t('admin.signins.from')} className="form-hint">{e.ip ?? '—'}{e.userAgent && <div title={e.userAgent}>{e.userAgent.slice(0, 60)}</div>}</td>
@@ -229,7 +230,7 @@ export const UserManagement: React.FC = () => {
                         <span className="badge badge-cancelled">{t('admin.deactivated')}</span>
                       )}
                     </td>
-                    <td className="form-hint">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : t('admin.never')}</td>
+                    <td className="form-hint">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : t('admin.never')}</td>
                     <td>
                       {u.id === currentUser?.id ? (
                         // Backend also rejects self-deactivation; owners can't lock themselves out

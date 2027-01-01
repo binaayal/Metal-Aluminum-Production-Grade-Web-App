@@ -12,6 +12,7 @@ import * as financeApi from '../../api/finance';
 import type { BudgetRow } from '../../api/finance';
 import { Money } from './EntryTable';
 import { t } from '../../i18n';
+import { MonthInput } from '../../components/common/DateInput';
 
 const BudgetCell: React.FC<{ row: BudgetRow; canEdit: boolean; onSave: (amount: number) => Promise<void> }> = ({ row, canEdit, onSave }) => {
   const [editing, setEditing] = useState(false);
@@ -125,7 +126,7 @@ export const BudgetsPage: React.FC = () => {
           <p className="page-subtitle">{t('fin.bud.subtitle')}</p>
         </div>
         <div className="page-actions">
-          <input type="month" className="form-input" aria-label={t('fin.bud.month')} value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: '170px' }} />
+          <MonthInput aria-label={t('fin.bud.month')} value={month} onChange={(v) => v && setMonth(v)} style={{ width: '170px' }} />
         </div>
       </div>
 

@@ -12,6 +12,7 @@ import { formatQty } from '../../api/purchasing';
 import type { Order } from '../../types/domain';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { DateInput } from '../../components/common/DateInput';
 
 const MakeJobModal: React.FC<{ order: Order; line: OrderStockLine; onClose: () => void; onDone: (msg: string, jobId: string, short: boolean) => void }> = ({ order, line, onClose, onDone }) => {
   const [qty, setQty] = useState(String(Math.max(1, Math.ceil(line.toMake))));
@@ -55,7 +56,7 @@ const MakeJobModal: React.FC<{ order: Order; line: OrderStockLine; onClose: () =
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="make-date">{t('orders.make.finishBy')}</label>
-            <input id="make-date" type="date" className="form-input" value={date} onChange={(e) => setDate(e.target.value)} />
+            <DateInput id="make-date" className="form-input" value={date} onChange={(v) => setDate(v)} />
           </div>
         </div>
         <div className="form-actions">

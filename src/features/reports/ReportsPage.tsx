@@ -19,6 +19,8 @@ import * as inventoryApi from '../../api/inventory';
 import * as ordersApi from '../../api/orders';
 import { localDate } from '../../api/dates';
 import { t, type MessageKey } from '../../i18n';
+import { formatPeriod } from '../../i18n/format';
+import { DateInput } from '../../components/common/DateInput';
 
 const PRESETS: Array<{ days: number; label: MessageKey; groupBy: GroupBy }> = [
   { days: 30, label: 'reports.preset.30', groupBy: 'day' },
@@ -141,9 +143,9 @@ export const ReportsPage: React.FC = () => {
           </button>
           {preset === 'custom' && (
             <>
-              <input type="date" className="form-input" aria-label={t('reports.fromDate')} value={customFrom} max={customTo} onChange={(e) => setCustomFrom(e.target.value)} style={{ width: '150px', padding: '0.25rem 0.5rem' }} />
+              <DateInput className="form-input" aria-label={t('reports.fromDate')} value={customFrom} max={customTo} onChange={(v) => setCustomFrom(v)} style={{ width: '150px', padding: '0.25rem 0.5rem' }} />
               <span style={{ color: 'var(--text-dim)' }}>{t('common.dateRange.separator')}</span>
-              <input type="date" className="form-input" aria-label={t('reports.toDate')} value={customTo} min={customFrom} onChange={(e) => setCustomTo(e.target.value)} style={{ width: '150px', padding: '0.25rem 0.5rem' }} />
+              <DateInput className="form-input" aria-label={t('reports.toDate')} value={customTo} min={customFrom} onChange={(v) => setCustomTo(v)} style={{ width: '150px', padding: '0.25rem 0.5rem' }} />
             </>
           )}
           <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginLeft: '0.5rem' }}>{t('reports.groupBy')}</span>
@@ -179,10 +181,10 @@ export const ReportsPage: React.FC = () => {
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={prodSeries}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.1)" />
-              <XAxis dataKey="period" stroke="#94a3b8" fontSize={12} />
+              <XAxis dataKey="period" stroke="#94a3b8" fontSize={12} tickFormatter={formatPeriod} />
               <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} />
               <YAxis yAxisId="right" orientation="right" stroke="#34d399" fontSize={12} />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip contentStyle={tooltipStyle} labelFormatter={(label) => formatPeriod(String(label))} />
               <Legend />
               <Bar yAxisId="left" dataKey="unitsProduced" name={t('reports.prod.units')} fill="#38bdf8" radius={[4, 4, 0, 0]} />
               <Bar yAxisId="left" dataKey="jobsCompleted" name={t('reports.prod.completed')} fill="#818cf8" radius={[4, 4, 0, 0]} />
@@ -211,9 +213,9 @@ export const ReportsPage: React.FC = () => {
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={invSeries}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.1)" />
-              <XAxis dataKey="period" stroke="#94a3b8" fontSize={12} />
+              <XAxis dataKey="period" stroke="#94a3b8" fontSize={12} tickFormatter={formatPeriod} />
               <YAxis stroke="#94a3b8" fontSize={12} />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip contentStyle={tooltipStyle} labelFormatter={(label) => formatPeriod(String(label))} />
               <Legend />
               <Line type="monotone" dataKey="received" name={t('reports.inv.received')} stroke="#34d399" strokeWidth={2} dot={false} />
               <Line type="monotone" dataKey="consumed" name={t('reports.inv.consumed')} stroke="#f87171" strokeWidth={2} dot={false} />
@@ -241,10 +243,10 @@ export const ReportsPage: React.FC = () => {
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={orderSeries}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.1)" />
-              <XAxis dataKey="period" stroke="#94a3b8" fontSize={12} />
+              <XAxis dataKey="period" stroke="#94a3b8" fontSize={12} tickFormatter={formatPeriod} />
               <YAxis yAxisId="left" stroke="#94a3b8" fontSize={12} />
               <YAxis yAxisId="right" orientation="right" domain={[0, 100]} stroke="#fbbf24" fontSize={12} unit="%" />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip contentStyle={tooltipStyle} labelFormatter={(label) => formatPeriod(String(label))} />
               <Legend />
               <Bar yAxisId="left" dataKey="orderCount" name={t('reports.orders.volume')} fill="#818cf8" radius={[4, 4, 0, 0]} />
               <Bar yAxisId="left" dataKey="cancelledCount" name={t('reports.orders.cancelled')} fill="#f87171" radius={[4, 4, 0, 0]} />

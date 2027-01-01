@@ -6,6 +6,7 @@ import { localDate } from '../../api/dates';
 import * as financeApi from '../../api/finance';
 import type { FinanceEntry, PaymentMethod } from '../../api/finance';
 import { t } from '../../i18n';
+import { DateInput } from '../../components/common/DateInput';
 
 // Pay back one or more approved out-of-pocket claims from one account
 export const PayClaimsModal: React.FC<{ claims: FinanceEntry[]; onClose: () => void; onDone: (count: number) => void }> = ({ claims, onClose, onDone }) => {
@@ -51,7 +52,7 @@ export const PayClaimsModal: React.FC<{ claims: FinanceEntry[]; onClose: () => v
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="claim-date">{t('fin.claims.paymentDate')}</label>
-            <input id="claim-date" type="date" className="form-input" min={latestSpend} max={localDate(0)} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+            <DateInput id="claim-date" className="form-input" min={latestSpend} max={localDate(0)} value={paidOn} onChange={(v) => setPaidOn(v)} />
           </div>
         </div>
         <div className="form-group">

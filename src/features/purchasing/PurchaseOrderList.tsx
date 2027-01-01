@@ -10,6 +10,7 @@ import * as purchasingApi from '../../api/purchasing';
 import { PO_STATUS_BADGE, PO_STATUS_LABEL } from '../../api/purchasing';
 import { PurchaseOrderFormModal } from './PurchaseOrderFormModal';
 import { t } from '../../i18n';
+import { formatDate } from '../../i18n/format';
 
 const FILTERS = [
   ['open', 'purchasing.filter.open'],
@@ -68,8 +69,8 @@ export const PurchaseOrderList: React.FC = () => {
                   <tr key={o.id}>
                     <td data-label={t('purchasing.col.order')}><Link to={`/purchasing/${o.id}`} style={{ fontWeight: 700, color: '#38bdf8' }}>{o.ref}</Link></td>
                     <td data-label={t('common.supplier')} style={{ fontWeight: 600 }}>{o.supplierName}</td>
-                    <td data-label={t('purchasing.col.ordered')}>{o.orderDate}</td>
-                    <td data-label={t('purchasing.col.expected')}>{o.expectedDate ?? '—'}</td>
+                    <td data-label={t('purchasing.col.ordered')}>{formatDate(o.orderDate)}</td>
+                    <td data-label={t('purchasing.col.expected')}>{formatDate(o.expectedDate) ?? '—'}</td>
                     <td data-label={t('common.total')} className="money" style={{ textAlign: 'right' }}>{formatETB(o.ordered.total)}</td>
                     <td data-label={t('purchasing.col.received')} className="money" style={{ textAlign: 'right' }}>{formatETB(o.receivedValue.total)}</td>
                     <td data-label={t('common.status')}><span className={`badge ${PO_STATUS_BADGE[o.status]}`}>{PO_STATUS_LABEL[o.status]}</span></td>

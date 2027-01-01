@@ -12,6 +12,8 @@ import type { OrderPayments as Summary, PaymentMethod, PaymentPurpose } from '..
 import type { Order } from '../../types/domain';
 import { t } from '../../i18n';
 import { PURPOSE_NAMES } from '../../i18n/labels';
+import { formatDate } from '../../i18n/format';
+import { DateInput } from '../../components/common/DateInput';
 
 const PURPOSE_LABEL: Record<PaymentPurpose, string> = PURPOSE_NAMES;
 
@@ -66,7 +68,7 @@ const RecordPaymentModal: React.FC<{ order: Order; summary: Summary; onClose: ()
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="pay-date">{t('orders.pay.date')}</label>
-            <input id="pay-date" type="date" className="form-input" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
+            <DateInput id="pay-date" className="form-input" value={businessDate} onChange={(v) => setBusinessDate(v)} />
           </div>
         </div>
         <div className="form-row">
@@ -171,7 +173,7 @@ export const OrderPayments: React.FC<{ order: Order; setToast: (t: ToastMessage)
             <tbody>
               {s.payments.map((p) => (
                 <tr key={p.id}>
-                  <td data-label={t('common.date')}>{p.businessDate}</td>
+                  <td data-label={t('common.date')}>{formatDate(p.businessDate)}</td>
                   <td data-label={t('orders.pay.for')}>{p.paymentPurpose ? PURPOSE_LABEL[p.paymentPurpose] : '—'}{p.reversalOfId && t('orders.pay.reversal')}</td>
                   <td data-label={t('orders.pay.intoCol')}>{p.accountName}</td>
                   <td data-label={t('orders.pay.noteCol')}>{p.description ?? ''}</td>

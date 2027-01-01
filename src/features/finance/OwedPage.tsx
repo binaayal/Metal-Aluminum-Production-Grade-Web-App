@@ -6,6 +6,7 @@ import * as financeApi from '../../api/finance';
 import { Money } from './EntryTable';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate } from '../../i18n/format';
 
 // §1.5: customers owe order price minus payments received; we owe suppliers' unpaid bills
 export const OwedPage: React.FC = () => {
@@ -62,7 +63,7 @@ export const OwedPage: React.FC = () => {
                           {o.orderId.slice(0, 8)}
                         </Link>{' '}
                         <span className="form-hint">
-                          {t('fin.owed.statusDue', { status: statusLabel(o.status), date: o.requestedDeliveryDate })}
+                          {t('fin.owed.statusDue', { status: statusLabel(o.status), date: formatDate(o.requestedDeliveryDate) })}
                         </span>
                       </td>
                       <td data-label={t('fin.owed.price')} style={{ textAlign: 'right' }}>

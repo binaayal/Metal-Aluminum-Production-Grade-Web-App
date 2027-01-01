@@ -19,6 +19,7 @@ import * as reportsApi from '../../api/reports';
 import { StatusBadge } from '../../components/common/Badge';
 import { t } from '../../i18n';
 import { ITEM_TYPE_LABELS } from '../../i18n/labels';
+import { formatDate } from '../../i18n/format';
 
 // Most critical low-stock items shown on the dashboard; the rest are one click away
 const LOW_STOCK_PREVIEW = 10;
@@ -166,7 +167,7 @@ export const HomeSummaryView: React.FC = () => {
                     <td>
                       <StatusBadge status={order.status} />
                     </td>
-                    <td>{order.requestedDeliveryDate}</td>
+                    <td>{formatDate(order.requestedDeliveryDate)}</td>
                     <td>
                       {order.overdue ? (
                         <span className="badge badge-cancelled">{t('dashboard.due.overdue')}</span>
@@ -285,7 +286,7 @@ export const HomeSummaryView: React.FC = () => {
                       <StatusBadge status={job.status} />
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                      {t('dashboard.jobs.line', { target: job.targetQuantity, produced: job.producedQuantity, date: job.targetCompletionDate })}
+                      {t('dashboard.jobs.line', { target: job.targetQuantity, produced: job.producedQuantity, date: formatDate(job.targetCompletionDate) })}
                     </div>
                   </div>
                   <Link to={`/production/${job.id}`} className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.375rem 0.625rem' }}>

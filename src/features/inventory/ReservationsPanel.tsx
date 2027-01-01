@@ -11,6 +11,7 @@ import type { StockReservation } from '../../api/inventory';
 import { formatQty } from '../../api/purchasing';
 import { t } from '../../i18n';
 import { reservationReason, statusLabel } from '../../i18n/labels';
+import { formatDate } from '../../i18n/format';
 
 const STATUS_BADGE: Record<StockReservation['status'], string> = { active: 'badge-in_progress', consumed: 'badge-completed', released: 'badge-on_hold' };
 
@@ -60,7 +61,7 @@ export const ReservationsPanel: React.FC<{ itemId: string; unitOfMeasure: string
                   <td data-label={t('inventory.reservations.held')} style={{ textAlign: 'right', fontWeight: 600 }}>{formatQty(r.quantity)} {unitOfMeasure}</td>
                   <td data-label={t('inventory.reservations.reserved')} style={{ textAlign: 'right' }}>{formatQty(r.reservedQuantity)}</td>
                   <td data-label={t('common.status')}><span className={`badge ${STATUS_BADGE[r.status]}`}>{statusLabel(r.status)}</span></td>
-                  <td data-label={t('inventory.reservations.since')}>{r.createdAt.slice(0, 10)} <span className="form-hint">{t('inventory.reservations.by', { name: r.createdByName })}</span></td>
+                  <td data-label={t('inventory.reservations.since')}>{formatDate(r.createdAt)} <span className="form-hint">{t('inventory.reservations.by', { name: r.createdByName })}</span></td>
                   <td style={{ textAlign: 'right' }}>
                     {can('manageOperations') && r.status === 'active' && (
                       <button className="btn btn-ghost" style={{ fontSize: '0.75rem' }} onClick={() => { setReason(''); setError(''); setReleasing(r); }}>{t('inventory.reservations.release')}</button>

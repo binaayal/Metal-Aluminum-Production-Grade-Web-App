@@ -4,6 +4,7 @@ import type { StatusEvent } from '../../types/domain';
 import { StatusBadge } from './Badge';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDateTime } from '../../i18n/format';
 
 interface StatusTimelineProps {
   events: StatusEvent[];
@@ -39,7 +40,7 @@ export const StatusTimeline: React.FC<StatusTimelineProps> = ({ events, currentS
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
               {event.changedAt ? (
                 <>
-                  {new Date(event.changedAt).toLocaleString()} · {event.changedByName}
+                  {formatDateTime(event.changedAt)} · {event.changedByName}
                 </>
               ) : (
                 <span title={t('timeline.reconstructedHint')}>{t('timeline.notRecorded')}</span>

@@ -6,6 +6,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { en } from './en.js';
 import { am } from './am.js';
+import { ETHIOPIAN_MONTHS, toEthiopian } from './calendar.js';
 
 export const LOCALES = ['en', 'am'] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -68,6 +69,15 @@ export const tMaybe = (text: string): string => (isMessageKey(text) ? t(text) : 
 export function statusLabel(status: string): string {
   const key = `status.${status.toLowerCase().replace(/\s+/g, '_')}`;
   return isMessageKey(key) ? t(key) : status;
+}
+
+/**
+ * A Gregorian date (YYYY-MM-DD) in a message: as is in English, in the Ethiopian calendar in
+ * Amharic ("ታኅሣሥ 23፣ 2019"), as the app shows dates. CSV files keep YYYY-MM-DD for spreadsheets.
+ */
+export function formatDate(isoDate: string): string {
+  const e = currentLocale() === 'am' ? toEthiopian(isoDate) : null;
+  return e ? `${ETHIOPIAN_MONTHS[e.month - 1]} ${e.day}፣ ${e.year}` : isoDate;
 }
 
 /** How long to wait, from milliseconds: "1 minute", "15 minutes", "30 seconds". */

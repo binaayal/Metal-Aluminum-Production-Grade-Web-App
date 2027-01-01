@@ -11,6 +11,7 @@ import { ItemCostPanel } from '../costing/CostPanels';
 import { ReservationsPanel } from './ReservationsPanel';
 import { t } from '../../i18n';
 import { ITEM_TYPE_LABELS, MOVEMENT_LABELS } from '../../i18n/labels';
+import { formatDateTime } from '../../i18n/format';
 
 export const ItemDetail: React.FC = () => {
   const { itemId } = useParams<{ itemId: string }>();
@@ -163,7 +164,7 @@ export const ItemDetail: React.FC = () => {
                   const isPositive = m.quantity > 0;
                   return (
                     <tr key={m.id}>
-                      <td>{new Date(m.recordedAt).toLocaleString()}</td>
+                      <td>{formatDateTime(m.recordedAt)}</td>
                       <td>{m.recordedByName || m.recordedBy}</td>
                       <td>
                         <span

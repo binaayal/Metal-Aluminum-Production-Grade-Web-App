@@ -20,6 +20,7 @@ import { Order, OrderStatus } from '../../types/domain';
 import { StatusTimeline } from '../../components/common/StatusTimeline';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate, formatDateTime } from '../../i18n/format';
 
 // Owner edits line prices (excl. VAT), the VAT rate and the deposit percentage
 const EditPricingModal: React.FC<{ order: Order; onClose: () => void; onDone: () => void }> = ({ order, onClose, onDone }) => {
@@ -207,7 +208,7 @@ export const OrderDetail: React.FC = () => {
               )}
               <div>
                 <span style={{ color: 'var(--text-dim)' }}>{t('orders.detail.requested')}</span>
-                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{order.requestedDeliveryDate}</span>
+                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{formatDate(order.requestedDeliveryDate)}</span>
               </div>
               {order.price != null && order.pricing?.source !== 'lines' && (
               <div>
@@ -241,7 +242,7 @@ export const OrderDetail: React.FC = () => {
                 <div>
                   <span style={{ color: 'var(--text-dim)' }}>{t('orders.detail.fulfilled')}</span>
                   <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                    {order.fulfilledAt ? new Date(order.fulfilledAt).toLocaleString() : t('production.detail.dateNotRecorded')}
+                    {order.fulfilledAt ? formatDateTime(order.fulfilledAt) : t('production.detail.dateNotRecorded')}
                   </span>
                 </div>
               )}
@@ -249,7 +250,7 @@ export const OrderDetail: React.FC = () => {
                 <div>
                   <span style={{ color: 'var(--text-dim)' }}>{t('orders.detail.delivered')}</span>
                   <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                    {t('orders.detail.deliveredBy', { date: order.delivery.deliveredOn, name: order.delivery.deliveredBy })}
+                    {t('orders.detail.deliveredBy', { date: formatDate(order.delivery.deliveredOn), name: order.delivery.deliveredBy })}
                     {order.delivery.receivedBy && t('orders.detail.receivedBy', { name: order.delivery.receivedBy })}
                   </span>
                   {order.delivery.note && <span className="form-hint"> · {order.delivery.note}</span>}
@@ -257,7 +258,7 @@ export const OrderDetail: React.FC = () => {
               )}
               <div>
                 <span style={{ color: 'var(--text-dim)' }}>{t('orders.detail.orderDate')}</span>
-                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{new Date(order.createdAt).toLocaleDateString()}</span>
+                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{formatDate(order.createdAt)}</span>
               </div>
               <div>
                 <span style={{ color: 'var(--text-dim)' }}>{t('orders.detail.createdBy')}</span>
@@ -388,7 +389,7 @@ export const OrderDetail: React.FC = () => {
                     <td>
                       {t('orders.detail.progressUnits', { produced: job.producedQuantity, target: job.targetQuantity })}
                     </td>
-                    <td>{job.targetCompletionDate}</td>
+                    <td>{formatDate(job.targetCompletionDate)}</td>
                   </tr>
                 ))}
               </tbody>

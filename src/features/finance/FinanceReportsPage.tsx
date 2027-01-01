@@ -10,6 +10,8 @@ import { Link } from 'react-router-dom';
 import { formatETB } from '../../api/money';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate, formatMonth } from '../../i18n/format';
+import { DateInput } from '../../components/common/DateInput';
 
 /** Shift a YYYY-MM-DD date by whole days (UTC arithmetic: calendar days, no timezone). */
 const shiftDays = (day: string, n: number) => {
@@ -86,11 +88,11 @@ const EntryList: React.FC<{ entries: FinanceEntry[]; empty: string; showCreated?
       {entries.map((e) => (
         <li key={e.id}>
           <span>
-            <strong>{e.businessDate}</strong> · {e.reversalOfId ? t('frep.reversalOf') : ''}
+            <strong>{formatDate(e.businessDate)}</strong> · {e.reversalOfId ? t('frep.reversalOf') : ''}
             {e.kind === 'expense' ? `${e.categoryName} / ${e.subcategoryName}` : e.kind === 'income' ? e.customerName || t('frep.income') : `${e.accountName} → ${e.toAccountName}`}
             {e.description ? <span className="form-hint"> · {e.description}</span> : null}
             {e.overBudgetReason ? <span className="form-hint">{t('frep.reason', { reason: e.overBudgetReason })}</span> : null}
-            {showCreated && <span className="form-hint">{t('frep.entered', { date: new Date(e.createdAt).toLocaleDateString(), name: e.createdByName })}</span>}
+            {showCreated && <span className="form-hint">{t('frep.entered', { date: formatDate(e.createdAt), name: e.createdByName })}</span>}
           </span>
           <Money santim={e.amount} />
         </li>
@@ -108,7 +110,7 @@ const WeeklyView: React.FC = () => {
     <div className="page">
       <div className="report-toolbar">
         <button className="btn btn-secondary" aria-label={t('frep.prevWeek')} onClick={() => setWeek(shiftDays(r.weekStart, -7))}><ChevronLeft size={16} /></button>
-        <strong>{t('frep.weekOf', { start: r.weekStart, end: r.weekEnd })}</strong>
+        <strong>{t('frep.weekOf', { start: formatDate(r.weekStart), end: formatDate(r.weekEnd) })}</strong>
         <button className="btn btn-secondary" aria-label={t('frep.nextWeek')} onClick={() => setWeek(shiftDays(r.weekStart, 7))}><ChevronRight size={16} /></button>
         {r.revised && <span className="badge badge-on_hold" title={t('frep.revisedHint')}>{t('frep.revised')}</span>}
         <span className="form-hint">{t('frep.weekHint')}</span>
@@ -159,7 +161,7 @@ const WeeklyView: React.FC = () => {
         )}
       </Section>
 
-      <Section title={t('frep.budgetsMtd', { month: r.budgets.month })}>
+      <Section title={t('frep.budgetsMtd', { month: formatMonth(r.budgets.month) })}>
         <ul className="plain-list">
           {r.budgets.rows.filter((b) => b.budget !== null || b.spent !== 0).map((b) => (
             <li key={b.categoryId}>
@@ -176,7 +178,7 @@ const WeeklyView: React.FC = () => {
         <EntryList entries={r.budgets.overBudgetItems} empty={t('frep.noneMonth')} />
       </Section>
 
-      <Section title={t('frep.billsDue', { date: r.asOf })} count={dueItems.length}>
+      <Section title={t('frep.billsDue', { date: formatDate(r.asOf) })} count={dueItems.length}>
         {dueItems.length === 0 ? (
           <div className="form-hint">{t('frep.nothingDue')}</div>
         ) : (
@@ -184,7 +186,7 @@ const WeeklyView: React.FC = () => {
             {dueItems.map((d) => (
               <li key={d.kind === 'bill' ? d.bill.id : `${d.recurring.id}-${d.recurring.periodMonth}`}>
                 <span>
-                  <strong>{d.dueDate}</strong> · {d.kind === 'bill' ? d.bill.supplierName : `${d.recurring.name} (${d.recurring.periodMonth})`}{' '}
+                  <strong>{formatDate(d.dueDate)}</strong> · {d.kind === 'bill' ? d.bill.supplierName : `${d.recurring.name} (${formatMonth(d.recurring.periodMonth)})`}{' '}
                   {d.overdue && <span className="badge badge-cancelled">{t('fin.owed.overdue')}</span>} {d.kind === 'expected' && <span className="badge badge-pending">{t('bills.due.notEntered')}</span>}
                 </span>
                 {d.kind === 'bill' ? <Money santim={d.bill.remaining} /> : <span className="form-hint">{t('frep.amountNotEntered')}</span>}
@@ -256,7 +258,7 @@ const MonthlyView: React.FC = () => {
               {r.months.map((m) => (
                 <tr key={m.month} className={m.month === r.selectedMonth ? 'row-selected' : ''} onClick={() => setMonth(m.month)} style={{ cursor: 'pointer' }}>
                   <td data-label={t('common.month')} style={{ fontWeight: 600 }}>
-                    {m.month} {m.revised && <span className="badge badge-on_hold" title={t('frep.monthRevisedHint')}>{t('frep.revised')}</span>}
+                    {formatMonth(m.month)} {m.revised && <span className="badge badge-on_hold" title={t('frep.monthRevisedHint')}>{t('frep.revised')}</span>}
                   </td>
                   <td data-label={t('fin.st.moneyIn')} style={{ textAlign: 'right' }}><Money santim={m.moneyIn} /></td>
                   <td data-label={t('fin.st.moneyOut')} style={{ textAlign: 'right' }}><Money santim={m.moneyOut} /></td>
@@ -278,7 +280,7 @@ const MonthlyView: React.FC = () => {
         </div>
       </Section>
 
-      <Section title={t('frep.spendingMonth', { month: r.selectedMonth })}>
+      <Section title={t('frep.spendingMonth', { month: formatMonth(r.selectedMonth) })}>
         {r.spendingByCategory.length === 0 ? (
           <div className="form-hint">{t('frep.noSpendingMonth')}</div>
         ) : (
@@ -301,7 +303,7 @@ const MonthlyView: React.FC = () => {
         )}
       </Section>
 
-      <Section title={t('frep.cashBalances', { month: r.selectedMonth })}>
+      <Section title={t('frep.cashBalances', { month: formatMonth(r.selectedMonth) })}>
         <AccountsTable rows={r.accounts} />
       </Section>
     </div>
@@ -316,8 +318,8 @@ const MarginsView: React.FC = () => {
   return (
     <div className="glass-panel" style={{ padding: '1rem' }}>
       <div className="filter-bar">
-        <label className="filter-check">{t('frep.placedFrom')} <input type="date" className="form-input" aria-label={t('common.from')} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="filter-check">{t('common.dateRange.separator')} <input type="date" className="form-input" aria-label={t('common.to')} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <label className="filter-check">{t('frep.placedFrom')} <DateInput className="form-input" aria-label={t('common.from')} value={from} onChange={(v) => setFrom(v)} /></label>
+        <label className="filter-check">{t('common.dateRange.separator')} <DateInput className="form-input" aria-label={t('common.to')} value={to} onChange={(v) => setTo(v)} /></label>
         {r && <a className="btn btn-secondary" href={costingApi.orderMarginsCsvUrl(r.from, r.to)} download style={{ marginLeft: 'auto' }}>{t('common.downloadCsv')}</a>}
       </div>
       {error && <div className="form-error-banner">{(error as Error).message}</div>}
@@ -340,7 +342,7 @@ const MarginsView: React.FC = () => {
                 <tbody>
                   {r.rows.map((m) => (
                     <tr key={m.orderId}>
-                      <td data-label={t('purchasing.col.ordered')}><Link to={`/orders/${m.orderId}`} style={{ color: '#38bdf8' }}>{m.orderDate}</Link></td>
+                      <td data-label={t('purchasing.col.ordered')}><Link to={`/orders/${m.orderId}`} style={{ color: '#38bdf8' }}>{formatDate(m.orderDate)}</Link></td>
                       <td data-label={t('common.customer')} style={{ fontWeight: 600 }}>
                         {m.customerName}
                         {(!m.fullyCosted || m.revenueSource !== 'lines') && (

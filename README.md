@@ -439,6 +439,14 @@ Quote → order → deposit → production → delivery → balance paid.
 - CSV files start with a byte order mark, so Excel opens Amharic correctly. Dates and amounts in them stay `YYYY-MM-DD` and `1234.56`.
 - Text the server stores when it creates a record (a job made from an order, a stock movement note, a bill payment description) is written in the language of the person who created it, like text that is typed in. Reasons the system gives for closing a stock reservation ("Delivered", "Job completed") are stored in English and translated on screen, like statuses.
 - `backend/tests/server-dictionary.test.ts` checks that every Amharic text exists and keeps the same `{placeholders}`. It also fails if English is written straight into an error, a validation schema or a CSV heading.
+- **Calendar.** In Amharic, dates are shown in the Ethiopian calendar (ታኅሣሥ 23፣ 2019); in English they stay Gregorian (2027-01-01).
+  - Dates are always sent and stored as Gregorian `YYYY-MM-DD`. Only what people see and type changes. The conversion is `src/i18n/calendar.ts`; the backend has an identical copy that a test keeps in sync.
+  - Screens show dates through `formatDate()`, `formatDateTime()` and `formatMonth()` (`src/i18n/format.ts`). `src/i18n/rawDates.test.ts` fails if a screen shows a date without them.
+  - Date fields use `<DateInput>`. In Amharic it offers day, month (መስከረም … ጳጉሜ) and year in the Ethiopian calendar, with the Gregorian date beside it. A button switches to the Gregorian date picker, for copying from bank statements and the like; the choice is remembered on that device.
+  - Printed quotes and purchase orders show both calendars in Amharic: "ታኅሣሥ 23፣ 2019 ዓ.ም (2027-01-01)".
+  - Accounting periods stay Gregorian: monthly reports, budgets, recurring bills and the Monday–Sunday week. In Amharic a period shows its Gregorian month name, marked እ.ኤ.አ (ጃንዩዌሪ 2027 እ.ኤ.አ). An account statement's "this month", "last month" and "this year" buttons follow the Ethiopian calendar in Amharic.
+  - Times use the international 24-hour clock in both languages.
+  - CSV files keep Gregorian `YYYY-MM-DD`, so spreadsheets can sort and calculate with them. Server messages that mention a date use the Ethiopian calendar in Amharic.
 - The Amharic text has not yet been reviewed by a native speaker. Corrections only need edits to `src/i18n/am/` and `backend/src/i18n/am.ts`.
 - Names entered by people (customers, items, expense categories) are shown as typed.
 

@@ -5,6 +5,7 @@ import { ListChecks } from 'lucide-react';
 import * as inventoryApi from '../../api/inventory';
 import * as recipesApi from '../../api/recipes';
 import { t } from '../../i18n';
+import { formatDate } from '../../i18n/format';
 
 // Every finished product, with its current recipe (if any)
 export const RecipesPage: React.FC = () => {
@@ -39,7 +40,7 @@ export const RecipesPage: React.FC = () => {
                       <td data-label={t('common.product')}><Link to={`/recipes/${p.id}`} style={{ fontWeight: 700, color: '#38bdf8' }}>{p.name}</Link></td>
                       <td data-label={t('recipes.col.recipe')}>{r ? <span className="badge badge-completed">{t('recipes.version', { version: r.version })}</span> : <span className="form-hint">{t('recipes.none')}</span>}</td>
                       <td data-label={t('recipes.col.materials')}>{r ? r.lines.map((l) => l.materialName).join(', ') : '—'}</td>
-                      <td data-label={t('recipes.col.lastChanged')}>{r ? t('recipes.changedBy', { date: r.createdAt.slice(0, 10), name: r.createdByName }) : '—'}</td>
+                      <td data-label={t('recipes.col.lastChanged')}>{r ? t('recipes.changedBy', { date: formatDate(r.createdAt), name: r.createdByName }) : '—'}</td>
                     </tr>
                   );
                 })}

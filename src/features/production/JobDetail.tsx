@@ -15,6 +15,7 @@ import { ProductionRunModal } from './ProductionRunModal';
 import { JobStatus } from '../../types/domain';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate, formatDateTime } from '../../i18n/format';
 
 export const JobDetail: React.FC = () => {
   const { jobId } = useParams<{ jobId: string }>();
@@ -120,13 +121,13 @@ export const JobDetail: React.FC = () => {
               </div>
               <div>
                 <span style={{ color: 'var(--text-dim)' }}>{t('production.detail.targetDate')}</span>
-                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{job.targetCompletionDate}</span>
+                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{formatDate(job.targetCompletionDate)}</span>
               </div>
               {job.status === 'Completed' && (
                 <div>
                   <span style={{ color: 'var(--text-dim)' }}>{t('production.detail.completed')}</span>
                   <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                    {job.completedAt ? new Date(job.completedAt).toLocaleString() : t('production.detail.dateNotRecorded')}
+                    {job.completedAt ? formatDateTime(job.completedAt) : t('production.detail.dateNotRecorded')}
                   </span>
                 </div>
               )}
@@ -276,7 +277,7 @@ export const JobDetail: React.FC = () => {
                     </span>
                     {(run.quantityRejected ?? 0) > 0 && <span style={{ fontWeight: 700, fontSize: '0.875rem', color: '#f87171', marginLeft: '0.5rem' }}>{t('production.runs.rejected', { count: run.quantityRejected ?? 0 })}</span>}
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '1rem' }}>
-                      {t('production.runs.loggedBy', { name: run.loggedByName || run.loggedBy, date: new Date(run.runDate).toLocaleString() })}
+                      {t('production.runs.loggedBy', { name: run.loggedByName || run.loggedBy, date: formatDateTime(run.runDate) })}
                     </span>
                   </div>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--text-dim)' }}>{run.id}</span>

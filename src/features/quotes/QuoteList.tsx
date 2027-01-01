@@ -11,6 +11,7 @@ import { QUOTE_BADGE } from '../../api/quotes';
 import { QuoteFormModal } from './QuoteFormModal';
 import { t } from '../../i18n';
 import { statusLabel } from '../../i18n/labels';
+import { formatDate } from '../../i18n/format';
 
 const FILTERS = ['', 'draft', 'sent', 'accepted', 'rejected', 'expired'] as const;
 
@@ -63,8 +64,8 @@ export const QuoteList: React.FC = () => {
                   <tr key={q.id}>
                     <td data-label={t('quotes.col.quote')}><Link to={`/quotes/${q.id}`} style={{ fontWeight: 700, color: '#38bdf8' }}>{q.ref}</Link></td>
                     <td data-label={t('common.customer')} style={{ fontWeight: 600 }}>{q.customerName}</td>
-                    <td data-label={t('common.created')}>{q.createdAt.slice(0, 10)}</td>
-                    <td data-label={t('quotes.col.validUntil')}>{q.validUntil}</td>
+                    <td data-label={t('common.created')}>{formatDate(q.createdAt)}</td>
+                    <td data-label={t('quotes.col.validUntil')}>{formatDate(q.validUntil)}</td>
                     <td data-label={t('common.total')} style={{ textAlign: 'right' }} className="money">{formatETB(q.totals.total ?? 0)}</td>
                     <td data-label={t('common.status')}>
                       <span className={`badge ${QUOTE_BADGE[q.effectiveStatus]}`}>{statusLabel(q.effectiveStatus)}</span>

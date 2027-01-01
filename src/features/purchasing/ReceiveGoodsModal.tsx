@@ -5,6 +5,7 @@ import { newIdempotencyKey } from '../../api/money';
 import * as purchasingApi from '../../api/purchasing';
 import { formatQty, parseQty, type PurchaseOrder } from '../../api/purchasing';
 import { t } from '../../i18n';
+import { DateInput } from '../../components/common/DateInput';
 
 // Record what arrived in one delivery; stock goes up in the same step
 export const ReceiveGoodsModal: React.FC<{ order: PurchaseOrder; onClose: () => void; onDone: () => void }> = ({ order, onClose, onDone }) => {
@@ -67,7 +68,7 @@ export const ReceiveGoodsModal: React.FC<{ order: PurchaseOrder; onClose: () => 
         <div className="form-row">
           <div className="form-group">
             <label className="form-label" htmlFor="recv-date">{t('purchasing.receive.on')}</label>
-            <input id="recv-date" type="date" className="form-input" min={order.orderDate} max={localDate(0)} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} />
+            <DateInput id="recv-date" className="form-input" min={order.orderDate} max={localDate(0)} value={receivedOn} onChange={(v) => setReceivedOn(v)} />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="recv-note">{t('purchasing.receive.noteNo')}</label>

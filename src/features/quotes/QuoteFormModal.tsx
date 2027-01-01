@@ -11,6 +11,7 @@ import * as inventoryApi from '../../api/inventory';
 import * as quotesApi from '../../api/quotes';
 import type { Quote } from '../../api/quotes';
 import { t } from '../../i18n';
+import { DateInput } from '../../components/common/DateInput';
 
 type Line = { finishedGoodId: string; quantity: number; unitPriceText: string; specNotes: string };
 
@@ -139,7 +140,7 @@ export const QuoteFormModal: React.FC<{ quote?: Quote; onClose: () => void; onSa
         <div className="form-row">
           <div className="form-group">
             <label className="form-label" htmlFor="quote-valid">{t('quotes.col.validUntil')}</label>
-            <input id="quote-valid" type="date" className="form-input" min={localDate(0)} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+            <DateInput id="quote-valid" className="form-input" min={localDate(0)} value={validUntil} onChange={(v) => setValidUntil(v)} />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="quote-vat">{t('orders.form.vat')}</label>
