@@ -8,7 +8,7 @@ import prisma, { Prisma } from '../../lib/prisma.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { businessDay } from '../../lib/dates.js';
 import { formatETB, fromDb, fromDbDate, toDbDate } from '../../lib/money.js';
-import { formatDate, t } from '../../i18n/index.js';
+import { t } from '../../i18n/index.js';
 import { createExpense, type Actor } from './service.js';
 
 type TxClient = Prisma.TransactionClient;
@@ -249,7 +249,7 @@ export async function payWorker(
         accountId: data.accountId,
         ...category,
         paidBy: await payerName(actor),
-        description: t('payroll.payDescription', { worker: worker.name, from: formatDate(data.periodStart), to: formatDate(data.periodEnd) }) + (data.note?.trim() ? ` · ${data.note.trim()}` : ''),
+        description: t('payroll.payDescription', { worker: worker.name }) + (data.note?.trim() ? ` · ${data.note.trim()}` : ''),
         overBudgetReason: data.overBudgetReason,
         idempotencyKey: data.idempotencyKey,
       },

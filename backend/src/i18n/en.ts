@@ -305,7 +305,7 @@ export const en = {
   'payroll.noCategory': 'Payroll posts to the expense category "Salaries and wages". Add it (with a subcategory) or reactivate it under Budgets first.',
   'payroll.inactive': 'This worker is deactivated.',
   'payroll.advanceDescription': 'Advance to {worker}',
-  'payroll.payDescription': 'Pay for {worker}, {from} to {to}',
+  'payroll.payDescription': 'Pay for {worker}', // no dates: readers may use another calendar; the period is on the payroll record
   'payroll.deductOverPay': 'The advances deducted can’t be more than the pay.',
   'payroll.deductOverAdvances': 'Only {amount} of advances is outstanding for this worker.',
   'payroll.reverseInstead': 'This pay moved money: reverse its expense under Money out to correct it.',

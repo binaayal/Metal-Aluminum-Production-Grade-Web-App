@@ -16,10 +16,10 @@ import { invalidateAfter } from '../../api/invalidation';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import { ToastMessage } from '../../components/common/Toast';
-import { Order, OrderStatus } from '../../types/domain';
+import { ORDER_SOURCES, Order, OrderStatus, type OrderSource } from '../../types/domain';
 import { StatusTimeline } from '../../components/common/StatusTimeline';
 import { t } from '../../i18n';
-import { statusLabel } from '../../i18n/labels';
+import { ORDER_SOURCE_NAMES, statusLabel } from '../../i18n/labels';
 import { formatDate, formatDateTime } from '../../i18n/format';
 
 // Owner edits line prices (excl. VAT), the VAT rate and the deposit percentage
@@ -115,6 +115,18 @@ export const OrderDetail: React.FC = () => {
   });
   const linkedJobs = jobsData?.items || [];
 
+  const saveSource = async (source: OrderSource | null) => {
+    if (!order) return;
+    try {
+      await ordersApi.updateOrder(order.id, { source, version: order.version });
+      invalidateAfter(queryClient, 'order');
+      setToast({ id: Date.now().toString(), type: 'success', title: t('orders.sourceSaved'), message: t('fin.savedMessage') });
+    } catch (err: any) {
+      setToast({ id: Date.now().toString(), type: 'error', title: t('common.notSaved'), message: err.message });
+      if (err.statusCode === 409) invalidateAfter(queryClient, 'order');
+    }
+  };
+
   const savePrice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!order) return;
@@ -209,6 +221,25 @@ export const OrderDetail: React.FC = () => {
               <div>
                 <span style={{ color: 'var(--text-dim)' }}>{t('orders.detail.requested')}</span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{formatDate(order.requestedDeliveryDate)}</span>
+              </div>
+              <div>
+                <span style={{ color: 'var(--text-dim)' }}>{t('orders.sourceLabel')}</span>
+                {isOwner ? (
+                  <select
+                    className="form-select"
+                    aria-label={t('orders.source')}
+                    value={order.source ?? ''}
+                    onChange={(e) => saveSource((e.target.value || null) as OrderSource | null)}
+                    style={{ width: 'auto', display: 'inline-block', padding: '0.125rem 0.5rem', fontSize: '0.8125rem' }}
+                  >
+                    <option value="">{t('orders.sourceUnknown')}</option>
+                    {ORDER_SOURCES.map((s) => (
+                      <option key={s} value={s}>{ORDER_SOURCE_NAMES[s]}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{order.source ? ORDER_SOURCE_NAMES[order.source] : t('orders.sourceUnknown')}</span>
+                )}
               </div>
               {order.price != null && order.pricing?.source !== 'lines' && (
               <div>

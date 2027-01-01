@@ -11,8 +11,11 @@ const CreateCustomerBody = z.object({
   contactInfo: z.string().optional(),
 });
 
+export const ORDER_SOURCES = ['tiktok', 'telegram', 'facebook', 'instagram', 'phone', 'walk_in', 'referral', 'other'] as const;
+
 const CreateOrderBody = z.object({
   customerId: z.string().uuid(),
+  source: z.enum(ORDER_SOURCES).optional(), // where the order came from
   lineItems: z.array(z.object({
     finishedGoodId: z.string().uuid(),
     quantity: z.number().int().positive(),
@@ -81,6 +84,7 @@ const UpdatePricingBody = z.object({
 const UpdateOrderBody = z.object({
   status: z.enum(['Received', 'In Production', 'Ready for Delivery', 'Fulfilled', 'Cancelled']).optional(),
   price: santimAmount.nullable().optional(),
+  source: z.enum(ORDER_SOURCES).nullable().optional(),
   version: z.number().int(),
 });
 

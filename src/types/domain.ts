@@ -142,6 +142,9 @@ export interface OrderLineItem {
   specNotes?: string;
 }
 
+export const ORDER_SOURCES = ['tiktok', 'telegram', 'facebook', 'instagram', 'phone', 'walk_in', 'referral', 'other'] as const;
+export type OrderSource = (typeof ORDER_SOURCES)[number];
+
 export interface Order {
   id: string;
   customerId: string;
@@ -154,6 +157,7 @@ export interface Order {
   fulfilledAt?: string | null; // null = not fulfilled, or fulfilled before this was recorded
   price?: number | null; // Phase 1 single total in santim (legacy)
   quoteId?: string | null;
+  source?: OrderSource | null; // where the order came from
   delivery?: {
     deliveredOn: string;
     deliveredBy: string;

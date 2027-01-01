@@ -19,6 +19,17 @@ const RESERVATION_REASONS: Record<string, MessageKey> = {
 };
 export const reservationReason = (reason: string): string => (Object.prototype.hasOwnProperty.call(RESERVATION_REASONS, reason) ? t(RESERVATION_REASONS[reason]) : reason);
 
+export const ORDER_SOURCE_NAMES = labelMap({
+  tiktok: 'orderSource.tiktok',
+  telegram: 'orderSource.telegram',
+  facebook: 'orderSource.facebook',
+  instagram: 'orderSource.instagram',
+  phone: 'orderSource.phone',
+  walk_in: 'orderSource.walk_in',
+  referral: 'orderSource.referral',
+  other: 'orderSource.other',
+});
+
 export const ROLE_NAMES = labelMap<Role>({ owner: 'role.owner', finance: 'role.finance', staff: 'role.staff', viewer: 'role.viewer' });
 export const ROLE_BADGES = labelMap<Role>({ owner: 'role.badge.owner', finance: 'role.badge.finance', staff: 'role.badge.staff', viewer: 'role.badge.viewer' });
 export const ITEM_TYPE_LABELS = labelMap<ItemType>({ raw_material: 'itemType.raw_material', finished_good: 'itemType.finished_good' });

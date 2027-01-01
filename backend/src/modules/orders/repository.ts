@@ -75,6 +75,7 @@ function toOrderResponse(order: any): OrderResponse {
       specNotes: li.specNotes || null,
     })),
     quoteId: order.quoteId ?? null,
+    source: order.source ?? null,
     pricing: documentTotals({
       lines: (order.lineItems || []).map((li: any) => ({ quantity: li.quantity, unitPrice: li.unitPrice === null ? null : fromDb(li.unitPrice) })),
       vatRateBp: order.vatRateBp ?? 0,
@@ -208,6 +209,7 @@ export async function createOrder(data: {
   vatRateBp: number;
   depositPercent: number;
   quoteId?: string;
+  source?: string;
 }, tx: Prisma.TransactionClient | typeof prisma = prisma): Promise<OrderResponse> {
   const order = await tx.order.create({
     data: {
@@ -216,6 +218,7 @@ export async function createOrder(data: {
       vatRateBp: data.vatRateBp,
       depositPercent: data.depositPercent,
       quoteId: data.quoteId ?? null,
+      source: data.source ?? null,
       createdBy: data.createdBy,
       status: 'Received',
       requestedDeliveryDate: new Date(data.requestedDeliveryDate),
@@ -246,7 +249,7 @@ export type StatusChangeHook = (tx: Prisma.TransactionClient, change: { from: st
 
 export async function updateOrder(
   id: string,
-  data: { status?: string; price?: number | null },
+  data: { status?: string; price?: number | null; source?: string | null },
   expectedVersion: number,
   actorId: string,
   onStatusChange?: StatusChangeHook
@@ -265,6 +268,7 @@ export async function updateOrder(
         version: { increment: 1 },
         ...(newStatus && { status: newStatus }),
         ...(data.price !== undefined && { price: data.price === null ? null : BigInt(data.price) }),
+        ...(data.source !== undefined && { source: data.source }),
         // fulfilledAt marks the real moment of fulfillment; leaving Fulfilled clears it
         ...(statusChanged && newStatus === 'Fulfilled' && { fulfilledAt: new Date() }),
         ...(statusChanged && before.status === 'Fulfilled' && { fulfilledAt: null }),

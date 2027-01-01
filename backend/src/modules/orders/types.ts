@@ -38,6 +38,7 @@ export interface OrderResponse {
   } | null; // null on orders fulfilled before deliveries were recorded
   price: number | null; // Phase 1 single total in santim (legacy); see pricing
   quoteId: string | null;
+  source: string | null; // where the order came from
   pricing: Totals;
   createdAt: string;
   updatedAt: string;

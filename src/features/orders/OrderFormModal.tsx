@@ -10,6 +10,8 @@ import { bpToPercentText, DEFAULT_DEPOSIT_PERCENT, DEFAULT_VAT_RATE_BP, document
 import { PricingSummary } from '../../components/common/PricingSummary';
 import * as inventoryApi from '../../api/inventory';
 import { t } from '../../i18n';
+import { ORDER_SOURCES, type OrderSource } from '../../types/domain';
+import { ORDER_SOURCE_NAMES } from '../../i18n/labels';
 
 interface Props {
   isOpen: boolean;
@@ -28,6 +30,7 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
   const [lineItems, setLineItems] = useState<{ finishedGoodId: string; quantity: number; unitPriceText: string; specNotes: string }[]>([
     { finishedGoodId: '', quantity: 50, unitPriceText: '', specNotes: '' }
   ]);
+  const [source, setSource] = useState<OrderSource | ''>('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -110,7 +113,8 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
         })),
         requestedDeliveryDate,
         vatRateBp,
-        depositPercent
+        depositPercent,
+        source: source || undefined
       });
       onSuccess();
       onClose();
@@ -183,6 +187,16 @@ export const OrderFormModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) 
         <div className="form-group">
           <label className="form-label" htmlFor="order-requested-date">{t('orders.form.requestedDate')}</label>
           <DateInput id="order-requested-date" required value={requestedDeliveryDate} onChange={setRequestedDeliveryDate} />
+        </div>
+
+        <div className="form-group">
+          <label className="form-label" htmlFor="order-source">{t('orders.source')}</label>
+          <select id="order-source" className="form-select" value={source} onChange={(e) => setSource(e.target.value as OrderSource | '')}>
+            <option value="">{t('orders.sourceUnknown')}</option>
+            {ORDER_SOURCES.map((s) => (
+              <option key={s} value={s}>{ORDER_SOURCE_NAMES[s]}</option>
+            ))}
+          </select>
         </div>
 
         {/* Order Line Items */}

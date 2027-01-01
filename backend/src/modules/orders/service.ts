@@ -59,6 +59,7 @@ export async function createOrder(data: {
   price?: number;
   vatRateBp?: number;
   depositPercent?: number;
+  source?: string;
 }): Promise<OrderResponse> {
   return repo.createOrder({
     ...data,
@@ -73,7 +74,7 @@ export async function createOrder(data: {
  */
 export async function updateOrderStatus(
   orderId: string,
-  data: { status?: string; price?: number | null; version: number },
+  data: { status?: string; price?: number | null; source?: string | null; version: number },
   actorId: string
 ): Promise<OrderResponse> {
   const existing = await repo.findOrderById(orderId);

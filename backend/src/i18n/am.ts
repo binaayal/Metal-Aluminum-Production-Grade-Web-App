@@ -305,7 +305,7 @@ export const am: Record<keyof typeof en, string> = {
   'payroll.noCategory': 'የደመወዝ ክፍያ የሚመዘገበው "Salaries and wages" በሚለው የወጪ ምድብ ነው። መጀመሪያ ምድቡን (ከንዑስ ምድብ ጋር) ያክሉ ወይም በበጀቶች ገጽ ላይ እንደገና ያንቁት።',
   'payroll.inactive': 'ይህ ሠራተኛ ቦዝኗል።',
   'payroll.advanceDescription': 'ለ{worker} የተሰጠ ቅድሚያ ክፍያ',
-  'payroll.payDescription': 'የ{worker} ደመወዝ፣ ከ{from} እስከ {to}',
+  'payroll.payDescription': 'የ{worker} ደመወዝ',
   'payroll.deductOverPay': 'የሚቀነሰው ቅድሚያ ክፍያ ከደመወዙ ሊበልጥ አይችልም።',
   'payroll.deductOverAdvances': 'ለዚህ ሠራተኛ ያልተቀነሰ ቅድሚያ ክፍያ {amount} ብቻ ነው።',
   'payroll.reverseInstead': 'ይህ ክፍያ ገንዘብ አንቀሳቅሷል፤ ለማስተካከል በወጪ ገጽ ላይ ወጪውን ያስተካክሉ።',

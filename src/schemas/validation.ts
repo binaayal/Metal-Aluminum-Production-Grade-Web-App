@@ -88,7 +88,8 @@ export const CreateOrderSchema = z.object({
   requestedDeliveryDate: z.string().min(1, 'validation.deliveryDateRequired'),
   price: z.number().int().positive().optional(), // Phase 1 single total (legacy)
   vatRateBp: z.number().int().min(0).max(10000).optional(),
-  depositPercent: z.number().int().min(0).max(100).optional()
+  depositPercent: z.number().int().min(0).max(100).optional(),
+  source: z.enum(['tiktok', 'telegram', 'facebook', 'instagram', 'phone', 'walk_in', 'referral', 'other']).optional()
 });
 
 export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
@@ -96,6 +97,7 @@ export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
 export const UpdateOrderSchema = z.object({
   status: z.enum(['Received', 'In Production', 'Ready for Delivery', 'Fulfilled', 'Cancelled']).optional(),
   price: z.number().int().positive().nullable().optional(),
+  source: z.enum(['tiktok', 'telegram', 'facebook', 'instagram', 'phone', 'walk_in', 'referral', 'other']).nullable().optional(),
   version: z.number().int()
 });
 

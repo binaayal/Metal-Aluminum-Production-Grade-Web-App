@@ -57,7 +57,7 @@ describe('payroll and advances (S.3)', () => {
     const [r] = await records();
     expect(r).toMatchObject({ kind: 'pay', amount: 2_200_00, deducted: 500_00, net: 1_700_00, periodStart: '2026-05-10', periodEnd: '2026-05-16' });
     const entry = (await finance.api('GET', `/api/finance/entries/${r.entryId}`)).body;
-    expect(entry).toMatchObject({ amount: 1_700_00, description: 'Pay for Tesfaye, 2026-05-10 to 2026-05-16' });
+    expect(entry).toMatchObject({ amount: 1_700_00, description: 'Pay for Tesfaye' });
   });
 
   it('refuses to deduct more than is outstanding or more than the pay', async () => {

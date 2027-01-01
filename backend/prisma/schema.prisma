@@ -392,6 +392,8 @@ model Order {
   vatRateBp             Int         @default(0) @map("vat_rate_bp") // basis points: 1500 = 15%
   depositPercent        Int         @default(0) @map("deposit_percent") // required before production
   quoteId               String?     @unique @map("quote_id") @db.Uuid
+  // Where the order came from (TikTok, Telegram, a walk-in…); see ORDER_SOURCES
+  source                String?     @db.VarChar(20)
   createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz
 
