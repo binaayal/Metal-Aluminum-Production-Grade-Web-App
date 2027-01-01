@@ -17,17 +17,20 @@
 
 services:
   - type: web
-    name: metal-aluminum
+    # The name gives the fallback address samuelmetals.onrender.com (Render adds a suffix if it
+    # is taken). It is fixed when the service is first created; renaming later doesn't change it.
+    name: samuelmetals
     runtime: node
     plan: starter # smallest paid instance: needed for the Shell (owner bootstrap) and no spin-down
     numInstances: 1 # raise to 2+ for NFR-3.1 (99.9%); see the note above
     healthCheckPath: /health # 503 when the database is unreachable
-    # Your own domain (bought at Yegara): see docs/operations.md §1a. Uncomment with the
-    # real name once bought. Render issues and renews the HTTPS certificate itself.
-    # domains:
-    #   - app.example.com
-    # Turns off the …onrender.com address (it then answers 404). Only AFTER the domain
-    # above shows "Verified" in Render, or nobody can reach the app.
+    # The business's own domain, bought at Yegara: see docs/operations.md §1a for the DNS
+    # records. Render adds www.samuelmetals.com and redirects it here, and issues and renews
+    # the HTTPS certificate itself once the DNS records point to Render.
+    domains:
+      - samuelmetals.com
+    # Turns off the …onrender.com address (it then answers 404). Uncomment only AFTER
+    # samuelmetals.com shows "Verified" in Render, or nobody can reach the app.
     # renderSubdomainPolicy: disabled
     # Dev dependencies (tsc, vite, prisma CLI) are needed to build, even though
     # NODE_ENV=production is set for the service

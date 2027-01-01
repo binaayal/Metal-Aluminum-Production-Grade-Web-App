@@ -23,7 +23,7 @@ How to deploy, bootstrap, back up, restore, and monitor Metal & Aluminum Works i
 
 ## 1a. Your own domain (bought at Yegara)
 
-Render serves the app at `metal-aluminum-xxxx.onrender.com` until you connect your own domain. Connecting one is free on Render (the Hobby workspace includes 2 custom domains), and Render creates and renews the HTTPS certificate automatically.
+The business's domain is **samuelmetals.com** (set in `render.yaml`). Until its DNS points to Render, the app is at `samuelmetals.onrender.com` (or that name with a suffix Render adds if it was taken; the exact address is at the top of the web service's page). Connecting one is free on Render (the Hobby workspace includes 2 custom domains), and Render creates and renews the HTTPS certificate automatically.
 
 1. **Choose the address.**
    - If the domain is only for this app, use the domain itself, e.g. `yourworkshop.com`. Render also adds `www.yourworkshop.com` and redirects it.
