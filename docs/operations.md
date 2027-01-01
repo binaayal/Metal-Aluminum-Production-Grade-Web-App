@@ -6,7 +6,7 @@ How to deploy, bootstrap, back up, restore, and monitor Metal & Aluminum Works i
 
 ## 1. First deploy
 
-1. **Create the services from the Blueprint.** In Render: *New → Blueprint*, point it at this repository. `render.yaml` defines the web service (2 instances, `/health` check, build/pre-deploy/start commands) and the database. Confirm the plan names against Render's current pricing first — multiple instances need a paid instance type.
+1. **Create the services from the Blueprint.** In Render: *New → Blueprint*, point it at this repository. `render.yaml` defines the web service (one `starter` instance to start, `/health` check, build/pre-deploy/start commands) and the database. Confirm the plan names against Render's current pricing first — multiple instances need a paid instance type.
 2. **Let the first deploy finish.** The pre-deploy step runs `prisma migrate deploy`, creating every table from `backend/prisma/migrations/`.
 3. **Bootstrap the first Owner — once, from the Render Shell** of the web service:
 
@@ -67,7 +67,7 @@ Review the generated SQL (add backfills or `CHECK` constraints by hand if needed
 
 ## 4. Scaling notes
 
-- **Instances:** stateless; scale `numInstances` freely. Sessions are in Postgres.
+- **Instances:** stateless; scale `numInstances` freely. Sessions are in Postgres. `render.yaml` starts with one `starter` instance to keep costs down. Deploys still have no downtime, but a crash takes the site down until Render restarts the instance, so the 99.9% target (NFR-3.1) needs `plan: standard` (or larger) and `numInstances: 2`.
 - **Login rate limit:** 10 attempts / 15 min per client IP + email, counted **per instance** — with N instances an attacker gets at most N× that. Move the counters to a shared store (e.g. Redis) only if that ever matters.
 - **Read replica:** deliberately not provisioned (architecture §4, full-stack-design §3.4). Revisit only if `EXPLAIN ANALYZE` on a real report query shows it slowing the operational path.
 

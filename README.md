@@ -539,7 +539,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs typechecks, builds, and both su
 
 ## Deployment
 
-Production runs on **Render** as one web service that serves both the API and the built UI from the same origin (no CORS), with 2+ instances behind Render's load balancer and managed PostgreSQL — see [`render.yaml`](render.yaml).
+Production runs on **Render** as one web service that serves both the API and the built UI from the same origin (no CORS), with one instance to start (scale to 2+ for the 99.9% availability target) behind Render's load balancer and managed PostgreSQL — see [`render.yaml`](render.yaml).
 
 - **Build:** frontend `vite build` → `dist/`, backend `tsc` → `backend/dist/`. Build output is not committed.
 - **Release:** `prisma migrate deploy` runs once per deploy, before instances switch over.

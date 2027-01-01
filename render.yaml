@@ -1,18 +1,24 @@
 # Render Blueprint — architecture-design-v1.0.md §4 (Deployment Topology)
 #
-# One web service (API + built UI on the same origin) running 2+ instances behind
-# Render's load balancer, plus managed Postgres. See docs/operations.md for the
-# first deploy, the one-time owner bootstrap, backups, and monitoring.
+# One web service (API + built UI on the same origin) behind Render's load balancer,
+# plus managed Postgres. See docs/operations.md for the first deploy, the one-time
+# owner bootstrap, backups, and monitoring.
+#
+# Starting size: one small instance, to keep costs down. Deploys are still without
+# downtime (Render starts the new instance and checks /health before switching), but
+# if the instance crashes the site is down until Render restarts it, so this does not
+# meet NFR-3.1 (99.9%, which needs 2+ instances). To scale up later: plan: standard,
+# numInstances: 2; nothing else changes (sessions and receipts are in Postgres).
 #
 # Plan names and prices change: confirm `plan` values against Render's current
-# pricing before applying. Multiple instances require a paid instance type.
+# pricing before applying.
 
 services:
   - type: web
     name: metal-aluminum
     runtime: node
-    plan: standard
-    numInstances: 2 # NFR-3.1: no single-instance deployment can meet 99.9%
+    plan: starter # smallest paid instance: needed for the Shell (owner bootstrap) and no spin-down
+    numInstances: 1 # raise to 2+ for NFR-3.1 (99.9%); see the note above
     healthCheckPath: /health # 503 when the database is unreachable
     # Dev dependencies (tsc, vite, prisma CLI) are needed to build, even though
     # NODE_ENV=production is set for the service
