@@ -49,6 +49,8 @@ export const en = {
   'resource.quote': 'Quote',
   'resource.order': 'Order',
   'resource.customer': 'Customer',
+  'resource.worker': 'Worker',
+  'resource.payrollRecord': 'Payroll record',
 
   // zod's own checks, for languages other than English (English keeps zod's wording)
   'zod.required': 'Required',
@@ -91,6 +93,7 @@ export const en = {
   'v.explainReject': 'Explain why it is rejected',
   'v.chooseClaim': 'Choose at least one claim',
   'v.budgetNegative': 'Budget cannot be negative',
+  'v.notNegative': 'Cannot be negative',
 
   // ── Short notes next to a form field ──
   'field.required': 'Required',
@@ -297,6 +300,19 @@ export const en = {
   'st.paidBackTo': 'paid back to {name}',
 
   // ── CSV reports ──
+  // ── Payroll and advances ──
+  'payroll.nameUsed': 'A worker with that name already exists.',
+  'payroll.noCategory': 'Payroll posts to the expense category "Salaries and wages". Add it (with a subcategory) or reactivate it under Budgets first.',
+  'payroll.inactive': 'This worker is deactivated.',
+  'payroll.advanceDescription': 'Advance to {worker}',
+  'payroll.payDescription': 'Pay for {worker}, {from} to {to}',
+  'payroll.deductOverPay': 'The advances deducted can’t be more than the pay.',
+  'payroll.deductOverAdvances': 'Only {amount} of advances is outstanding for this worker.',
+  'payroll.reverseInstead': 'This pay moved money: reverse its expense under Money out to correct it.',
+  'payroll.alreadyVoided': 'This pay is already cancelled.',
+  'field.moreThanPay': 'More than the pay',
+  'field.moreThanAdvances': 'More than outstanding advances',
+
   // ── Saturday settlement ──
   'settle.notSunday': 'A week starts on a Sunday.',
   'settle.notEnded': 'This week ends on {date}; it can be closed from then.',

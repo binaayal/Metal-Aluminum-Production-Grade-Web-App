@@ -51,6 +51,8 @@ export const am: Record<keyof typeof en, string> = {
   'resource.quote': 'የዋጋ ማቅረቢያ',
   'resource.order': 'ትዕዛዝ',
   'resource.customer': 'ደንበኛ',
+  'resource.worker': 'ሠራተኛ',
+  'resource.payrollRecord': 'የደመወዝ መዝገብ',
 
   'zod.required': 'ያስፈልጋል',
   'zod.invalidType': 'ትክክል ያልሆነ ዋጋ',
@@ -91,6 +93,7 @@ export const am: Record<keyof typeof en, string> = {
   'v.explainVoid': 'ሂሳቡ ለምን እንደሚሻር ይግለጹ',
   'v.explainReject': 'ለምን ውድቅ እንደሚደረግ ይግለጹ',
   'v.chooseClaim': 'ቢያንስ አንድ የሠራተኛ ወጪ ይምረጡ',
+  'v.notNegative': 'ከዜሮ በታች ሊሆን አይችልም',
   'v.budgetNegative': 'በጀቱ ከዜሮ በታች ሊሆን አይችልም',
 
   // ── Short notes next to a form field ──
@@ -298,6 +301,18 @@ export const am: Record<keyof typeof en, string> = {
   'st.paidBackTo': 'ለ{name} ተመልሷል',
 
   // ── CSV reports ──
+  'payroll.nameUsed': 'በዚህ ስም የተመዘገበ ሠራተኛ አስቀድሞ አለ።',
+  'payroll.noCategory': 'የደመወዝ ክፍያ የሚመዘገበው "Salaries and wages" በሚለው የወጪ ምድብ ነው። መጀመሪያ ምድቡን (ከንዑስ ምድብ ጋር) ያክሉ ወይም በበጀቶች ገጽ ላይ እንደገና ያንቁት።',
+  'payroll.inactive': 'ይህ ሠራተኛ ቦዝኗል።',
+  'payroll.advanceDescription': 'ለ{worker} የተሰጠ ቅድሚያ ክፍያ',
+  'payroll.payDescription': 'የ{worker} ደመወዝ፣ ከ{from} እስከ {to}',
+  'payroll.deductOverPay': 'የሚቀነሰው ቅድሚያ ክፍያ ከደመወዙ ሊበልጥ አይችልም።',
+  'payroll.deductOverAdvances': 'ለዚህ ሠራተኛ ያልተቀነሰ ቅድሚያ ክፍያ {amount} ብቻ ነው።',
+  'payroll.reverseInstead': 'ይህ ክፍያ ገንዘብ አንቀሳቅሷል፤ ለማስተካከል በወጪ ገጽ ላይ ወጪውን ያስተካክሉ።',
+  'payroll.alreadyVoided': 'ይህ ክፍያ አስቀድሞ ተሰርዟል።',
+  'field.moreThanPay': 'ከደመወዙ ይበልጣል',
+  'field.moreThanAdvances': 'ካልተቀነሰው ቅድሚያ ክፍያ ይበልጣል',
+
   'settle.notSunday': 'ሳምንት የሚጀምረው እሑድ ነው።',
   'settle.notEnded': 'ይህ ሳምንት የሚያበቃው {date} ነው፤ ከዚያ ጀምሮ መዝጋት ይቻላል።',
   'settle.alreadyClosed': 'ይህ ሳምንት አስቀድሞ ተዘግቷል።',

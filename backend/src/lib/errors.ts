@@ -60,6 +60,8 @@ const RESOURCES = {
   Quote: 'resource.quote',
   Order: 'resource.order',
   Customer: 'resource.customer',
+  Worker: 'resource.worker',
+  'Payroll record': 'resource.payrollRecord',
 } as const satisfies Record<string, MessageKey>;
 export type Resource = keyof typeof RESOURCES;
 

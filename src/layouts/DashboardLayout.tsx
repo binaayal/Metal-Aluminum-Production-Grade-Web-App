@@ -268,6 +268,14 @@ export const DashboardLayout: React.FC = () => {
                   <span>{t('nav.settlement')}</span>
                 </NavLink>
                 <NavLink
+                  to="/finance/payroll"
+                  className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}
+                >
+                  <Users size={18} />
+                  <span>{t('nav.payroll')}</span>
+                </NavLink>
+                <NavLink
                   to="/finance/bills"
                   className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}
                   style={{ justifyContent: 'flex-start', padding: '0.625rem 0.875rem' }}

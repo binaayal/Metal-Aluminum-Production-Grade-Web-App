@@ -6,6 +6,7 @@ import { parsePagination } from '../../lib/pagination.js';
 import { businessDate, idempotencyKey, santimAmount, santimSigned } from '../../lib/money.js';
 import * as finance from './service.js';
 import * as settlement from './settlement.js';
+import * as payroll from './payroll.js';
 import type { Created } from './types.js';
 import { t } from '../../i18n/index.js';
 
@@ -208,6 +209,75 @@ export async function registerFinanceRoutes(app: FastifyInstance): Promise<void>
     requirePermission(request, 'manageFinanceSetup');
     const { weekStart, reason } = z.object({ weekStart: businessDate, reason: z.string().trim().min(3, 'v.sayWhy').max(1000) }).parse(request.body);
     return settlement.reopenWeek(weekStart, reason, request.session.userId!);
+  });
+
+  // ── Payroll and advances (S.3) ──
+  const WorkerBody = z.object({
+    name: z.string().trim().min(2).max(120),
+    phone: z.string().trim().max(40).nullable().optional(),
+    payPeriod: z.enum(['weekly', 'monthly']),
+    rate: santimAmount,
+  });
+  const workerIdOf = (request: FastifyRequest) => {
+    const parsed = z.string().uuid().safeParse((request.params as { id?: string }).id);
+    if (!parsed.success) throw new NotFoundError('Worker');
+    return parsed.data;
+  };
+
+  app.get('/api/finance/workers', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return payroll.listWorkers();
+  });
+
+  app.post('/api/finance/workers', async (request, reply) => {
+    requirePermission(request, 'addMoney');
+    return reply.code(201).send(await payroll.createWorker(WorkerBody.parse(request.body), actorOf(request)));
+  });
+
+  app.patch('/api/finance/workers/:id', async (request) => {
+    requirePermission(request, 'addMoney');
+    return payroll.updateWorker(workerIdOf(request), WorkerBody.partial().extend({ active: z.boolean().optional() }).parse(request.body));
+  });
+
+  app.get('/api/finance/workers/:id/records', async (request) => {
+    requirePermission(request, 'viewFinance');
+    return payroll.workerRecords(workerIdOf(request));
+  });
+
+  app.post('/api/finance/workers/:id/advances', async (request, reply) => {
+    requirePermission(request, 'addMoney');
+    const body = z
+      .object({ amount: santimAmount, givenOn: businessDate, accountId: z.string().uuid(), note: z.string().max(500).optional(), overBudgetReason: z.string().max(1000).optional(), idempotencyKey })
+      .parse(request.body);
+    const result = await payroll.giveAdvance(workerIdOf(request), body, actorOf(request));
+    return reply.code(result.replayed ? 200 : 201).send(result);
+  });
+
+  app.post('/api/finance/workers/:id/payments', async (request, reply) => {
+    requirePermission(request, 'addMoney');
+    const body = z
+      .object({
+        gross: santimAmount,
+        deduct: santimSigned.refine((n) => n >= 0, 'v.notNegative'),
+        periodStart: businessDate,
+        periodEnd: businessDate,
+        paidOn: businessDate,
+        accountId: z.string().uuid().optional(),
+        note: z.string().max(500).optional(),
+        overBudgetReason: z.string().max(1000).optional(),
+        idempotencyKey,
+      })
+      .parse(request.body);
+    const result = await payroll.payWorker(workerIdOf(request), body, actorOf(request));
+    return reply.code(result.replayed ? 200 : 201).send(result);
+  });
+
+  app.post('/api/finance/payroll/:id/void', async (request) => {
+    requirePermission(request, 'addMoney');
+    const parsed = z.string().uuid().safeParse((request.params as { id?: string }).id);
+    if (!parsed.success) throw new NotFoundError('Payroll record');
+    const { reason } = z.object({ reason: z.string().trim().min(3, 'v.sayWhy').max(1000) }).parse(request.body);
+    return payroll.voidPay(parsed.data, reason, actorOf(request));
   });
 
   app.get('/api/finance/accounts/options', async (request) => {

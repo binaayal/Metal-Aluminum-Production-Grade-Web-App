@@ -50,6 +50,8 @@ model User {
   financeAccounts       FinanceAccount[]   @relation("AccountCreatedBy")
   heldAccounts          FinanceAccount[]   @relation("AccountHolder")
   closedSettlements     WeekSettlement[]   @relation("SettlementClosedBy")
+  createdWorkers        Worker[]           @relation("WorkerCreatedBy")
+  payrollRecords        PayrollRecord[]    @relation("PayrollCreatedBy")
   reopenedSettlements   WeekSettlement[]   @relation("SettlementReopenedBy")
   receipts              Receipt[]
   receiptsAttached      EntryReceipt[]
@@ -489,6 +491,55 @@ model FinanceAccount {
   @@schema("finance")
 }
 
+/// Workshop workers, paid a weekly or monthly rate; they don't sign in. Payroll (S.3).
+model Worker {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(120)
+  phone     String?  @db.VarChar(40)
+  payPeriod String   @map("pay_period") @db.VarChar(10) // weekly | monthly
+  rate      BigInt // santim per pay period
+  active    Boolean  @default(true)
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  creator User            @relation("WorkerCreatedBy", fields: [createdBy], references: [id])
+  records PayrollRecord[]
+
+  @@map("workers")
+  @@schema("finance")
+}
+
+/// An advance given to a worker, or a pay that deducts advances. The money that left is the
+/// linked expense entry (none when advances covered the whole pay). Never edited or deleted:
+/// reversing or rejecting the entry voids the record.
+model PayrollRecord {
+  id             String    @id @default(uuid()) @db.Uuid
+  workerId       String    @map("worker_id") @db.Uuid
+  kind           String    @db.VarChar(10) // advance | pay | void
+  entryId        String?   @unique @map("entry_id") @db.Uuid
+  // void: cancels a pay that moved no money (advances covered it); others are voided by reversing their entry
+  voidsId        String?   @unique @map("voids_id") @db.Uuid
+  amount         BigInt // advance: amount given; pay: gross pay for the period
+  deducted       BigInt    @default(0) // pay: advances deducted; net paid = amount − deducted
+  periodStart    DateTime? @map("period_start") @db.Date
+  periodEnd      DateTime? @map("period_end") @db.Date
+  paidOn         DateTime  @map("paid_on") @db.Date
+  note           String?   @db.Text
+  idempotencyKey String    @unique @map("idempotency_key") @db.VarChar(64)
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  worker  Worker        @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  entry   FinanceEntry? @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  creator User          @relation("PayrollCreatedBy", fields: [createdBy], references: [id])
+  voids    PayrollRecord? @relation("PayrollVoid", fields: [voidsId], references: [id], onDelete: Restrict)
+  voidedBy PayrollRecord? @relation("PayrollVoid")
+
+  @@index([workerId, paidOn])
+  @@map("payroll_records")
+  @@schema("finance")
+}
+
 /// A closed Sunday–Saturday week: the partners' figures as they were when it was closed.
 /// While a week is settled, no posted money dated in it can be added or changed (trigger).
 model WeekSettlement {
@@ -730,6 +781,7 @@ model FinanceEntry {
   account     FinanceAccount?     @relation("EntryAccount", fields: [accountId], references: [id], onDelete: Restrict)
   toAccount   FinanceAccount?     @relation("EntryToAccount", fields: [toAccountId], references: [id])
   customer    Customer?           @relation(fields: [customerId], references: [id])
+  payrollRecord PayrollRecord?
   order       Order?              @relation(fields: [orderId], references: [id])
   category    ExpenseCategory?    @relation(fields: [categoryId], references: [id])
   subcategory ExpenseSubcategory? @relation(fields: [subcategoryId], references: [id])

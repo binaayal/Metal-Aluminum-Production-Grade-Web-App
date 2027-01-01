@@ -322,7 +322,9 @@ export async function createExpense(
     overBudgetReason?: string;
     idempotencyKey: string;
   },
-  actor: Actor
+  actor: Actor,
+  // Runs in the same transaction once the entry exists (payroll records its advance or pay with it)
+  afterInsert?: (tx: TxClient, entryId: string) => Promise<void>
 ): Promise<Created<EntryResponse>> {
   const reimburse = data.reimburse ?? false;
   if (reimburse && data.accountId) {
@@ -372,6 +374,7 @@ export async function createExpense(
       createdBy: actor.id,
     });
     await repo.attachReceipts(tx, entry.id, receiptIds, actor.id);
+    if (afterInsert) await afterInsert(tx, entry.id);
     return (await repo.findEntry(entry.id, tx))!;
   });
 }
