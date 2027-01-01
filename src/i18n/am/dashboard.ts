@@ -58,4 +58,12 @@ export const dashboard: Record<keyof typeof en, string> = {
   'today.bills': 'ሂሳቦች',
   'today.billsOverdue': '{count} ጊዜ ያለፈባቸው · {amount}',
   'today.billsSoon': '{count} በሚቀጥሉት 7 ቀናት · {amount}',
+  'dashboard.money.title': 'የዚህ ሳምንት ገንዘብ',
+  'dashboard.money.week': 'ከ{start} እስከ {end}',
+  'dashboard.money.income': 'ገቢ',
+  'dashboard.money.expenses': 'ወጪ',
+  'dashboard.money.profit': 'የተጣራ ትርፍ',
+  'dashboard.money.toSettle': 'እስካሁን ቅዳሜ የሚወራረደው፦',
+  'dashboard.money.balances': 'በእያንዳንዱ ሂሳብ ያለ ቀሪ',
+  'dashboard.money.total': 'ጠቅላላ',
 };

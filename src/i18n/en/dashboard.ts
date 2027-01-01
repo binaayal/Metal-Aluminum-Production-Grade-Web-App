@@ -56,4 +56,12 @@ export const dashboard = {
   'today.bills': 'Bills',
   'today.billsOverdue': '{count} overdue · {amount}',
   'today.billsSoon': '{count} in the next 7 days · {amount}',
+  'dashboard.money.title': "This week's money",
+  'dashboard.money.week': '{start} to {end}',
+  'dashboard.money.income': 'Income',
+  'dashboard.money.expenses': 'Expenses',
+  'dashboard.money.profit': 'Net profit',
+  'dashboard.money.toSettle': 'To settle on Saturday so far:',
+  'dashboard.money.balances': 'Balance in each account',
+  'dashboard.money.total': 'Total',
 };

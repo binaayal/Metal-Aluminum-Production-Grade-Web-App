@@ -1,5 +1,6 @@
 import React from 'react';
 import { TodayPanel } from './TodayPanel';
+import { WeekMoneyPanel } from './WeekMoneyPanel';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -66,6 +67,8 @@ export const HomeSummaryView: React.FC = () => {
       </div>
 
       <TodayPanel />
+
+      <WeekMoneyPanel />
 
       {/* KPI Cards Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '1.25rem' }}>
