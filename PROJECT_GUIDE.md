@@ -845,9 +845,9 @@ In CSV files, dates stay as `YYYY-MM-DD` and amounts as `1234.56`, so spreadshee
 - Requests that change data must come from the application's own website.
 - Strict security headers (HTTPS only, content security policy).
 - Logs never contain passwords, cookies or authorisation headers.
-- **Hosting:** Render (a managed cloud platform) runs one web service that serves both the application and its API, plus a managed PostgreSQL 16 database. It starts with one small instance; two or more instances are recommended for the 99.9% availability target. Database changes are applied automatically on each deploy.
+- **Hosting:** Render (a managed cloud platform) runs one web service that serves both the application and its API, plus a managed PostgreSQL 16 database. It starts with one small instance and the smallest paid database (about US$14 a month in total at January 2027 prices); two or more instances are recommended for the 99.9% availability target. Database changes are applied automatically on each deploy.
 - **Backups:** Render's own database backups, plus a daily independent backup script (including receipt photos) with a checksum and 90-day retention, and a restore check that proves backups can be restored.
-- **Storage:** an ordinary record takes about 0.5–1 KB, so a busy day adds under 1 MB (about 100–250 MB a year). Receipt photos, shrunk to about 200–400 KB each, add about 2 GB a year at 20 photos a day. The database is set to 10 GB to start and can be enlarged later.
+- **Storage:** an ordinary record takes about 0.5–1 KB, so a busy day adds under 1 MB (about 100–250 MB a year). Receipt photos, shrunk to about 200–400 KB each, add about 2 GB a year at 20 photos a day. The database is set to 5 GB to start (about two years at that rate) and can be enlarged later without downtime.
 - **Quality checks:** every change is tested automatically (hundreds of backend and frontend tests, including a check of every API route against every role) and checked in a real browser before release.
 
 ---

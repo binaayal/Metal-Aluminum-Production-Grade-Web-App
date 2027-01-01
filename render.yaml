@@ -10,6 +10,8 @@
 # meet NFR-3.1 (99.9%, which needs 2+ instances). To scale up later: plan: standard,
 # numInstances: 2; nothing else changes (sessions and receipts are in Postgres).
 #
+# Cost at Render's prices checked in January 2027 (Hobby workspace, $0): web service
+# starter $7 + Postgres basic-256mb $6 + 5 GB storage at $0.30/GB = about $14 a month.
 # Plan names and prices change: confirm `plan` values against Render's current
 # pricing before applying.
 
@@ -47,12 +49,16 @@ services:
 
 databases:
   - name: metal-aluminum-db
-    plan: basic-1gb # choose a plan with automated backups/PITR; see docs/operations.md
+    # Smallest paid plan (0.1 CPU, 256 MB RAM, 100 connections): automated backups with
+    # 3-day point-in-time recovery, never expires. Enough for one workshop; upgrade to
+    # basic-1gb ($19) in the dashboard, without data loss, if reports or closing the week
+    # get slow. The free plan is not an option: it is deleted after 30 days, with no backups.
+    plan: basic-256mb
     databaseName: metal_aluminum
     postgresMajorVersion: "16"
     # Storage, set on purpose rather than left to the default. Growth is roughly 100–250 MB
     # a year of records plus about 2 GB a year of receipt photos at 20 a day (photos are
-    # shrunk to ~300 KB in the browser), so 10 GB lasts several years. It can be raised
+    # shrunk to ~300 KB in the browser), so 5 GB lasts about two years. It can be raised
     # later in the dashboard without downtime, but never lowered. See docs/operations.md §4.
-    diskSizeGB: 10
+    diskSizeGB: 5
     ipAllowList: [] # private network only: reachable from the web service, not the internet
